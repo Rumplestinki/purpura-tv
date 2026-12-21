@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">Purpura TV</string>
     <string name="boton_empezar">Empezar</string>
+    <string name="nav_inicio">Inicio</string>
+    <string name="nav_siguiendo">Siguiendo</string>
+    <string name="nav_explorar">Explorar</string>
+    <string name="nav_buscar">Buscar</string>
+    <string name="nav_ajustes">Ajustes</string>
+    <string name="pantalla_proximamente">Próximamente</string>
 </resources>

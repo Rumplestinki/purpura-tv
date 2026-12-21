@@ -3,7 +3,7 @@ package dev.purpura.tv
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import dev.purpura.tv.ui.inicio.PantallaInicio
+import dev.purpura.tv.ui.AppPurpura
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 
 class MainActivity : ComponentActivity() {
@@ -11,7 +11,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             PurpuraTvTheme {
-                PantallaInicio()
+                AppPurpura()
             }
         }
     }

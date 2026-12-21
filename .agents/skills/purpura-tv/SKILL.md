@@ -12,7 +12,10 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Estructura y paquetes
 - Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
-- `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`).
+- `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
+- `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
+- `dev.purpura.tv.ui.navegacion`: `Destino.kt`, `EstadoNavegacion.kt` (lógica pura sin Compose) y `MenuLateral.kt`.
+- `dev.purpura.tv.ui.comun`: `PantallaProvisional.kt` (pantallas provisionales sobre fondo OLED).
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
@@ -29,7 +32,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Reglas de arquitectura y foco TV
 1. UI 100% enfocada a control remoto (D-pad: arriba/abajo/izq/der/OK/Atrás) con `androidx.tv:tv-material`; nunca usar Leanback clásico ni controles solo táctiles.
-2. Foco siempre visible, determinista y restaurable (`focusRestorer`, sin trampas de foco ni foco perdido al navegar o abrir/cerrar overlay del reproductor).
+2. Foco siempre visible, determinista y restaurable (`focusRestorer` en contenido y `onEnter` + `FocusRequester` por `Destino` en el menú lateral para enfocar el destino actual sin saltar al primer ítem; al elegir destino el foco vuelve al contenido; Atrás sale del menú → vuelve a Inicio → sale de la app).
 3. El `Player` de Media3 vive en un state holder ligado al ciclo de vida, nunca instanciado dentro de un `@Composable`.
 4. Ligereza: cero trabajo pesado en el hilo principal, sin recomposiciones ociosas sobre vídeo en reproducción, tokens cifrados con Android Keystore (nunca en claro ni en logs).
 5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.

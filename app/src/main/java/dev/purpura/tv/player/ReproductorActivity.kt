@@ -33,15 +33,21 @@ class ReproductorActivity : ComponentActivity() {
 
     private var loginCanal by mutableStateOf("")
     private var estado by mutableStateOf<EstadoReproductor>(EstadoReproductor.Cargando)
+    private var almacenandoBuffer by mutableStateOf(false)
     private var reproductorActivo by mutableStateOf<ExoPlayer?>(null)
     private var trabajoResolucion: Job? = null
 
     private val listenerReproductor = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            almacenandoBuffer = playbackState == Player.STATE_BUFFERING
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             actualizarPantallaEncendida(isPlaying)
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            almacenandoBuffer = false
             actualizarPantallaEncendida(false)
             estado = EstadoReproductor.Error(mapearMotivoError(error))
         }
@@ -57,6 +63,7 @@ class ReproductorActivity : ComponentActivity() {
                     canal = loginCanal,
                     estado = estado,
                     player = reproductorActivo,
+                    almacenandoBuffer = almacenandoBuffer,
                     onReintentar = ::iniciarResolucion,
                     onCerrar = ::finish,
                 )
@@ -85,6 +92,7 @@ class ReproductorActivity : ComponentActivity() {
     override fun onStop() {
         trabajoResolucion?.cancel()
         trabajoResolucion = null
+        almacenandoBuffer = false
         actualizarPantallaEncendida(false)
         val player = reproductorActivo
         reproductorActivo = null
@@ -96,6 +104,7 @@ class ReproductorActivity : ComponentActivity() {
     private fun iniciarResolucion() {
         trabajoResolucion?.cancel()
         trabajoResolucion = null
+        almacenandoBuffer = false
         actualizarPantallaEncendida(false)
 
         val player = reproductorActivo
@@ -111,10 +120,13 @@ class ReproductorActivity : ComponentActivity() {
         estado = EstadoReproductor.Cargando
         trabajoResolucion = lifecycleScope.launch {
             val nuevoEstado = resolvedor.resolverDirecto(login).aEstado()
-            estado = nuevoEstado
             if (nuevoEstado is EstadoReproductor.Reproduciendo) {
+                almacenandoBuffer = true
+                estado = nuevoEstado
                 reproducirUrl(nuevoEstado.url)
             } else {
+                almacenandoBuffer = false
+                estado = nuevoEstado
                 actualizarPantallaEncendida(false)
             }
         }

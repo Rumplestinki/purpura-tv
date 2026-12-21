@@ -18,11 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,39 +40,19 @@ fun PantallaReproductor(
     onReintentar: () -> Unit,
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
+    almacenandoBuffer: Boolean = false,
 ) {
     BackHandler(onBack = onCerrar)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .onKeyEvent { evento ->
-                if (
-                    estado is EstadoReproductor.Error &&
-                    evento.type == KeyEventType.KeyUp &&
-                    (
-                        evento.key == Key.DirectionCenter ||
-                            evento.key == Key.Enter ||
-                            evento.key == Key.NumPadEnter
-                        )
-                ) {
-                    onReintentar()
-                    true
-                } else {
-                    false
-                }
-            },
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         when (estado) {
             EstadoReproductor.Cargando -> {
-                Text(
-                    text = stringResource(R.string.reproductor_cargando),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
+                IndicadorCargando()
             }
 
             is EstadoReproductor.Reproduciendo -> {
@@ -87,6 +62,16 @@ fun PantallaReproductor(
                         surfaceType = SURFACE_TYPE_SURFACE_VIEW,
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                if (almacenandoBuffer) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IndicadorCargando()
+                    }
                 }
             }
 
@@ -127,4 +112,14 @@ fun PantallaReproductor(
             }
         }
     }
+}
+
+@Composable
+private fun IndicadorCargando() {
+    Text(
+        text = stringResource(R.string.reproductor_cargando),
+        style = MaterialTheme.typography.headlineSmall,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+    )
 }

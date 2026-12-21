@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "id": "51375542001",
+      "user_id": "19571641",
+      "user_login": "midudev",
+      "user_name": "midudev",
+      "game_id": "1469308723",
+      "game_name": "Software and Game Development",
+      "type": "live",
+      "title": "Programando en vivo",
+      "viewer_count": 12450,
+      "started_at": "2026-12-21T17:30:00Z",
+      "language": "es",
+      "thumbnail_url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_midudev-{width}x{height}.jpg",
+      "tags": ["Espanol", "Programacion"]
+    }
+  ],
+  "pagination": {
+    "cursor": "eyJiIjp7IkN1cnNvciI6Ik1RPT0ifX0"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "id": "41375541868",
+      "user_id": "459331509",
+      "user_login": "ibai",
+      "user_name": "ibai",
+      "game_id": "509658",
+      "game_name": "Just Chatting",
+      "type": "live",
+      "title": "Charlando antes del evento",
+      "viewer_count": 48210,
+      "started_at": "2026-12-21T18:00:00Z",
+      "language": "es",
+      "thumbnail_url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_ibai-{width}x{height}.jpg",
+      "is_mature": false
+    },
+    {
+      "id": "41375541900",
+      "user_id": "121059319",
+      "user_login": "illojuan",
+      "user_name": "IlloJuan",
+      "game_id": "32982",
+      "game_name": "Grand Theft Auto V",
+      "type": "live",
+      "title": "Noche de roleplay",
+      "viewer_count": 31500,
+      "started_at": "2026-12-21T19:15:00Z",
+      "language": "es",
+      "thumbnail_url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_illojuan-{width}x{height}.jpg",
+      "is_mature": false
+    }
+  ],
+  "pagination": {
+    "cursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6Mn19"
+  }
+}

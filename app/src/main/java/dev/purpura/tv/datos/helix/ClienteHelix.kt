@@ -1,0 +1,211 @@
+package dev.purpura.tv.datos.helix
+
+import dev.purpura.tv.datos.modelo.Directo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+class ClienteHelix internal constructor(
+    private val cliente: OkHttpClient,
+    private val clientId: String,
+    private val baseHelix: HttpUrl,
+    private val relojSegundos: () -> Long,
+) {
+
+    constructor(
+        cliente: OkHttpClient,
+        clientId: String,
+        baseHelix: HttpUrl = BASE_HELIX_TWITCH.toHttpUrl(),
+    ) : this(
+        cliente = cliente,
+        clientId = clientId,
+        baseHelix = baseHelix,
+        relojSegundos = { System.currentTimeMillis() / 1_000L },
+    )
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+    }
+
+    suspend fun directosSeguidos(
+        accessToken: String,
+        userId: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaDirectos> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (userId.isEmpty() || !userId.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de usuario no válido")
+        }
+
+        val url = construirUrl("streams", "followed")
+            .addQueryParameter("user_id", userId)
+            .addQueryParameter("first", LIMITE_SEGUIDOS.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarPaginaDirectos(url, accessToken)
+    }
+
+    suspend fun directosPopulares(
+        accessToken: String,
+        cursor: String? = null,
+        idCategoria: String? = null,
+    ): ResultadoHelix<PaginaDirectos> {
+        validarCredenciales(accessToken)?.let { return it }
+
+        val url = construirUrl("streams")
+            .addQueryParameter("first", LIMITE_POPULARES.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+                if (!idCategoria.isNullOrBlank()) {
+                    addQueryParameter("game_id", idCategoria)
+                }
+            }
+            .build()
+
+        return consultarPaginaDirectos(url, accessToken)
+    }
+
+    private fun validarCredenciales(accessToken: String): ResultadoHelix.Error? {
+        if (clientId.isBlank()) {
+            return ResultadoHelix.Error("Client ID no configurado")
+        }
+        if (accessToken.isBlank()) {
+            return ResultadoHelix.Error("Token de acceso no válido")
+        }
+        return null
+    }
+
+    private suspend fun consultarPaginaDirectos(
+        url: HttpUrl,
+        accessToken: String,
+    ): ResultadoHelix<PaginaDirectos> = withContext(Dispatchers.IO) {
+        val peticion = Request.Builder()
+            .url(url)
+            .get()
+            .header("Client-Id", clientId)
+            .header("Authorization", "Bearer $accessToken")
+            .build()
+
+        val respuesta = try {
+            ejecutarPeticion(peticion)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            return@withContext ResultadoHelix.Error("Error de red al consultar Helix")
+        }
+
+        when (respuesta.codigo) {
+            401 -> return@withContext ResultadoHelix.NoAutorizado
+            429 -> return@withContext ResultadoHelix.LimiteExcedido(
+                reintentarEnSeg = calcularReintentarEnSeg(respuesta.ratelimitReset),
+            )
+        }
+
+        if (respuesta.codigo !in 200..299) {
+            return@withContext ResultadoHelix.Error("Error HTTP ${respuesta.codigo} al consultar Helix")
+        }
+
+        decodificarPaginaDirectos(respuesta.cuerpo)
+    }
+
+    private fun decodificarPaginaDirectos(cuerpo: String): ResultadoHelix<PaginaDirectos> {
+        val dto = try {
+            json.decodeFromString<RespuestaStreamsHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val directos = dto.data.mapNotNull { it.aDirecto() }
+        val cursorSiguiente = dto.pagination?.cursor?.takeIf { it.isNotBlank() }
+        return ResultadoHelix.Ok(
+            PaginaDirectos(
+                directos = directos,
+                cursorSiguiente = cursorSiguiente,
+            ),
+        )
+    }
+
+    private fun StreamHelixDto.aDirecto(): Directo? {
+        val loginLimpio = userLogin?.trim().orEmpty()
+        if (loginLimpio.isEmpty()) return null
+
+        val nombreVisibleLimpio = userName?.takeIf { it.isNotBlank() } ?: loginLimpio
+        val miniatura = thumbnailUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.replace("{width}", ANCHO_MINIATURA)
+            ?.replace("{height}", ALTO_MINIATURA)
+
+        return Directo(
+            login = loginLimpio,
+            nombreVisible = nombreVisibleLimpio,
+            titulo = title.orEmpty(),
+            categoria = gameName.orEmpty(),
+            espectadores = viewerCount.coerceAtLeast(0),
+            miniaturaUrl = miniatura,
+        )
+    }
+
+    private fun calcularReintentarEnSeg(encabezadoReset: String?): Long? {
+        val resetEpochSeg = encabezadoReset?.trim()?.toLongOrNull() ?: return null
+        return (resetEpochSeg - relojSegundos()).coerceAtLeast(0L)
+    }
+
+    private fun construirUrl(vararg segmentos: String): HttpUrl.Builder {
+        val builder = baseHelix.newBuilder()
+        val segmentosExistentes = baseHelix.encodedPathSegments
+        if (segmentosExistentes.size > 1 && segmentosExistentes.last().isEmpty()) {
+            builder.removePathSegment(segmentosExistentes.lastIndex)
+        }
+        for (segmento in segmentos) {
+            builder.addPathSegment(segmento)
+        }
+        return builder
+    }
+
+    private fun ejecutarPeticion(peticion: Request): RespuestaHttp {
+        val llamada = cliente.newCall(peticion)
+        return try {
+            llamada.execute().use { respuesta ->
+                RespuestaHttp(
+                    codigo = respuesta.code,
+                    cuerpo = respuesta.body.string(),
+                    ratelimitReset = respuesta.header(CABECERA_RATELIMIT_RESET),
+                )
+            }
+        } catch (e: CancellationException) {
+            llamada.cancel()
+            throw e
+        }
+    }
+
+    private data class RespuestaHttp(
+        val codigo: Int,
+        val cuerpo: String,
+        val ratelimitReset: String?,
+    )
+
+    companion object {
+        const val BASE_HELIX_TWITCH = "https://api.twitch.tv/helix/"
+        private const val LIMITE_SEGUIDOS = 100
+        private const val LIMITE_POPULARES = 40
+        private const val ANCHO_MINIATURA = "440"
+        private const val ALTO_MINIATURA = "248"
+        private const val CABECERA_RATELIMIT_RESET = "Ratelimit-Reset"
+    }
+}

@@ -1,20 +1,33 @@
 package dev.purpura.tv
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import dev.purpura.tv.datos.auth.AlmacenTokensKeystore
 import dev.purpura.tv.datos.auth.ClienteDeviceCode
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.helix.ClienteHelix
+import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
 import dev.purpura.tv.player.ClienteHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class PurpuraApp : Application() {
+class PurpuraApp : Application(), SingletonImageLoader.Factory {
 
     private val scopeApp = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     lateinit var gestorSesion: GestorSesion
+        private set
+
+    lateinit var clienteHelix: ClienteHelix
+        private set
+
+    lateinit var repositorioDirectos: RepositorioDirectos
         private set
 
     override fun onCreate() {
@@ -32,8 +45,27 @@ class PurpuraApp : Application() {
             scope = scopeApp,
             mensajeFaltaClientId = getString(R.string.sesion_falta_client_id),
         )
+        clienteHelix = ClienteHelix(
+            cliente = ClienteHttp.instancia,
+            clientId = clientId,
+        )
+        repositorioDirectos = RepositorioDirectos(
+            gestorSesion = gestorSesion,
+            clienteHelix = clienteHelix,
+            mensajeErrorGenerico = getString(R.string.siguiendo_error_generico),
+            mensajeLimiteExcedido = getString(R.string.siguiendo_error_limite),
+        )
         scopeApp.launch {
             gestorSesion.restaurar()
         }
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        return ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { ClienteHttp.instancia }))
+            }
+            .crossfade(true)
+            .build()
     }
 }

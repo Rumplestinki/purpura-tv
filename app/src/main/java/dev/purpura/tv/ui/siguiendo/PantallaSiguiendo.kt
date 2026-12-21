@@ -1,36 +1,198 @@
 package dev.purpura.tv.ui.siguiendo
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.comun.FilaDirectos
+import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
+import dev.purpura.tv.ui.theme.SuperficieOscura
+import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 @Composable
 fun PantallaSiguiendo(
+    viewModel: SiguiendoViewModel,
     modifier: Modifier = Modifier,
-    enVivo: List<Directo> = DirectosDeEjemplo.enVivoAhora,
-    recomendados: List<Directo> = DirectosDeEjemplo.recomendados,
     focoInicial: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onIrAAjustes: () -> Unit = {},
+) {
+    val estado by viewModel.estado.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.alAbrirPantalla()
+    }
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observador = LifecycleEventObserver { _, evento ->
+            when (evento) {
+                Lifecycle.Event.ON_START -> viewModel.establecerVisible(true)
+                Lifecycle.Event.ON_STOP -> viewModel.establecerVisible(false)
+                else -> Unit
+            }
+        }
+        val yaIniciado = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        viewModel.establecerVisible(yaIniciado)
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observador)
+            viewModel.establecerVisible(false)
+        }
+    }
+
+    PantallaSiguiendo(
+        estado = estado,
+        modifier = modifier,
+        focoInicial = focoInicial,
+        onClickDirecto = onClickDirecto,
+        onIrAAjustes = onIrAAjustes,
+        onReintentar = viewModel::reintentar,
+    )
+}
+
+@Composable
+fun PantallaSiguiendo(
+    estado: EstadoSiguiendo,
+    modifier: Modifier = Modifier,
+    focoInicial: FocusRequester = remember { FocusRequester() },
+    onClickDirecto: (Directo) -> Unit = {},
+    onIrAAjustes: () -> Unit = {},
+    onReintentar: () -> Unit = {},
+) {
+    val claveEstado = when (estado) {
+        EstadoSiguiendo.Cargando -> "cargando"
+        EstadoSiguiendo.SinSesion -> "sin_sesion"
+        EstadoSiguiendo.SesionCaducada -> "sesion_caducada"
+        is EstadoSiguiendo.Error -> "error"
+        is EstadoSiguiendo.Listo -> if (estado.enVivo.isEmpty() && estado.recomendados.isEmpty()) {
+            "listo_vacio"
+        } else {
+            "listo"
+        }
+    }
+
+    var claveAnterior by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(claveEstado) {
+        val previa = claveAnterior
+        claveAnterior = claveEstado
+        if (previa != null && previa != claveEstado && claveEstado != "cargando") {
+            withFrameNanos { }
+            if (runCatching { focoInicial.requestFocus() }.isFailure) {
+                withFrameNanos { }
+                runCatching { focoInicial.requestFocus() }
+            }
+        }
+    }
+
+    when (estado) {
+        EstadoSiguiendo.Cargando -> {
+            val descripcion = stringResource(R.string.siguiendo_cargando)
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(FondoOled)
+                    .focusRequester(focoInicial)
+                    .focusable(),
+                contentAlignment = Alignment.Center,
+            ) {
+                IndicadorCarga(descripcion = descripcion)
+            }
+        }
+
+        EstadoSiguiendo.SinSesion -> {
+            PantallaEstadoAccion(
+                mensaje = stringResource(R.string.siguiendo_sin_sesion),
+                textoBoton = stringResource(R.string.siguiendo_ir_a_ajustes),
+                focoBoton = focoInicial,
+                onClickBoton = onIrAAjustes,
+                modifier = modifier,
+            )
+        }
+
+        EstadoSiguiendo.SesionCaducada -> {
+            PantallaEstadoAccion(
+                mensaje = stringResource(R.string.siguiendo_sesion_caducada),
+                textoBoton = stringResource(R.string.siguiendo_ir_a_ajustes),
+                focoBoton = focoInicial,
+                onClickBoton = onIrAAjustes,
+                modifier = modifier,
+            )
+        }
+
+        is EstadoSiguiendo.Error -> {
+            PantallaEstadoAccion(
+                mensaje = estado.mensaje,
+                textoBoton = stringResource(R.string.siguiendo_reintentar),
+                focoBoton = focoInicial,
+                onClickBoton = onReintentar,
+                modifier = modifier,
+            )
+        }
+
+        is EstadoSiguiendo.Listo -> {
+            ContenidoSiguiendo(
+                enVivo = estado.enVivo,
+                recomendados = estado.recomendados,
+                focoInicial = focoInicial,
+                onClickDirecto = onClickDirecto,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContenidoSiguiendo(
+    enVivo: List<Directo>,
+    recomendados: List<Directo>,
+    focoInicial: FocusRequester,
+    onClickDirecto: (Directo) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (enVivo.isEmpty() && recomendados.isEmpty()) {
         Box(
@@ -43,9 +205,10 @@ fun PantallaSiguiendo(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(R.string.siguiendo_vacio),
+                text = stringResource(R.string.siguiendo_nadie_en_vivo),
                 style = MaterialTheme.typography.headlineLarge,
                 color = TextoSecundario,
+                textAlign = TextAlign.Center,
             )
         }
         return
@@ -63,7 +226,7 @@ fun PantallaSiguiendo(
         if (enVivo.isEmpty()) {
             item(key = "siguiendo_vacio") {
                 Text(
-                    text = stringResource(R.string.siguiendo_vacio),
+                    text = stringResource(R.string.siguiendo_nadie_en_vivo),
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextoSecundario,
                     modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
@@ -90,5 +253,79 @@ fun PantallaSiguiendo(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PantallaEstadoAccion(
+    mensaje: String,
+    textoBoton: String,
+    focoBoton: FocusRequester,
+    onClickBoton: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FondoOled)
+            .padding(horizontal = 48.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+    ) {
+        Text(
+            text = mensaje,
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextoClaro,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = onClickBoton,
+            modifier = Modifier.focusRequester(focoBoton),
+            colors = ButtonDefaults.colors(
+                containerColor = SuperficieOscura,
+                contentColor = TextoClaro,
+                focusedContainerColor = AcentoPurpura,
+                focusedContentColor = Color.White,
+            ),
+        ) {
+            Text(text = textoBoton)
+        }
+    }
+}
+
+@Composable
+private fun IndicadorCarga(
+    descripcion: String,
+    modifier: Modifier = Modifier,
+) {
+    val transicion = rememberInfiniteTransition(label = "carga_siguiendo")
+    val angulo by transicion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_000, easing = LinearEasing),
+        ),
+        label = "angulo_carga",
+    )
+    Canvas(
+        modifier = modifier
+            .size(48.dp)
+            .semantics { contentDescription = descripcion },
+    ) {
+        val grosor = 4.dp.toPx()
+        drawArc(
+            color = SuperficieOscura,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            style = Stroke(width = grosor, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = AcentoPurpura,
+            startAngle = angulo,
+            sweepAngle = 110f,
+            useCenter = false,
+            style = Stroke(width = grosor, cap = StrokeCap.Round),
+        )
     }
 }

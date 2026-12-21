@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.rememberDrawerState
@@ -30,6 +31,7 @@ import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
+import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
 
 @Composable
 fun AppPurpura(
@@ -95,12 +97,27 @@ fun AppPurpura(
                         focoInicial = focoContenidoInicial,
                         solicitarFocoAlIniciar = false,
                     )
-                    Destino.Siguiendo -> PantallaSiguiendo(
-                        focoInicial = focoContenidoInicial,
-                        onClickDirecto = { directo ->
-                            context.startActivity(ReproductorActivity.intent(context, directo.login))
-                        },
-                    )
+                    Destino.Siguiendo -> {
+                        val app = context.applicationContext as PurpuraApp
+                        val viewModel: SiguiendoViewModel = viewModel(
+                            factory = SiguiendoViewModel.factory(
+                                gestorSesion = app.gestorSesion,
+                                repositorio = app.repositorioDirectos,
+                            ),
+                        )
+                        PantallaSiguiendo(
+                            viewModel = viewModel,
+                            focoInicial = focoContenidoInicial,
+                            onClickDirecto = { directo ->
+                                context.startActivity(ReproductorActivity.intent(context, directo.login))
+                            },
+                            onIrAAjustes = {
+                                estadoNavegacion.ir(Destino.Ajustes)
+                                destinoActual = estadoNavegacion.destinoActual
+                                solicitudFocoContenido++
+                            },
+                        )
+                    }
                     Destino.Ajustes -> PantallaAjustes(
                         gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
                         focoInicial = focoContenidoInicial,

@@ -3,6 +3,7 @@ package dev.purpura.tv.ui.reproductor
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -18,6 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,6 +37,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.EstadoReproductor
+import dev.purpura.tv.player.OpcionCalidad
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -41,8 +49,22 @@ fun PantallaReproductor(
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
     almacenandoBuffer: Boolean = false,
+    capaVisible: Boolean = false,
+    listaCalidadAbierta: Boolean = false,
+    opcionesCalidad: List<OpcionCalidad> = emptyList(),
+    calidadSeleccionada: OpcionCalidad = OpcionCalidad.Auto,
+    onMostrarCapa: () -> Unit = {},
+    onAbrirListaCalidad: () -> Unit = {},
+    onSeleccionarCalidad: (OpcionCalidad) -> Unit = {},
+    onActividadTecla: () -> Unit = {},
+    onAtrasCapa: () -> Boolean = { false },
 ) {
-    BackHandler(onBack = onCerrar)
+    BackHandler {
+        if (estado is EstadoReproductor.Reproduciendo && onAtrasCapa()) {
+            return@BackHandler
+        }
+        onCerrar()
+    }
 
     Box(
         modifier = modifier
@@ -56,21 +78,86 @@ fun PantallaReproductor(
             }
 
             is EstadoReproductor.Reproduciendo -> {
-                if (player != null) {
-                    PlayerSurface(
-                        player = player,
-                        surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                if (almacenandoBuffer) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        IndicadorCargando()
+                val focoReproductor = remember { FocusRequester() }
+                val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onPreviewKeyEvent { evento ->
+                            val esOk = evento.key == Key.DirectionCenter ||
+                                evento.key == Key.Enter ||
+                                evento.key == Key.NumPadEnter
+                            if (!capaVisible) {
+                                if (esOk) {
+                                    if (evento.type == KeyEventType.KeyUp) {
+                                        onMostrarCapa()
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            } else {
+                                if (evento.type == KeyEventType.KeyDown && evento.key != Key.Back) {
+                                    onActividadTecla()
+                                }
+                                false
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (player != null) {
+                        PlayerSurface(
+                            player = player,
+                            surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    if (soloAudio) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.calidad_solo_audio),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else if (almacenandoBuffer) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IndicadorCargando()
+                        }
+                    }
+
+                    if (!capaVisible) {
+                        Box(
+                            modifier = Modifier
+                                .size(1.dp)
+                                .focusRequester(focoReproductor)
+                                .focusable(),
+                        )
+                        LaunchedEffect(Unit) {
+                            focoReproductor.requestFocus()
+                        }
+                    } else {
+                        CapaControles(
+                            canal = canal,
+                            opciones = opcionesCalidad,
+                            calidadSeleccionada = calidadSeleccionada,
+                            listaCalidadAbierta = listaCalidadAbierta,
+                            onAbrirListaCalidad = onAbrirListaCalidad,
+                            onSeleccionarCalidad = onSeleccionarCalidad,
+                        )
                     }
                 }
             }

@@ -21,7 +21,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.rememberDrawerState
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.player.ReproductorActivity
+import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.comun.PantallaProvisional
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
@@ -99,9 +101,12 @@ fun AppPurpura(
                             context.startActivity(ReproductorActivity.intent(context, directo.login))
                         },
                     )
+                    Destino.Ajustes -> PantallaAjustes(
+                        gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
+                        focoInicial = focoContenidoInicial,
+                    )
                     Destino.Explorar,
                     Destino.Buscar,
-                    Destino.Ajustes,
                     -> PantallaProvisional(
                         titulo = stringResource(destinoActual.tituloRes),
                         focoInicial = focoContenidoInicial,

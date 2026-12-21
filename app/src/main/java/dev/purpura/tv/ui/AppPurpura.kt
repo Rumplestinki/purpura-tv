@@ -1,0 +1,104 @@
+package dev.purpura.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.res.stringResource
+import androidx.tv.material3.DrawerValue
+import androidx.tv.material3.NavigationDrawer
+import androidx.tv.material3.rememberDrawerState
+import dev.purpura.tv.ui.comun.PantallaProvisional
+import dev.purpura.tv.ui.inicio.PantallaInicio
+import dev.purpura.tv.ui.navegacion.Destino
+import dev.purpura.tv.ui.navegacion.EstadoNavegacion
+import dev.purpura.tv.ui.navegacion.MenuLateral
+
+@Composable
+fun AppPurpura(
+    modifier: Modifier = Modifier,
+) {
+    val estadoNavegacion = remember { EstadoNavegacion() }
+    var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
+    var focoEnMenu by remember { mutableStateOf(false) }
+    var solicitudFocoContenido by remember { mutableIntStateOf(0) }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
+    val focoGrupoContenido = remember { FocusRequester() }
+    val focoContenidoInicial = remember { FocusRequester() }
+
+    LaunchedEffect(solicitudFocoContenido) {
+        focoContenidoInicial.requestFocus()
+    }
+
+    BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(focoEnMenu)) {
+        val estabaEnMenu = focoEnMenu
+        if (estadoNavegacion.atras(focoEnMenu = estabaEnMenu)) {
+            val cambioDestino = destinoActual != estadoNavegacion.destinoActual
+            destinoActual = estadoNavegacion.destinoActual
+            if (estabaEnMenu && !cambioDestino) {
+                focoGrupoContenido.requestFocus()
+            } else {
+                solicitudFocoContenido++
+            }
+        }
+    }
+
+    NavigationDrawer(
+        modifier = modifier.fillMaxSize(),
+        drawerState = drawerState,
+        drawerContent = {
+            MenuLateral(
+                destinoActual = destinoActual,
+                focosPorDestino = focosPorDestino,
+                focoContenido = focoGrupoContenido,
+                onSeleccionarDestino = { destino ->
+                    estadoNavegacion.ir(destino)
+                    destinoActual = estadoNavegacion.destinoActual
+                    solicitudFocoContenido++
+                },
+                onCambioFocoMenu = { tieneFoco ->
+                    focoEnMenu = tieneFoco
+                },
+            )
+        },
+    ) {
+        key(destinoActual) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(focoGrupoContenido)
+                    .focusRestorer(focoContenidoInicial)
+                    .focusGroup(),
+            ) {
+                when (destinoActual) {
+                    Destino.Inicio -> PantallaInicio(
+                        focoInicial = focoContenidoInicial,
+                        solicitarFocoAlIniciar = false,
+                    )
+                    Destino.Siguiendo,
+                    Destino.Explorar,
+                    Destino.Buscar,
+                    Destino.Ajustes,
+                    -> PantallaProvisional(
+                        titulo = stringResource(destinoActual.tituloRes),
+                        focoInicial = focoContenidoInicial,
+                    )
+                }
+            }
+        }
+    }
+}

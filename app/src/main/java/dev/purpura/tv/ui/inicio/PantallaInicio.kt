@@ -27,11 +27,13 @@ import dev.purpura.tv.R
 @Composable
 fun PantallaInicio(
     modifier: Modifier = Modifier,
+    focoInicial: FocusRequester = remember { FocusRequester() },
+    solicitarFocoAlIniciar: Boolean = true,
 ) {
-    val focoInicial = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focoInicial.requestFocus()
+    if (solicitarFocoAlIniciar) {
+        LaunchedEffect(focoInicial) {
+            focoInicial.requestFocus()
+        }
     }
 
     Surface(

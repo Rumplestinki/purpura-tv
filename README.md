@@ -15,9 +15,6 @@ Cliente ligero y no oficial de Twitch para **Android TV / Google TV**, inspirado
 - `GRADLE_USER_HOME=E:\Android\.gradle`
 - Android CLI: `E:\Android\cli\android.exe`
 
-## Verificación
-Ejecutar `.\verificar.ps1` (una vez generado el proyecto Gradle en Fase 1): corre build, lint y tests unitarios devolviendo solo `OK` o los primeros errores recortados.
-
 ## Compilar y verificar
 Con las variables de entorno apuntando a `E:\` (`JAVA_HOME`, `ANDROID_HOME` y `GRADLE_USER_HOME`), ejecuta desde la raíz del repositorio en PowerShell 5.1:
 

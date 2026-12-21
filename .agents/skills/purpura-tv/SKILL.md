@@ -18,6 +18,8 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.ui.comun`: `PantallaProvisional.kt` (pantallas provisionales sobre fondo OLED).
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
+- `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt` (`PlayerSurface` a pantalla completa y estados de carga/offline/error).
+- `dev.purpura.tv.player`: `ReproductorActivity` (ciclo de vida `ExoPlayer` en `onStart`/`onStop`), `EstadoReproductor` y `ClienteHttp`.
 - `dev.purpura.tv.player.stream`: `StreamResolver`, `ResolvedorTwitchGql` y `ParserPlaylistMaestra` (resolución de directos HLS).
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
 

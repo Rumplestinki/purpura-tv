@@ -25,6 +25,7 @@ import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
+import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 
 @Composable
 fun AppPurpura(
@@ -89,7 +90,9 @@ fun AppPurpura(
                         focoInicial = focoContenidoInicial,
                         solicitarFocoAlIniciar = false,
                     )
-                    Destino.Siguiendo,
+                    Destino.Siguiendo -> PantallaSiguiendo(
+                        focoInicial = focoContenidoInicial,
+                    )
                     Destino.Explorar,
                     Destino.Buscar,
                     Destino.Ajustes,

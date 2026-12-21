@@ -12,13 +12,14 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Estructura y paquetes
 - Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
-- `dev.purpura.tv.PurpuraApp`: `Application` (`android:name=".PurpuraApp"`) que instancia `ClienteDeviceCode`, `AlmacenTokensKeystore` y `GestorSesion` (sobre `ClienteHttp`) y lanza `restaurar()` al arrancar (sin Hilt).
+- `dev.purpura.tv.PurpuraApp`: `Application` (`android:name=".PurpuraApp"`, `SingletonImageLoader.Factory` de Coil 3 sobre `ClienteHttp`) que instancia `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion`, `ClienteHelix` y `RepositorioDirectos`, y lanza `restaurar()` al arrancar (sin Hilt).
 - `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
 - `dev.purpura.tv.datos.auth`: `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion` (`StateFlow<EstadoSesion>`) y `EstadoSesion`.
+- `dev.purpura.tv.datos.helix` y `dev.purpura.tv.datos.siguiendo`: `ClienteHelix` (directos seguidos/populares) y `RepositorioDirectos` (carga paralela, reintento único en 401 y caché de miniaturas cada 5 min).
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
-- `dev.purpura.tv.ui.navegacion`: `Destino.kt`, `EstadoNavegacion.kt` (lógica pura sin Compose) y `MenuLateral.kt`.
-- `dev.purpura.tv.ui.ajustes`: `PantallaAjustes.kt` (cuenta de Twitch con QR, código corto y foco D-pad estable) y `CodigoQr.kt` (`zxing:core` + `Canvas`).
-- `dev.purpura.tv.ui.comun`: `PantallaProvisional.kt` (pantallas provisionales sobre fondo OLED).
+- `dev.purpura.tv.ui.siguiendo`: `EstadoSiguiendo`, `SiguiendoViewModel` (`StateFlow<EstadoSiguiendo>`, factory sin Hilt, refresco cada 2 min sin mover foco) y `PantallaSiguiendo`.
+- `dev.purpura.tv.ui.navegacion` y `dev.purpura.tv.ui.ajustes`: `Destino`/`MenuLateral` y `PantallaAjustes` (cuenta de Twitch con QR, código corto y foco D-pad).
+- `dev.purpura.tv.ui.comun`: `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
 - `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt` (`PlayerSurface` a pantalla completa y estados de carga/offline/error).

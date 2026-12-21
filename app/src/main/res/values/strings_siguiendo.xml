@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="siguiendo_cargando">Cargando directos</string>
+    <string name="siguiendo_sin_sesion">Inicia sesión en Ajustes para ver a quién sigues</string>
+    <string name="siguiendo_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
+    <string name="siguiendo_ir_a_ajustes">Ir a Ajustes</string>
+    <string name="siguiendo_reintentar">Reintentar</string>
+    <string name="siguiendo_nadie_en_vivo">Nadie a quien sigues está en vivo</string>
+    <string name="siguiendo_error_generico">No se pudieron cargar los directos. Inténtalo de nuevo.</string>
+    <string name="siguiendo_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
+</resources>

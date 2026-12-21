@@ -16,10 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.rememberDrawerState
+import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.comun.PantallaProvisional
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
@@ -31,6 +33,7 @@ import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 fun AppPurpura(
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val estadoNavegacion = remember { EstadoNavegacion() }
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     var focoEnMenu by remember { mutableStateOf(false) }
@@ -92,6 +95,9 @@ fun AppPurpura(
                     )
                     Destino.Siguiendo -> PantallaSiguiendo(
                         focoInicial = focoContenidoInicial,
+                        onClickDirecto = { directo ->
+                            context.startActivity(ReproductorActivity.intent(context, directo.login))
+                        },
                     )
                     Destino.Explorar,
                     Destino.Buscar,

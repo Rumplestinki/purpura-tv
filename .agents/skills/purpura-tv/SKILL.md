@@ -18,6 +18,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.ui.comun`: `PantallaProvisional.kt` (pantallas provisionales sobre fondo OLED).
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
+- `dev.purpura.tv.player.stream`: `StreamResolver`, `ResolvedorTwitchGql` y `ParserPlaylistMaestra` (resolución de directos HLS).
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
 
 ## Entorno (todo pesado en `E:\`)
@@ -36,6 +37,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 3. El `Player` de Media3 vive en un state holder ligado al ciclo de vida, nunca instanciado dentro de un `@Composable`.
 4. Ligereza: cero trabajo pesado en el hilo principal, sin recomposiciones ociosas sobre vídeo en reproducción, tokens cifrados con Android Keystore (nunca en claro ni en logs).
 5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.
+6. Endpoints no oficiales de Twitch solo detrás de `StreamResolver` (nunca dispersos por UI o reproductor).
 
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.

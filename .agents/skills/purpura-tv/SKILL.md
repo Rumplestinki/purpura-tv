@@ -8,7 +8,14 @@ description: >
 # Purpura TV — Guía rápida del repo
 
 ## Qué es
-Cliente ligero y no oficial de Twitch para Android TV / Google TV (Kotlin + Jetpack Compose for TV + Media3). Referencia funcional (solo lectura): `C:\Users\rumpl\Dev\purpura` (NO copiar código Windows/egui/Streamlink/DPAPI).
+Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.tv`, Kotlin + Jetpack Compose for TV + Media3). Referencia funcional (solo lectura): `C:\Users\rumpl\Dev\purpura` (NO copiar código Windows/egui/Streamlink/DPAPI).
+
+## Estructura y paquetes
+- Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
+- `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`).
+- `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
+- `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
+- `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
 
 ## Entorno (todo pesado en `E:\`)
 - `JAVA_HOME=E:\Android\jdk-21` · `ANDROID_HOME=E:\Android\Sdk` · `GRADLE_USER_HOME=E:\Android\.gradle` · `ANDROID_AVD_HOME=E:\Android\.android\avd`.
@@ -16,7 +23,8 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (Kotlin + Jetp
 - `android` CLI disponible en `E:\Android\cli\android.exe`.
 
 ## Comandos (usar salida corta)
-- Verificación obligatoria (tras bootstrap Gradle): `powershell -ExecutionPolicy Bypass -File .\verificar.ps1`
+- Verificación obligatoria: `.\verificar.ps1` (o `powershell -ExecutionPolicy Bypass -File .\verificar.ps1`). Valida `E:\`, ejecuta `assembleDebug lintDebug testDebugUnitTest`, guarda el log en `build\verificar.log` e imprime solo `OK` o las primeras 30 líneas de error.
+- APK debug resultante: `app\build\outputs\apk\debug\`.
 - Si corres Gradle a mano: `.\gradlew.bat <tarea> --console=plain --quiet` y lee **solo los errores**, nunca el log completo.
 
 ## Reglas de arquitectura y foco TV
@@ -24,7 +32,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (Kotlin + Jetp
 2. Foco siempre visible, determinista y restaurable (`focusRestorer`, sin trampas de foco ni foco perdido al navegar o abrir/cerrar overlay del reproductor).
 3. El `Player` de Media3 vive en un state holder ligado al ciclo de vida, nunca instanciado dentro de un `@Composable`.
 4. Ligereza: cero trabajo pesado en el hilo principal, sin recomposiciones ociosas sobre vídeo en reproducción, tokens cifrados con Android Keystore (nunca en claro ni en logs).
-5. Idioma de la UI, commits (`feat:`, `fix:`, `refactor:`) y PRs: **español**.
+5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.
 
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.

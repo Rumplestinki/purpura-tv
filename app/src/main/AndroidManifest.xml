@@ -31,7 +31,7 @@
         <activity
             android:name=".player.ReproductorActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.PurpuraTV" />
     </application>

@@ -7,6 +7,13 @@ import dev.purpura.tv.datos.modelo.Directo
 object DirectosDeEjemplo {
     val enVivoAhora: List<Directo> = listOf(
         Directo(
+            login = "chess",
+            nombreVisible = "Chess",
+            titulo = "Torneo internacional de ajedrez en directo con análisis",
+            categoria = "Ajedrez",
+            espectadores = 18_400,
+        ),
+        Directo(
             login = "ibai",
             nombreVisible = "Ibai",
             titulo = "Charlando y viendo anuncios de la semana con el chat",

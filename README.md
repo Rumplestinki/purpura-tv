@@ -17,3 +17,12 @@ Cliente ligero y no oficial de Twitch para **Android TV / Google TV**, inspirado
 
 ## Verificación
 Ejecutar `.\verificar.ps1` (una vez generado el proyecto Gradle en Fase 1): corre build, lint y tests unitarios devolviendo solo `OK` o los primeros errores recortados.
+
+## Compilar y verificar
+Con las variables de entorno apuntando a `E:\` (`JAVA_HOME`, `ANDROID_HOME` y `GRADLE_USER_HOME`), ejecuta desde la raíz del repositorio en PowerShell 5.1:
+
+```powershell
+.\verificar.ps1
+```
+
+El script ejecuta `.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain --quiet`, guarda la salida completa en `build\verificar.log` y genera el APK de depuración en `app\build\outputs\apk\debug\`.

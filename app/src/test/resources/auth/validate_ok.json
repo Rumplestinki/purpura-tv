@@ -1,0 +1,9 @@
+{
+  "client_id": "client-id-de-prueba",
+  "login": "usuario_prueba",
+  "scopes": [
+    "user:read:follows"
+  ],
+  "user_id": "12345678",
+  "expires_in": 13500
+}

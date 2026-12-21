@@ -1,0 +1,7 @@
+{
+  "device_code": "device-code-ficticio-12345",
+  "expires_in": 1800,
+  "interval": 5,
+  "user_code": "ABCD-EFGH",
+  "verification_uri": "https://www.twitch.tv/activate?device-code=ABCD-EFGH"
+}

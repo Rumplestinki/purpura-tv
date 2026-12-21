@@ -1,0 +1,10 @@
+{
+  "access_token": "access-token-prueba-001",
+  "refresh_token": "refresh-token-prueba-001",
+  "expires_in": 14400,
+  "scope": [
+    "user:read:follows",
+    "chat:read"
+  ],
+  "token_type": "bearer"
+}

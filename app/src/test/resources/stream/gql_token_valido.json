@@ -1,0 +1,14 @@
+{
+  "data": {
+    "streamPlaybackAccessToken": {
+      "value": "{\"channel\":\"ibai\",\"expires\":1799999999,\"chansub\":{\"restricted_bitrates\":[]}}",
+      "signature": "abcdef1234567890firmaficticia",
+      "__typename": "PlaybackAccessToken"
+    }
+  },
+  "extensions": {
+    "durationMilliseconds": 42,
+    "operationName": "PlaybackAccessToken",
+    "requestID": "01TESTREQUESTID"
+  }
+}

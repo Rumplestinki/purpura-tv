@@ -26,20 +26,21 @@ class AlmacenTokensKeystore(
 
     private val bloqueo = Any()
 
-    override fun guardar(tokens: Tokens) {
+    override fun guardar(tokens: Tokens): Boolean {
         synchronized(bloqueo) {
             val textoPlano = json.encodeToString(Tokens.serializer(), tokens).toByteArray(Charsets.UTF_8)
             val cifrado = try {
                 cifrar(textoPlano, regenerarSiFalla = true)
             } catch (_: Exception) {
                 borrarInterno()
-                return
+                return false
             }
 
             preferencias.edit()
                 .putString(CLAVE_DATOS, Base64.encodeToString(cifrado.datos, Base64.NO_WRAP))
                 .putString(CLAVE_IV, Base64.encodeToString(cifrado.iv, Base64.NO_WRAP))
                 .apply()
+            return true
         }
     }
 

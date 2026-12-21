@@ -391,6 +391,68 @@ class ClienteDeviceCodeTest {
     }
 
     @Test
+    fun esperarAutorizacionConErrorBadRequestYMessageReconocePendingYSlowDown() = runTest {
+        servidor.enqueue(
+            MockResponse(
+                code = 400,
+                body = leerRecurso("auth/error_bad_request_authorization_pending.json"),
+            ),
+        )
+        servidor.enqueue(
+            MockResponse(
+                code = 400,
+                body = leerRecurso("auth/error_bad_request_slow_down.json"),
+            ),
+        )
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("auth/token_ok.json")))
+
+        val esperas = mutableListOf<Long>()
+        val cliente = crearCliente(
+            esperar = { ms ->
+                esperas.add(ms)
+                delay(ms)
+            },
+        )
+        val codigo = CodigoDispositivo(
+            deviceCode = "device-code-bad-request",
+            userCode = "ABCD-EFGH",
+            verificationUri = "https://www.twitch.tv/activate",
+            expiraEnSeg = 60,
+            intervaloSeg = 5,
+        )
+
+        val resultado = cliente.esperarAutorizacion(codigo)
+
+        assertTrue(resultado is ResultadoAutorizacion.Autorizado)
+        assertEquals(listOf(5_000L, 10_000L), esperas)
+        assertEquals(15_000L, currentTime)
+        assertEquals(3, servidor.requestCount)
+    }
+
+    @Test
+    fun esperarAutorizacionConErrorBadRequestYMessageInvalidDeviceCodeDevuelveExpirado() = runTest {
+        servidor.enqueue(
+            MockResponse(
+                code = 400,
+                body = leerRecurso("auth/error_bad_request_invalid_device_code.json"),
+            ),
+        )
+        val cliente = crearCliente()
+        val codigo = CodigoDispositivo(
+            deviceCode = "device-code-bad-request-invalido",
+            userCode = "WXYZ-1234",
+            verificationUri = "https://www.twitch.tv/activate",
+            expiraEnSeg = 60,
+            intervaloSeg = 5,
+        )
+
+        val resultado = cliente.esperarAutorizacion(codigo)
+
+        assertEquals(ResultadoAutorizacion.Expirado, resultado)
+        assertEquals(1, servidor.requestCount)
+    }
+
+    @Test
     fun almacenTokensMemoriaGuardaLeeYBorra() {
         val almacen: AlmacenTokens = AlmacenTokensMemoria()
         val tokens = Tokens(
@@ -402,7 +464,7 @@ class ClienteDeviceCodeTest {
 
         assertNull(almacen.leer())
 
-        almacen.guardar(tokens)
+        assertTrue(almacen.guardar(tokens))
         assertEquals(tokens, almacen.leer())
 
         almacen.borrar()

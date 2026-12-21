@@ -281,11 +281,12 @@ class ClienteDeviceCode(
             return null
         }
 
-        val valor = dto.error?.takeIf { it.isNotBlank() }
-            ?: dto.message?.takeIf { it.isNotBlank() }
-            ?: return null
-
-        return valor.trim().lowercase()
+        val candidatos = listOfNotNull(
+            dto.message?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+            dto.error?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+        )
+        return candidatos.firstOrNull { it in CODIGOS_ERROR_CONOCIDOS }
+            ?: candidatos.firstOrNull()
     }
 
     private fun construirUrl(vararg segmentos: String): HttpUrl {
@@ -334,5 +335,12 @@ class ClienteDeviceCode(
         private const val ERROR_EXPIRED_TOKEN = "expired_token"
         private const val ERROR_INVALID_DEVICE_CODE = "invalid device code"
         private const val ERROR_ACCESS_DENIED = "access_denied"
+        private val CODIGOS_ERROR_CONOCIDOS = setOf(
+            ERROR_AUTHORIZATION_PENDING,
+            ERROR_SLOW_DOWN,
+            ERROR_EXPIRED_TOKEN,
+            ERROR_INVALID_DEVICE_CODE,
+            ERROR_ACCESS_DENIED,
+        )
     }
 }

@@ -52,7 +52,7 @@ fun TarjetaDirecto(
 ) {
     val espectadoresTexto = formatearEspectadores(directo.espectadores)
     val iniciales = obtenerIniciales(directo.nombreVisible)
-    val urlMiniatura = urlMiniaturaConCache(directo.miniaturaUrl)
+    val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
     val descripcion = stringResource(
         R.string.tarjeta_directo_descripcion,
         directo.nombreVisible,
@@ -184,15 +184,4 @@ internal fun obtenerIniciales(nombre: String): String {
         return "${palabras[0].first()}${palabras[1].first()}".uppercase()
     }
     return palabras.firstOrNull().orEmpty().take(2).uppercase()
-}
-
-internal fun urlMiniaturaConCache(
-    url: String?,
-    ahoraMs: Long = System.currentTimeMillis(),
-): String? {
-    val limpia = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    if ("?t=" in limpia || "&t=" in limpia) return limpia
-    val bloque = (ahoraMs / 60_000L) / 5L
-    val separador = if ('?' in limpia) '&' else '?'
-    return "$limpia${separador}t=$bloque"
 }

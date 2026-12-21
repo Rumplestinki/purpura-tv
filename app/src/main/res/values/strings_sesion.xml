@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sesion_seccion_cuenta">Cuenta de Twitch</string>
+    <string name="sesion_descripcion_sin_sesion">Inicia sesión para ver los canales que sigues en directo.</string>
+    <string name="sesion_iniciar">Iniciar sesión con Twitch</string>
+    <string name="sesion_instruccion_qr">Escanea el código QR con tu celular</string>
+    <string name="sesion_instruccion_activar">o entra en twitch.tv/activate desde tu celular</string>
+    <string name="sesion_expira_en">El código caduca en %1$s</string>
+    <string name="sesion_cancelar">Cancelar</string>
+    <string name="sesion_conectado_como">Conectado como %1$s</string>
+    <string name="sesion_cerrar">Cerrar sesión</string>
+    <string name="sesion_reintentar">Reintentar</string>
+    <string name="sesion_restaurando">Comprobando sesión…</string>
+    <string name="sesion_falta_client_id">Falta configurar TWITCH_CLIENT_ID</string>
+    <string name="sesion_qr_descripcion">Código QR para iniciar sesión en Twitch</string>
+</resources>

@@ -15,6 +15,15 @@ Cliente ligero y no oficial de Twitch para **Android TV / Google TV**, inspirado
 - `GRADLE_USER_HOME=E:\Android\.gradle`
 - Android CLI: `E:\Android\cli\android.exe`
 
+## Client ID de Twitch
+Para iniciar sesión con Device Code Flow registra una aplicación de tipo **Público** en [dev.twitch.tv/console](https://dev.twitch.tv/console) (no requiere `client_secret`) y define la variable de entorno `TWITCH_CLIENT_ID` antes de compilar:
+
+```powershell
+$env:TWITCH_CLIENT_ID = "<tu-client-id>"
+```
+
+Si prefieres configurarlo por proyecto, también puedes añadir `TWITCH_CLIENT_ID=<tu-client-id>` en `local.properties` (ignorado por Git). Si no se configura, la app compila igualmente y muestra el aviso correspondiente en **Ajustes**.
+
 ## Compilar y verificar
 Con las variables de entorno apuntando a `E:\` (`JAVA_HOME`, `ANDROID_HOME` y `GRADLE_USER_HOME`), ejecuta desde la raíz del repositorio en PowerShell 5.1:
 

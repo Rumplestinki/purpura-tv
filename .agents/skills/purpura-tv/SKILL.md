@@ -12,9 +12,12 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Estructura y paquetes
 - Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
+- `dev.purpura.tv.PurpuraApp`: `Application` (`android:name=".PurpuraApp"`) que instancia `ClienteDeviceCode`, `AlmacenTokensKeystore` y `GestorSesion` (sobre `ClienteHttp`) y lanza `restaurar()` al arrancar (sin Hilt).
 - `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
+- `dev.purpura.tv.datos.auth`: `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion` (`StateFlow<EstadoSesion>`) y `EstadoSesion`.
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
 - `dev.purpura.tv.ui.navegacion`: `Destino.kt`, `EstadoNavegacion.kt` (lógica pura sin Compose) y `MenuLateral.kt`.
+- `dev.purpura.tv.ui.ajustes`: `PantallaAjustes.kt` (cuenta de Twitch con QR, código corto y foco D-pad estable) y `CodigoQr.kt` (`zxing:core` + `Canvas`).
 - `dev.purpura.tv.ui.comun`: `PantallaProvisional.kt` (pantallas provisionales sobre fondo OLED).
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
@@ -25,6 +28,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Entorno (todo pesado en `E:\`)
 - `JAVA_HOME=E:\Android\jdk-21` · `ANDROID_HOME=E:\Android\Sdk` · `GRADLE_USER_HOME=E:\Android\.gradle` · `ANDROID_AVD_HOME=E:\Android\.android\avd`.
+- `TWITCH_CLIENT_ID`: Gradle lo lee de la variable de entorno `TWITCH_CLIENT_ID` (o respaldo en `local.properties`) hacia `BuildConfig.TWITCH_CLIENT_ID`; si falta compila con `""`. Nunca imprimir ni registrar su valor.
 - Nunca escribir cachés, SDKs ni emuladores en `C:\`.
 - `android` CLI disponible en `E:\Android\cli\android.exe`.
 

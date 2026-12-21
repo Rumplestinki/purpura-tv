@@ -1,10 +1,32 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.StringReader
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+val twitchClientIdDesdeEnv = providers.environmentVariable("TWITCH_CLIENT_ID")
+    .map { it.trim() }
+    .orElse("")
+val twitchClientIdDesdeLocal = providers.fileContents(
+    rootProject.layout.projectDirectory.file("local.properties"),
+).asText.map { contenido ->
+    Properties().apply { load(StringReader(contenido)) }
+        .getProperty("TWITCH_CLIENT_ID")
+        ?.trim()
+        .orEmpty()
+}.orElse("")
+val twitchClientId = twitchClientIdDesdeEnv
+    .zip(twitchClientIdDesdeLocal) { desdeEnv, desdeLocal ->
+        desdeEnv.ifEmpty { desdeLocal }
+    }
+    .get()
+val twitchClientIdEscapado = twitchClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "dev.purpura.tv"
@@ -17,6 +39,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "TWITCH_CLIENT_ID", "\"$twitchClientIdEscapado\"")
     }
 
     buildTypes {
@@ -37,7 +60,7 @@ android {
     buildFeatures {
         compose = true
         aidl = false
-        buildConfig = false
+        buildConfig = true
         shaders = false
     }
 
@@ -75,6 +98,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

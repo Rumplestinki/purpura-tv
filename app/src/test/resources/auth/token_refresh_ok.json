@@ -1,0 +1,9 @@
+{
+  "access_token": "access-token-renovado-002",
+  "refresh_token": "refresh-token-renovado-002",
+  "expires_in": 14350,
+  "scope": [
+    "user:read:follows"
+  ],
+  "token_type": "bearer"
+}

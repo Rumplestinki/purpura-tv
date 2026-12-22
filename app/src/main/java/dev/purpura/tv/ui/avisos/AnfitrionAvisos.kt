@@ -59,10 +59,13 @@ class AnfitrionAvisos(
     fun alDetener() {
         trabajoAvisos?.cancel()
         trabajoAvisos = null
+        ocultar()
+    }
+
+    fun ocultar() {
         trabajoOcultar?.cancel()
         trabajoOcultar = null
-        trabajoPulsacionLarga?.cancel()
-        trabajoPulsacionLarga = null
+        cancelarTemporizadorPulsacionLarga()
         _avisoVisible.value = null
         controlOk.cancelar()
         reenviarDownRetenido = null

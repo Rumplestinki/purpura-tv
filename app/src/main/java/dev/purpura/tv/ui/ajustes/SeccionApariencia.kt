@@ -61,7 +61,8 @@ internal fun SeccionApariencia(
     onSeleccionarAcento: (AcentoApp) -> Unit,
     onCambiarFondoOled: (Boolean) -> Unit,
     focoAbajoOled: FocusRequester = FocusRequester.Cancel,
-    onFocoControl: (FocusRequester) -> Unit = {},
+    onFocoColor: () -> Unit = {},
+    onFocoOled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -124,7 +125,7 @@ internal fun SeccionApariencia(
                                         .focusRequester(focoColor)
                                         .onFocusChanged { estadoFoco ->
                                             if (estadoFoco.hasFocus) {
-                                                onFocoControl(focoColor)
+                                                onFocoColor()
                                             }
                                         }
                                         .focusProperties {
@@ -154,7 +155,7 @@ internal fun SeccionApariencia(
                     focoAbajo = focoAbajoOled,
                     maxLineasDescripcion = 2,
                     onAlternar = { onCambiarFondoOled(!apariencia.fondoNegroOled) },
-                    onEnfocado = { onFocoControl(focoInterruptorOled) },
+                    onEnfocado = onFocoOled,
                 )
             }
         }

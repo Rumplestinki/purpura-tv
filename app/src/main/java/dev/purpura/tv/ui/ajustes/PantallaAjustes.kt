@@ -137,8 +137,9 @@ fun ContenidoAjustes(
     val focoInterruptorHistorial = remember { FocusRequester() }
     val focoInterruptorAvisos = remember { FocusRequester() }
 
-    var ultimoFoco by remember { mutableStateOf<FocusRequester?>(null) }
+    var ultimoFoco by remember { mutableStateOf<FocoAjustes?>(null) }
     val ultimoFocoActual by rememberUpdatedState(ultimoFoco)
+    val focoColorElegidoActual by rememberUpdatedState(focoColorElegido)
     val focoPorDefectoActual by rememberUpdatedState(
         if (estado is EstadoSesion.Conectado) focoColorElegido else focoCuenta,
     )
@@ -166,7 +167,7 @@ fun ContenidoAjustes(
     }
 
     val dimensiones = LocalDimensionesPantalla.current
-    val registrarFocoCuenta: () -> Unit = { ultimoFoco = focoCuenta }
+    val registrarFocoCuenta: () -> Unit = { ultimoFoco = FocoAjustes.CUENTA }
 
     Box(modifier = modifier.fillMaxSize()) {
         Surface(
@@ -175,7 +176,14 @@ fun ContenidoAjustes(
                 .focusRequester(focoInicial)
                 .focusProperties {
                     onEnter = {
-                        val destino = ultimoFocoActual ?: focoPorDefectoActual
+                        val destino = when (ultimoFocoActual) {
+                            FocoAjustes.CUENTA -> focoCuenta
+                            FocoAjustes.COLOR_ELEGIDO -> focoColorElegidoActual
+                            FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
+                            FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
+                            FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
+                            null -> focoPorDefectoActual
+                        }
                         if (runCatching { destino.requestFocus() }.isFailure) {
                             runCatching { focoPorDefectoActual.requestFocus() }
                         }
@@ -275,7 +283,8 @@ fun ContenidoAjustes(
                     onSeleccionarAcento = onSeleccionarAcento,
                     onCambiarFondoOled = onCambiarFondoOled,
                     focoAbajoOled = focoInterruptorHistorial,
-                    onFocoControl = { ultimoFoco = it },
+                    onFocoColor = { ultimoFoco = FocoAjustes.COLOR_ELEGIDO },
+                    onFocoOled = { ultimoFoco = FocoAjustes.INTERRUPTOR_OLED },
                 )
 
                 Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
@@ -286,7 +295,7 @@ fun ContenidoAjustes(
                     focoArriba = focoInterruptorOled,
                     focoAbajo = focoInterruptorAvisos,
                     onCambiarHistorial = onCambiarHistorial,
-                    onEnfocado = { ultimoFoco = focoInterruptorHistorial },
+                    onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
                 )
 
                 Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
@@ -296,7 +305,7 @@ fun ContenidoAjustes(
                     focoInterruptor = focoInterruptorAvisos,
                     focoArriba = focoInterruptorHistorial,
                     onCambiarAvisos = onCambiarAvisos,
-                    onEnfocado = { ultimoFoco = focoInterruptorAvisos },
+                    onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_AVISOS },
                 )
             }
         }
@@ -570,6 +579,14 @@ private fun BotonAjustes(
             style = MaterialTheme.typography.labelLarge,
         )
     }
+}
+
+private enum class FocoAjustes {
+    CUENTA,
+    COLOR_ELEGIDO,
+    INTERRUPTOR_OLED,
+    INTERRUPTOR_HISTORIAL,
+    INTERRUPTOR_AVISOS,
 }
 
 internal fun formatearCuentaAtras(segundosTotales: Int): String {

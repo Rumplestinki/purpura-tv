@@ -288,4 +288,124 @@ class AnfitrionAvisosTest {
         runCurrent()
         assertEquals(visible, anfitrion.avisoVisible.value)
     }
+
+    @Test
+    fun ocultarLimpiaTarjetaVisibleCancelaTemporizadorYSigueRecibiendoAvisos() = runTest {
+        val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
+        val anfitrion = AnfitrionAvisos(
+            avisos = flujoAvisos,
+            puedeMostrar = { true },
+            onAbrir = {},
+            alcance = backgroundScope,
+            ahoraMs = { testScheduler.currentTime },
+        )
+
+        anfitrion.alIniciar()
+        runCurrent()
+
+        val primero = AvisoDirecto(directo = crearDirecto("canal1"), otros = 0)
+        flujoAvisos.emit(primero)
+        runCurrent()
+        assertEquals(primero, anfitrion.avisoVisible.value)
+
+        advanceTimeBy(3_000L)
+        anfitrion.ocultar()
+        assertNull(anfitrion.avisoVisible.value)
+
+        // El temporizador anterior queda cancelado y no afecta a un aviso nuevo posterior
+        advanceTimeBy(4_000L)
+        val segundo = AvisoDirecto(directo = crearDirecto("canal2"), otros = 0)
+        flujoAvisos.emit(segundo)
+        runCurrent()
+        assertEquals(segundo, anfitrion.avisoVisible.value)
+
+        // Si el temporizador del primero siguiera vivo habría ocultado a los 3_000 ms
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(segundo, anfitrion.avisoVisible.value)
+
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertNull(anfitrion.avisoVisible.value)
+    }
+
+    @Test
+    fun ocultarConOkRetenidoCancelaPulsacionLargaYNoReenviaDownViejo() = runTest {
+        val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
+        val abiertos = mutableListOf<Directo>()
+        val reenviados = mutableListOf<String>()
+        val anfitrion = AnfitrionAvisos(
+            avisos = flujoAvisos,
+            puedeMostrar = { true },
+            onAbrir = { abiertos += it },
+            alcance = backgroundScope,
+            ahoraMs = { testScheduler.currentTime },
+        )
+
+        anfitrion.alIniciar()
+        runCurrent()
+
+        flujoAvisos.emit(AvisoDirecto(directo = crearDirecto("auronplay"), otros = 0))
+        runCurrent()
+
+        assertTrue(
+            anfitrion.procesarEventoTecla(
+                evento = "DOWN_RETENIDO",
+                esTeclaOk = true,
+                tipo = TipoEventoTecla.DOWN,
+                repeatCount = 0,
+                reenviar = {
+                    reenviados += it
+                    true
+                },
+            ),
+        )
+        assertTrue(anfitrion.hayPulsacionRetenida)
+        assertTrue(reenviados.isEmpty())
+
+        advanceTimeBy(300L)
+        anfitrion.ocultar()
+
+        assertNull(anfitrion.avisoVisible.value)
+        assertFalse(anfitrion.hayPulsacionRetenida)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(abiertos.isEmpty())
+
+        // Al soltar OK después de ocultar(), no se reenvía el DOWN retenido ni se abre el aviso
+        anfitrion.procesarEventoTecla(
+            evento = "UP_POST",
+            esTeclaOk = true,
+            tipo = TipoEventoTecla.UP,
+            reenviar = {
+                reenviados += it
+                true
+            },
+        )
+        assertEquals(listOf("UP_POST"), reenviados)
+        assertTrue(abiertos.isEmpty())
+
+        // Una nueva pulsación corta de OK funciona normalmente
+        anfitrion.procesarEventoTecla(
+            evento = "DOWN_NUEVO",
+            esTeclaOk = true,
+            tipo = TipoEventoTecla.DOWN,
+            repeatCount = 0,
+            reenviar = {
+                reenviados += it
+                true
+            },
+        )
+        anfitrion.procesarEventoTecla(
+            evento = "UP_NUEVO",
+            esTeclaOk = true,
+            tipo = TipoEventoTecla.UP,
+            reenviar = {
+                reenviados += it
+                true
+            },
+        )
+        assertEquals(listOf("UP_POST", "DOWN_NUEVO", "UP_NUEVO"), reenviados)
+    }
 }

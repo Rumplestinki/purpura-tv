@@ -293,7 +293,12 @@ class ReproductorActivity : ComponentActivity() {
                             onActividadTecla = ::registrarActividadCapa,
                             onAtrasCapa = ::manejarAtrasCapa,
                             viewModelChat = vmChat,
-                            onPanelEscribirAbierto = { panelEscribirAbierto = it },
+                            onPanelEscribirAbierto = { abierto ->
+                                panelEscribirAbierto = abierto
+                                if (abierto) {
+                                    anfitrionAvisos.ocultar()
+                                }
+                            },
                             onOcultarCapa = ::ocultarCapa,
                             onReintentar = ::iniciarResolucion,
                             onCerrar = ::finish,
@@ -646,6 +651,9 @@ class ReproductorActivity : ComponentActivity() {
     private fun abrirListaCalidad() {
         estadoCapa.abrirListaCalidad()
         sincronizarEstadoCapa()
+        if (listaCalidadAbierta && ::anfitrionAvisos.isInitialized) {
+            anfitrionAvisos.ocultar()
+        }
     }
 
     private fun seleccionarCalidad(opcion: OpcionCalidad) {

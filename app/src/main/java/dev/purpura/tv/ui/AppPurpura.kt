@@ -41,6 +41,7 @@ import dev.purpura.tv.ui.canal.CanalViewModel
 import dev.purpura.tv.ui.canal.EstadoPerfilCanal
 import dev.purpura.tv.ui.canal.PantallaCanal
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.rememberAlmacenViewModelTemporal
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
@@ -154,7 +155,9 @@ fun AppPurpura(
                                 mensajeLimiteExcedido = app.getString(R.string.canal_error_limite),
                             )
                         }
+                        val almacenCanal = rememberAlmacenViewModelTemporal(canalActivo.idCanal)
                         val viewModel: CanalViewModel = viewModel(
+                            viewModelStoreOwner = almacenCanal,
                             key = "canal_${canalActivo.idCanal}",
                             factory = CanalViewModel.factory(
                                 idCanal = canalActivo.idCanal,

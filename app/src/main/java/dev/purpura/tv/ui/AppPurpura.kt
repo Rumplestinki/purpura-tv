@@ -15,12 +15,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.MaterialTheme
@@ -63,6 +65,13 @@ fun AppPurpura(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val app = context.applicationContext as PurpuraApp
+    val siguiendoViewModel: SiguiendoViewModel = viewModel(
+        factory = SiguiendoViewModel.factory(
+            gestorSesion = app.gestorSesion,
+            repositorio = app.repositorioDirectos,
+        ),
+    )
     val estadoNavegacion = remember { EstadoNavegacion() }
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     var focoEnMenu by remember { mutableStateOf(false) }
@@ -78,9 +87,18 @@ fun AppPurpura(
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
     val focoContenidoInicial = remember { FocusRequester() }
+    val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
+    var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
-    LaunchedEffect(solicitudFocoContenido) {
-        focoContenidoInicial.requestFocus()
+    LaunchedEffect(solicitudFocoContenido, ventanaEnfocada) {
+        if (!ventanaEnfocada) return@LaunchedEffect
+        if (ultimaSolicitudFocoAplicada == solicitudFocoContenido) return@LaunchedEffect
+        withFrameNanos { }
+        if (runCatching { focoContenidoInicial.requestFocus() }.isFailure) {
+            withFrameNanos { }
+            runCatching { focoContenidoInicial.requestFocus() }
+        }
+        ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
     BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(focoEnMenu)) {
@@ -222,6 +240,7 @@ fun AppPurpura(
                             }
                             PantallaInicio(
                                 almacenProgreso = almacenProgreso,
+                                siguiendoViewModel = siguiendoViewModel,
                                 focoInicial = focoContenidoInicial,
                                 focoEnMenu = focoEnMenu,
                                 solicitarFocoAlIniciar = false,
@@ -236,6 +255,11 @@ fun AppPurpura(
                                         ),
                                     )
                                 },
+                                onAbrirDirecto = { directo ->
+                                    context.startActivity(
+                                        ReproductorActivity.intent(context, directo.login),
+                                    )
+                                },
                                 onExplorarDirectos = {
                                     estadoNavegacion.ir(Destino.Explorar)
                                     destinoActual = estadoNavegacion.destinoActual
@@ -244,15 +268,8 @@ fun AppPurpura(
                             )
                         }
                         Destino.Siguiendo -> {
-                            val app = context.applicationContext as PurpuraApp
-                            val viewModel: SiguiendoViewModel = viewModel(
-                                factory = SiguiendoViewModel.factory(
-                                    gestorSesion = app.gestorSesion,
-                                    repositorio = app.repositorioDirectos,
-                                ),
-                            )
                             if (seleccionMosaicoAbierta) {
-                                val estadoSiguiendo by viewModel.estado.collectAsState()
+                                val estadoSiguiendo by siguiendoViewModel.estado.collectAsState()
                                 val directosEnVivo = (estadoSiguiendo as? EstadoSiguiendo.Listo)?.enVivo.orEmpty()
                                 val viewModelSeleccion: SeleccionMosaicoViewModel = viewModel()
                                 PantallaSeleccionMosaico(
@@ -268,7 +285,7 @@ fun AppPurpura(
                                 )
                             } else {
                                 PantallaSiguiendo(
-                                    viewModel = viewModel,
+                                    viewModel = siguiendoViewModel,
                                     focoInicial = focoContenidoInicial,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))

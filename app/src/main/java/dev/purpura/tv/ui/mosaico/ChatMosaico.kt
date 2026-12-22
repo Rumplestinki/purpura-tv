@@ -38,6 +38,7 @@ internal fun ChatMosaico(
     login: String,
     nombreCanal: String,
     modifier: Modifier = Modifier,
+    cubierto: Boolean = false,
 ) {
     val contexto = LocalContext.current
     val app = contexto.applicationContext as? PurpuraApp ?: return
@@ -72,13 +73,16 @@ internal fun ChatMosaico(
             .background(SuperficieOscura)
             .focusProperties { canFocus = false },
     ) {
-        PanelChat(
-            estado = estadoChat,
-            modo = ModoChat.LADO_A_LADO,
-            modifier = Modifier.weight(1f),
-            ancho = anchoChat,
-            letra = letraChat,
-            titulo = stringResource(R.string.mosaico_chat_encabezado, nombreCanal),
-        )
+        // Cubierto (panel «Agregar» abierto): la columna conserva ancho y conexión, solo dibuja su fondo.
+        if (!cubierto) {
+            PanelChat(
+                estado = estadoChat,
+                modo = ModoChat.LADO_A_LADO,
+                modifier = Modifier.weight(1f),
+                ancho = anchoChat,
+                letra = letraChat,
+                titulo = stringResource(R.string.mosaico_chat_encabezado, nombreCanal),
+            )
+        }
     }
 }

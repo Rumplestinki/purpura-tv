@@ -364,13 +364,6 @@ private fun ContenidoPanelAgregarMosaico(
             .onFocusChanged { panelTieneFoco = it.hasFocus },
         contentAlignment = Alignment.CenterEnd,
     ) {
-        // Franja oscura detrás de la tarjeta: en el margen no deben verse a medias las letras del chat.
-        Box(
-            modifier = Modifier
-                .width(anchoPanel + MargenTarjetaAgregar)
-                .fillMaxHeight()
-                .background(Color.Black.copy(alpha = 0.85f)),
-        )
         Surface(
             modifier = Modifier
                 .padding(top = MargenTarjetaAgregar, bottom = MargenTarjetaAgregar, end = MargenTarjetaAgregar)

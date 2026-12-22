@@ -5,12 +5,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -30,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
@@ -38,11 +37,9 @@ import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
-import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
-import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 @Composable
 internal fun EstadoCargandoPestana(descripcion: String) {
@@ -103,13 +100,22 @@ internal fun EstadoErrorPestana(
                     up = focoPestanaActiva
                 },
             colors = ButtonDefaults.colors(
-                containerColor = SuperficieOscura,
-                contentColor = TextoClaro,
-                focusedContainerColor = AcentoPurpura,
-                focusedContentColor = TextoSobreAcento,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1.08f),
+            border = ButtonDefaults.border(
+                focusedBorder = Border(
+                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
+                ),
             ),
         ) {
-            Text(text = stringResource(R.string.canal_reintentar))
+            Text(
+                text = stringResource(R.string.canal_reintentar),
+                style = MaterialTheme.typography.labelLarge.escalar(dimensiones.escalaTitulos),
+            )
         }
     }
 }
@@ -143,50 +149,6 @@ internal fun ErrorPaginacionCanal(mensaje: String) {
             color = TextoSecundario,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-internal fun PantallaEstadoAccionCanal(
-    mensaje: String,
-    textoBoton: String,
-    focoBoton: FocusRequester,
-    onClickBoton: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled)
-            .padding(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            dimensiones.espaciadoSecciones,
-            Alignment.CenterVertically,
-        ),
-    ) {
-        Text(
-            text = mensaje,
-            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-            color = TextoClaro,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onClickBoton,
-            modifier = Modifier.focusRequester(focoBoton),
-            colors = ButtonDefaults.colors(
-                containerColor = SuperficieOscura,
-                contentColor = TextoClaro,
-                focusedContainerColor = AcentoPurpura,
-                focusedContentColor = TextoSobreAcento,
-            ),
-        ) {
-            Text(text = textoBoton)
-        }
     }
 }
 

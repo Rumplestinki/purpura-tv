@@ -17,9 +17,8 @@
     <string name="canal_clip_creador">por %1$s</string>
     <string name="canal_vod_en_curso">En curso</string>
     <string name="canal_reintentar">Reintentar</string>
-    <string name="canal_ir_a_ajustes">Ir a Ajustes</string>
-    <string name="canal_sin_sesion">Inicia sesión en Ajustes para ver este canal</string>
-    <string name="canal_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
+    <string name="canal_sin_sesion_titulo">Inicia sesión para ver este canal</string>
+    <string name="canal_sin_sesion_descripcion">Conecta tu cuenta de Twitch para ver su perfil, videos y clips.</string>
     <string name="canal_error_perfil">No se pudo cargar el canal. Inténtalo de nuevo.</string>
     <string name="canal_error_videos">No se pudieron cargar los videos. Inténtalo de nuevo.</string>
     <string name="canal_error_clips">No se pudieron cargar los clips. Inténtalo de nuevo.</string>

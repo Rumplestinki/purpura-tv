@@ -34,6 +34,7 @@ import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Clip
 import dev.purpura.tv.datos.helix.PerfilCanal
 import dev.purpura.tv.datos.helix.Vod
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.theme.FondoOled
 
@@ -158,26 +159,31 @@ fun PantallaCanal(
             }
 
             EstadoPerfilCanal.SinSesion -> {
-                PantallaEstadoAccionCanal(
-                    mensaje = stringResource(R.string.canal_sin_sesion),
-                    textoBoton = stringResource(R.string.canal_ir_a_ajustes),
+                EstadoConAccion(
+                    iconoRes = R.drawable.ic_nav_siguiendo,
+                    titulo = stringResource(R.string.canal_sin_sesion_titulo),
+                    descripcion = stringResource(R.string.canal_sin_sesion_descripcion),
+                    textoBoton = stringResource(R.string.estado_iniciar_sesion),
                     focoBoton = focoInicial,
                     onClickBoton = onIrAAjustes,
                 )
             }
 
             EstadoPerfilCanal.SesionCaducada -> {
-                PantallaEstadoAccionCanal(
-                    mensaje = stringResource(R.string.canal_sesion_caducada),
-                    textoBoton = stringResource(R.string.canal_ir_a_ajustes),
+                EstadoConAccion(
+                    iconoRes = R.drawable.ic_estado_aviso,
+                    titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+                    descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+                    textoBoton = stringResource(R.string.estado_iniciar_sesion),
                     focoBoton = focoInicial,
                     onClickBoton = onIrAAjustes,
                 )
             }
 
             is EstadoPerfilCanal.Error -> {
-                PantallaEstadoAccionCanal(
-                    mensaje = perfilEstado.mensaje,
+                EstadoConAccion(
+                    iconoRes = R.drawable.ic_estado_aviso,
+                    titulo = perfilEstado.mensaje,
                     textoBoton = stringResource(R.string.canal_reintentar),
                     focoBoton = focoInicial,
                     onClickBoton = onReintentar,

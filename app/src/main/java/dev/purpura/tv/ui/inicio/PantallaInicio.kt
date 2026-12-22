@@ -26,6 +26,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.ProgresoVod
@@ -42,12 +44,15 @@ fun PantallaInicio(
     onAbrirDirecto: (Directo) -> Unit,
     onExplorarDirectos: () -> Unit,
     modifier: Modifier = Modifier,
+    gestorSesion: GestorSesion? = null,
+    onIrAAjustes: () -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
     solicitarFocoAlIniciar: Boolean = true,
 ) {
     val progresos by almacenProgreso.progresos.collectAsState()
     val estadoDirectos by siguiendoViewModel.estado.collectAsState()
+    val estadoSesion = gestorSesion?.estado?.collectAsState()?.value
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner, siguiendoViewModel) {
@@ -74,10 +79,12 @@ fun PantallaInicio(
     PantallaInicio(
         progresos = progresos,
         estadoDirectos = estadoDirectos,
+        estadoSesion = estadoSesion,
         onAbrirVod = onAbrirVod,
         onAbrirDirecto = onAbrirDirecto,
         onQuitarVod = { progreso -> almacenProgreso.quitar(progreso.idVod) },
         onExplorarDirectos = onExplorarDirectos,
+        onIrAAjustes = onIrAAjustes,
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
@@ -89,10 +96,12 @@ fun PantallaInicio(
 fun PantallaInicio(
     progresos: List<ProgresoVod>,
     estadoDirectos: EstadoSiguiendo = EstadoSiguiendo.SinSesion,
+    estadoSesion: EstadoSesion? = null,
     onAbrirVod: (ProgresoVod) -> Unit,
     onAbrirDirecto: (Directo) -> Unit = {},
     onQuitarVod: (ProgresoVod) -> Unit,
     onExplorarDirectos: () -> Unit,
+    onIrAAjustes: () -> Unit = {},
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
@@ -114,7 +123,8 @@ fun PantallaInicio(
             .distinctBy { it.login }
             .take(MAX_TARJETAS_FILA_INICIO)
     }
-    val cargandoDirectos = estadoDirectos is EstadoSiguiendo.Cargando
+    val cargandoDirectos = estadoDirectos is EstadoSiguiendo.Cargando ||
+        estadoSesion is EstadoSesion.Restaurando
     val filasActuales = remember(progresosVisibles, enVivoVisibles, recomendadosVisibles) {
         FilasInicio(
             continuarViendo = progresosVisibles.map { it.idVod },
@@ -122,6 +132,11 @@ fun PantallaInicio(
             recomendados = recomendadosVisibles.map { it.login },
         )
     }
+    val estadoPantalla = resolverEstadoPantallaInicio(
+        filas = filasActuales,
+        estadoDirectos = estadoDirectos,
+        estadoSesion = estadoSesion,
+    )
     val primeraFilaVisible = filasActuales.filasVisibles().firstOrNull()
     val estadoFoco = rememberEstadoFocoInicio(
         filasIniciales = filasActuales,
@@ -159,7 +174,7 @@ fun PantallaInicio(
         }
     }
 
-    val soloCargando = filasActuales.estaVacio && cargandoDirectos
+    val soloCargando = estadoPantalla == EstadoPantallaInicio.CARGANDO
     val mantenerAnclaCarga = debeMantenerAnclaCarga(
         soloCargando = soloCargando,
         estabaSoloCargando = estadoFoco.estabaSoloCargando,
@@ -196,19 +211,26 @@ fun PantallaInicio(
                 )
             }
 
-            when {
-                soloCargando -> {
+            when (estadoPantalla) {
+                EstadoPantallaInicio.CARGANDO -> {
                     EstadoCargaInicio()
                 }
 
-                filasActuales.estaVacio -> {
+                EstadoPantallaInicio.BIENVENIDA -> {
+                    EstadoBienvenidaInicio(
+                        focoBoton = focoInicial,
+                        onIniciarSesion = onIrAAjustes,
+                    )
+                }
+
+                EstadoPantallaInicio.VACIO_CON_SESION -> {
                     EstadoVacioInicio(
                         focoBoton = focoInicial,
                         onExplorarDirectos = onExplorarDirectos,
                     )
                 }
 
-                else -> {
+                EstadoPantallaInicio.CONTENIDO -> {
                     LazyColumn(
                         state = estadoFoco.listStateColumna,
                         modifier = Modifier.fillMaxSize(),

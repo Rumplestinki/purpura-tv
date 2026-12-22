@@ -80,6 +80,7 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.CanalBusqueda
 import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.explorar.TarjetaCategoria
@@ -187,9 +188,11 @@ fun PantallaBuscar(
 
     when (estado) {
         EstadoBusqueda.SinSesion -> {
-            PantallaEstadoAccionBuscar(
-                mensaje = stringResource(R.string.buscar_sin_sesion),
-                textoBoton = stringResource(R.string.buscar_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_nav_buscar,
+                titulo = stringResource(R.string.buscar_sin_sesion_titulo),
+                descripcion = stringResource(R.string.buscar_sin_sesion_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier.onFocusChanged { focoEnPantalla = it.hasFocus },
@@ -198,9 +201,11 @@ fun PantallaBuscar(
         }
 
         EstadoBusqueda.SesionCaducada -> {
-            PantallaEstadoAccionBuscar(
-                mensaje = stringResource(R.string.buscar_sesion_caducada),
-                textoBoton = stringResource(R.string.buscar_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_estado_aviso,
+                titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+                descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier.onFocusChanged { focoEnPantalla = it.hasFocus },
@@ -274,35 +279,14 @@ fun PantallaBuscar(
                         IndicadorCargaBuscar(descripcion = stringResource(R.string.buscar_cargando))
                     }
 
-                    is EstadoBusqueda.Error -> Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = dimensiones.margenHorizontal),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(
-                            dimensiones.espaciadoSecciones,
-                            Alignment.CenterVertically,
-                        ),
-                    ) {
-                        Text(
-                            text = estado.mensaje,
-                            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-                            color = TextoClaro,
-                            textAlign = TextAlign.Center,
-                        )
-                        Button(
-                            onClick = onReintentar,
-                            modifier = Modifier.focusRequester(focoPrimeraFila),
-                            colors = ButtonDefaults.colors(
-                                containerColor = SuperficieOscura,
-                                contentColor = TextoClaro,
-                                focusedContainerColor = AcentoPurpura,
-                                focusedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Text(text = stringResource(R.string.buscar_reintentar))
-                        }
-                    }
+                    is EstadoBusqueda.Error -> EstadoConAccion(
+                        iconoRes = R.drawable.ic_estado_aviso,
+                        titulo = estado.mensaje,
+                        textoBoton = stringResource(R.string.buscar_reintentar),
+                        focoBoton = focoPrimeraFila,
+                        onClickBoton = onReintentar,
+                        modificadorBoton = Modifier.focusProperties { up = focoCampoBusqueda },
+                    )
 
                     EstadoBusqueda.SinResultados -> Box(
                         modifier = Modifier
@@ -864,50 +848,6 @@ private fun FilaCategoriasBusqueda(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PantallaEstadoAccionBuscar(
-    mensaje: String,
-    textoBoton: String,
-    focoBoton: FocusRequester,
-    onClickBoton: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled)
-            .padding(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            dimensiones.espaciadoSecciones,
-            Alignment.CenterVertically,
-        ),
-    ) {
-        Text(
-            text = mensaje,
-            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-            color = TextoClaro,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onClickBoton,
-            modifier = Modifier.focusRequester(focoBoton),
-            colors = ButtonDefaults.colors(
-                containerColor = SuperficieOscura,
-                contentColor = TextoClaro,
-                focusedContainerColor = AcentoPurpura,
-                focusedContentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        ) {
-            Text(text = textoBoton)
         }
     }
 }

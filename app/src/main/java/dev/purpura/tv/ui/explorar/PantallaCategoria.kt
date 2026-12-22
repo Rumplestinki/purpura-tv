@@ -38,6 +38,7 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.TarjetaDirecto
 import dev.purpura.tv.ui.comun.escalar
@@ -152,26 +153,31 @@ fun PantallaCategoria(
                 }
 
                 EstadoCategoriaDirectos.SinSesion -> {
-                    PantallaEstadoAccionExplorar(
-                        mensaje = stringResource(R.string.explorar_sin_sesion),
-                        textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+                    EstadoConAccion(
+                        iconoRes = R.drawable.ic_nav_explorar,
+                        titulo = stringResource(R.string.explorar_sin_sesion_titulo),
+                        descripcion = stringResource(R.string.explorar_sin_sesion_descripcion),
+                        textoBoton = stringResource(R.string.estado_iniciar_sesion),
                         focoBoton = focoInicial,
                         onClickBoton = onIrAAjustes,
                     )
                 }
 
                 EstadoCategoriaDirectos.SesionCaducada -> {
-                    PantallaEstadoAccionExplorar(
-                        mensaje = stringResource(R.string.explorar_sesion_caducada),
-                        textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+                    EstadoConAccion(
+                        iconoRes = R.drawable.ic_estado_aviso,
+                        titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+                        descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+                        textoBoton = stringResource(R.string.estado_iniciar_sesion),
                         focoBoton = focoInicial,
                         onClickBoton = onIrAAjustes,
                     )
                 }
 
                 is EstadoCategoriaDirectos.Error -> {
-                    PantallaEstadoAccionExplorar(
-                        mensaje = estado.mensaje,
+                    EstadoConAccion(
+                        iconoRes = R.drawable.ic_estado_aviso,
+                        titulo = estado.mensaje,
                         textoBoton = stringResource(R.string.explorar_reintentar),
                         focoBoton = focoInicial,
                         onClickBoton = onReintentar,

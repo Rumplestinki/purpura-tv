@@ -13,9 +13,8 @@
     <string name="buscar_canal_desconectado">Este canal no está en vivo</string>
     <string name="buscar_canal_en_vivo_descripcion">%1$s, en vivo, %2$s</string>
     <string name="buscar_canal_desconectado_descripcion">%1$s, desconectado</string>
-    <string name="buscar_sin_sesion">Inicia sesión en Ajustes para buscar canales y categorías</string>
-    <string name="buscar_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
-    <string name="buscar_ir_a_ajustes">Ir a Ajustes</string>
+    <string name="buscar_sin_sesion_titulo">Busca canales y categorías</string>
+    <string name="buscar_sin_sesion_descripcion">Inicia sesión con Twitch para encontrar directos, canales y juegos.</string>
     <string name="buscar_reintentar">Reintentar</string>
     <string name="buscar_error_generico">No se pudo completar la búsqueda. Inténtalo de nuevo.</string>
     <string name="buscar_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>

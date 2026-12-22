@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bienvenida_titulo">Te damos la bienvenida a Purpura TV</string>
+    <string name="bienvenida_descripcion">Directos, chat y videos de Twitch en tu tele.</string>
+    <string name="estado_iniciar_sesion">Iniciar sesión</string>
+    <string name="estado_sesion_caducada_titulo">Tu sesión ha caducado</string>
+    <string name="estado_sesion_caducada_descripcion">Vuelve a iniciar sesión con Twitch para continuar.</string>
+</resources>

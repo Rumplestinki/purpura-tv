@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -50,6 +48,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.FilaDirectos
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
@@ -161,9 +160,11 @@ fun PantallaSiguiendo(
         }
 
         EstadoSiguiendo.SinSesion -> {
-            PantallaEstadoAccion(
-                mensaje = stringResource(R.string.siguiendo_sin_sesion),
-                textoBoton = stringResource(R.string.siguiendo_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_nav_siguiendo,
+                titulo = stringResource(R.string.siguiendo_sin_sesion_titulo),
+                descripcion = stringResource(R.string.siguiendo_sin_sesion_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier,
@@ -171,9 +172,11 @@ fun PantallaSiguiendo(
         }
 
         EstadoSiguiendo.SesionCaducada -> {
-            PantallaEstadoAccion(
-                mensaje = stringResource(R.string.siguiendo_sesion_caducada),
-                textoBoton = stringResource(R.string.siguiendo_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_estado_aviso,
+                titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+                descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier,
@@ -181,8 +184,9 @@ fun PantallaSiguiendo(
         }
 
         is EstadoSiguiendo.Error -> {
-            PantallaEstadoAccion(
-                mensaje = estado.mensaje,
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_estado_aviso,
+                titulo = estado.mensaje,
                 textoBoton = stringResource(R.string.siguiendo_reintentar),
                 focoBoton = focoInicial,
                 onClickBoton = onReintentar,
@@ -342,50 +346,6 @@ private fun ContenidoSiguiendo(
                     onClickDirecto = onClickDirecto,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PantallaEstadoAccion(
-    mensaje: String,
-    textoBoton: String,
-    focoBoton: FocusRequester,
-    onClickBoton: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled)
-            .padding(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            dimensiones.espaciadoSecciones,
-            Alignment.CenterVertically,
-        ),
-    ) {
-        Text(
-            text = mensaje,
-            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-            color = TextoClaro,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onClickBoton,
-            modifier = Modifier.focusRequester(focoBoton),
-            colors = ButtonDefaults.colors(
-                containerColor = SuperficieOscura,
-                contentColor = TextoClaro,
-                focusedContainerColor = AcentoPurpura,
-                focusedContentColor = TextoSobreAcento,
-            ),
-        ) {
-            Text(text = textoBoton)
         }
     }
 }

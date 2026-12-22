@@ -159,4 +159,106 @@ class DetectorTironesTest {
         val dispara = detector.registrarCuadrosPerdidos("canal_1", cuadrosPerdidos = 91, fps = 60f, ahoraMs = 40_000L)
         assertTrue(dispara is ResultadoDetectorTirones.Degradar)
     }
+
+    @Test
+    fun cincuentaCuadrosCadaQuinceSegundosATreintaFpsNoHaceNada() {
+        val detector = DetectorTirones(ahoraInicialMs = 0L)
+
+        // 50 cuadros en 15 s a 30 fps = 33.3 cuadros por ventana de 10 s (11.1 % <= 15 %)
+        var ahora = 25_000L
+        repeat(6) {
+            val res = detector.registrarCuadrosPerdidos(
+                login = "canal_1",
+                cuadrosPerdidos = 50,
+                elapsedMs = 15_000L,
+                fps = 30f,
+                ahoraMs = ahora,
+            )
+            assertTrue(
+                "No debe degradar con 50 cuadros cada 15 s (t=$ahora), pero devolvió $res",
+                res is ResultadoDetectorTirones.Acumulado,
+            )
+            ahora += 15_000L
+        }
+    }
+
+    @Test
+    fun cincuentaCuadrosCadaOchoSegundosATreintaFpsSiActua() {
+        val detector = DetectorTirones(ahoraInicialMs = 0L)
+
+        // 50 cuadros cada 8 s a 30 fps = 62.5 cuadros por ventana de 10 s (20.8 % > 15 %)
+        val r1 = detector.registrarCuadrosPerdidos(
+            login = "canal_1",
+            cuadrosPerdidos = 50,
+            elapsedMs = 8_000L,
+            fps = 30f,
+            ahoraMs = 18_000L,
+        )
+        assertTrue(r1 is ResultadoDetectorTirones.Acumulado)
+
+        val r2 = detector.registrarCuadrosPerdidos(
+            login = "canal_1",
+            cuadrosPerdidos = 50,
+            elapsedMs = 8_000L,
+            fps = 30f,
+            ahoraMs = 26_000L,
+        )
+        assertTrue(r2 is ResultadoDetectorTirones.Acumulado)
+
+        val r3 = detector.registrarCuadrosPerdidos(
+            login = "canal_1",
+            cuadrosPerdidos = 50,
+            elapsedMs = 8_000L,
+            fps = 30f,
+            ahoraMs = 34_000L,
+        )
+        assertTrue(r3 is ResultadoDetectorTirones.Degradar)
+    }
+
+    @Test
+    fun cuadrosPerdidosDuranteLaCalmaYAvisadosDespuesNoCuentan() {
+        val detector = DetectorTirones(ahoraInicialMs = 0L)
+
+        // Dispara degradación en t = 20_000 -> calma [20_000, 35_000)
+        detector.registrarCuadrosPerdidos("canal_1", cuadrosPerdidos = 50, fps = 30f, ahoraMs = 10_000L)
+        assertTrue(
+            detector.registrarCuadrosPerdidos("canal_1", cuadrosPerdidos = 50, fps = 30f, ahoraMs = 20_000L)
+                is ResultadoDetectorTirones.Degradar,
+        )
+
+        // Aviso exactamente al terminar la calma cuyo intervalo cae 100 % dentro de la calma
+        assertEquals(
+            ResultadoDetectorTirones.IgnoradoEnGracia,
+            detector.registrarCuadrosPerdidos(
+                login = "canal_1",
+                cuadrosPerdidos = 50,
+                elapsedMs = 10_000L,
+                fps = 30f,
+                ahoraMs = 35_000L,
+            ),
+        )
+
+        // Aviso 1 s después de la calma cubriendo 15 s (14 s en calma + 1 s fuera): solo cuenta 1/15 (~3.3 cuadros)
+        val trasCalma = detector.registrarCuadrosPerdidos(
+            login = "canal_1",
+            cuadrosPerdidos = 50,
+            elapsedMs = 15_000L,
+            fps = 30f,
+            ahoraMs = 36_000L,
+        )
+        assertTrue(trasCalma is ResultadoDetectorTirones.Acumulado)
+        val acumulado = trasCalma as ResultadoDetectorTirones.Acumulado
+        assertTrue("Solo debe contar el tramo posterior a la calma, contó ${acumulado.cuadrosEnVentana}", acumulado.cuadrosEnVentana <= 5)
+        assertEquals(0, acumulado.ventanasMalasConsecutivas)
+
+        // En la ventana siguiente [45_000, 55_000) con 50 cuadros en 8 s no dispara aún (la primera ventana no fue mala)
+        val segunda = detector.registrarCuadrosPerdidos(
+            login = "canal_1",
+            cuadrosPerdidos = 50,
+            elapsedMs = 8_000L,
+            fps = 30f,
+            ahoraMs = 53_000L,
+        )
+        assertTrue(segunda is ResultadoDetectorTirones.Acumulado)
+    }
 }

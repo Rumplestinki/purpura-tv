@@ -1,5 +1,7 @@
 package dev.purpura.tv.player.mosaico
 
+import kotlin.math.roundToInt
+
 sealed interface ResultadoDetectorTirones {
     data object IgnoradoEnGracia : ResultadoDetectorTirones
 
@@ -28,14 +30,15 @@ class DetectorTirones(
     private val graciaInicialMs: Long = GRACIA_INICIAL_MS,
 ) {
     private data class EstadoVentanaPlayer(
-        var inicioVentanaMs: Long,
-        var cuadrosPerdidos: Int,
+        var indiceVentanaActual: Long,
+        var cuadrosEnVentana: Double,
         var fps: Float,
         var ventanasMalasConsecutivas: Int,
     )
 
     private val estadosPorLogin = mutableMapOf<String, EstadoVentanaPlayer>()
     private var ignorarHastaMs: Long = ahoraInicialMs + graciaInicialMs
+    private var origenVentanasMs: Long = ignorarHastaMs
 
     fun registrarInicio(ahoraMs: Long) {
         reiniciarConEspera(ahoraMs, graciaInicialMs)
@@ -56,6 +59,7 @@ class DetectorTirones(
     fun registrarCuadrosPerdidos(
         login: String,
         cuadrosPerdidos: Int,
+        elapsedMs: Long = 0L,
         fps: Float? = null,
         ahoraMs: Long,
     ): ResultadoDetectorTirones {
@@ -64,57 +68,139 @@ class DetectorTirones(
         }
 
         val fpsValido = fps?.takeIf { it.isFinite() && it > 0f }
+
+        if (elapsedMs <= 0L) {
+            return registrarEventoPuntual(
+                login = login,
+                cuadrosPerdidos = cuadrosPerdidos.toDouble(),
+                fpsValido = fpsValido,
+                ahoraMs = ahoraMs,
+            )
+        }
+
+        val inicioIntervalo = ahoraMs - elapsedMs
+        val inicioEfectivo = maxOf(inicioIntervalo, ignorarHastaMs)
+        val finEfectivo = ahoraMs
+        if (finEfectivo <= inicioEfectivo) {
+            return ResultadoDetectorTirones.IgnoradoEnGracia
+        }
+
+        val indiceInicio = ((inicioEfectivo - origenVentanasMs) / ventanaMs).coerceAtLeast(0L)
+        val indiceFin = (((finEfectivo - 1L) - origenVentanasMs) / ventanaMs).coerceAtLeast(indiceInicio)
+
         val estado = estadosPorLogin.getOrPut(login) {
             EstadoVentanaPlayer(
-                inicioVentanaMs = ahoraMs,
-                cuadrosPerdidos = 0,
+                indiceVentanaActual = indiceInicio,
+                cuadrosEnVentana = 0.0,
                 fps = fpsValido ?: FPS_POR_DEFECTO,
                 ventanasMalasConsecutivas = 0,
             )
         }
-
-        if (ahoraMs < estado.inicioVentanaMs) {
-            return ResultadoDetectorTirones.IgnoradoEnGracia
-        }
-
-        val transcurrido = ahoraMs - estado.inicioVentanaMs
-        if (transcurrido >= ventanaMs) {
-            val proporcionCerrada = calcularProporcion(estado.cuadrosPerdidos, estado.fps)
-            if (proporcionCerrada > umbralPerdida) {
-                estado.ventanasMalasConsecutivas += 1
-            } else {
-                estado.ventanasMalasConsecutivas = 0
-            }
-
-            val ventanasSaltadas = (transcurrido / ventanaMs) - 1L
-            if (ventanasSaltadas > 0L) {
-                estado.ventanasMalasConsecutivas = 0
-            }
-
-            estado.inicioVentanaMs = if (estado.ventanasMalasConsecutivas > 0) {
-                estado.inicioVentanaMs + ventanaMs
-            } else {
-                ahoraMs
-            }
-            estado.cuadrosPerdidos = 0
-        }
-
         if (fpsValido != null) {
             estado.fps = fpsValido
         }
-        estado.cuadrosPerdidos += cuadrosPerdidos
+
+        avanzarVentanasHasta(estado, indiceInicio)
+
+        val desdeIndice = maxOf(indiceInicio, estado.indiceVentanaActual)
+        var ultimoCuadrosVentana = estado.cuadrosEnVentana
+        for (indice in desdeIndice..indiceFin) {
+            if (indice > estado.indiceVentanaActual) {
+                avanzarVentanasHasta(estado, indice)
+            }
+            val inicioVentana = origenVentanasMs + indice * ventanaMs
+            val finVentana = inicioVentana + ventanaMs
+            val solapamientoMs = (minOf(finEfectivo, finVentana) - maxOf(inicioEfectivo, inicioVentana))
+                .coerceAtLeast(0L)
+            if (solapamientoMs <= 0L) continue
+
+            val cuadrosProporcionales = cuadrosPerdidos.toDouble() *
+                (solapamientoMs.toDouble() / elapsedMs.toDouble())
+            estado.cuadrosEnVentana += cuadrosProporcionales
+            ultimoCuadrosVentana = estado.cuadrosEnVentana
+
+            val cuadrosEsperados = calcularCuadrosEsperados(estado.fps)
+            val proporcion = (estado.cuadrosEnVentana / cuadrosEsperados.toDouble()).toFloat()
+
+            if (finEfectivo >= finVentana) {
+                if (proporcion > umbralPerdida) {
+                    estado.ventanasMalasConsecutivas += 1
+                } else {
+                    estado.ventanasMalasConsecutivas = 0
+                }
+                if (estado.ventanasMalasConsecutivas >= ventanasConsecutivasParaActuar) {
+                    val resultado = ResultadoDetectorTirones.Degradar(
+                        loginOrigen = login,
+                        cuadrosEnVentana = estado.cuadrosEnVentana.roundToInt(),
+                        cuadrosEsperados = cuadrosEsperados,
+                        proporcionPerdida = proporcion,
+                    )
+                    reiniciarConEspera(ahoraMs, cooldownMs)
+                    return resultado
+                }
+                estado.indiceVentanaActual = indice + 1L
+                estado.cuadrosEnVentana = 0.0
+            } else if (
+                estado.ventanasMalasConsecutivas + 1 >= ventanasConsecutivasParaActuar &&
+                proporcion > umbralPerdida
+            ) {
+                val resultado = ResultadoDetectorTirones.Degradar(
+                    loginOrigen = login,
+                    cuadrosEnVentana = estado.cuadrosEnVentana.roundToInt(),
+                    cuadrosEsperados = cuadrosEsperados,
+                    proporcionPerdida = proporcion,
+                )
+                reiniciarConEspera(ahoraMs, cooldownMs)
+                return resultado
+            }
+        }
 
         val cuadrosEsperados = calcularCuadrosEsperados(estado.fps)
-        val proporcionActual = estado.cuadrosPerdidos / cuadrosEsperados
+        val proporcionFinal = (ultimoCuadrosVentana / cuadrosEsperados.toDouble()).toFloat()
+        return ResultadoDetectorTirones.Acumulado(
+            login = login,
+            cuadrosEnVentana = ultimoCuadrosVentana.roundToInt(),
+            cuadrosEsperados = cuadrosEsperados,
+            proporcionPerdida = proporcionFinal,
+            ventanasMalasConsecutivas = estado.ventanasMalasConsecutivas,
+        )
+    }
 
+    private fun registrarEventoPuntual(
+        login: String,
+        cuadrosPerdidos: Double,
+        fpsValido: Float?,
+        ahoraMs: Long,
+    ): ResultadoDetectorTirones {
+        val indice = ((ahoraMs - origenVentanasMs) / ventanaMs).coerceAtLeast(0L)
+        val estado = estadosPorLogin.getOrPut(login) {
+            EstadoVentanaPlayer(
+                indiceVentanaActual = indice,
+                cuadrosEnVentana = 0.0,
+                fps = fpsValido ?: FPS_POR_DEFECTO,
+                ventanasMalasConsecutivas = 0,
+            )
+        }
+        if (indice < estado.indiceVentanaActual) {
+            return ResultadoDetectorTirones.IgnoradoEnGracia
+        }
+
+        avanzarVentanasHasta(estado, indice)
+        if (fpsValido != null) {
+            estado.fps = fpsValido
+        }
+        estado.cuadrosEnVentana += cuadrosPerdidos
+
+        val cuadrosEsperados = calcularCuadrosEsperados(estado.fps)
+        val proporcion = (estado.cuadrosEnVentana / cuadrosEsperados.toDouble()).toFloat()
         if (estado.ventanasMalasConsecutivas + 1 >= ventanasConsecutivasParaActuar &&
-            proporcionActual > umbralPerdida
+            proporcion > umbralPerdida
         ) {
             val resultado = ResultadoDetectorTirones.Degradar(
                 loginOrigen = login,
-                cuadrosEnVentana = estado.cuadrosPerdidos,
+                cuadrosEnVentana = estado.cuadrosEnVentana.roundToInt(),
                 cuadrosEsperados = cuadrosEsperados,
-                proporcionPerdida = proporcionActual,
+                proporcionPerdida = proporcion,
             )
             reiniciarConEspera(ahoraMs, cooldownMs)
             return resultado
@@ -122,23 +208,43 @@ class DetectorTirones(
 
         return ResultadoDetectorTirones.Acumulado(
             login = login,
-            cuadrosEnVentana = estado.cuadrosPerdidos,
+            cuadrosEnVentana = estado.cuadrosEnVentana.roundToInt(),
             cuadrosEsperados = cuadrosEsperados,
-            proporcionPerdida = proporcionActual,
+            proporcionPerdida = proporcion,
             ventanasMalasConsecutivas = estado.ventanasMalasConsecutivas,
         )
+    }
+
+    private fun avanzarVentanasHasta(
+        estado: EstadoVentanaPlayer,
+        indiceObjetivo: Long,
+    ) {
+        if (indiceObjetivo <= estado.indiceVentanaActual) return
+
+        val proporcionCerrada = (estado.cuadrosEnVentana / calcularCuadrosEsperados(estado.fps).toDouble()).toFloat()
+        if (proporcionCerrada > umbralPerdida) {
+            estado.ventanasMalasConsecutivas += 1
+        } else {
+            estado.ventanasMalasConsecutivas = 0
+        }
+
+        val ventanasSaltadas = (indiceObjetivo - estado.indiceVentanaActual) - 1L
+        if (ventanasSaltadas > 0L) {
+            estado.ventanasMalasConsecutivas = 0
+        }
+
+        estado.indiceVentanaActual = indiceObjetivo
+        estado.cuadrosEnVentana = 0.0
     }
 
     private fun reiniciarConEspera(ahoraMs: Long, esperaMs: Long) {
         estadosPorLogin.clear()
         ignorarHastaMs = maxOf(ignorarHastaMs, ahoraMs + esperaMs)
+        origenVentanasMs = ignorarHastaMs
     }
 
     private fun calcularCuadrosEsperados(fps: Float): Float =
         fps * (ventanaMs / 1_000f)
-
-    private fun calcularProporcion(cuadrosPerdidos: Int, fps: Float): Float =
-        cuadrosPerdidos / calcularCuadrosEsperados(fps)
 
     companion object {
         const val VENTANA_MS = 10_000L

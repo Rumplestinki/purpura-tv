@@ -47,6 +47,7 @@ class MosaicoActivity : ComponentActivity() {
     }
 
     private lateinit var gestor: GestorMosaico
+    private lateinit var reintentosRed: EjecutorReintentosRed
     private val detectorTirones = DetectorTirones(ahoraInicialMs = SystemClock.elapsedRealtime())
     private val playersPorLogin = mutableStateMapOf<String, ExoPlayer>()
     private val listenersPorLogin = mutableMapOf<String, Player.Listener>()
@@ -65,6 +66,7 @@ class MosaicoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gestor = crearGestor(intent)
+        reintentosRed = crearEjecutorReintentosRed(gestor)
 
         setContent {
             PurpuraTvTheme {
@@ -90,10 +92,30 @@ class MosaicoActivity : ComponentActivity() {
         setIntent(intent)
         liberarTodosLosPlayers()
         gestor = crearGestor(intent)
+        reintentosRed = crearEjecutorReintentosRed(gestor)
         if (iniciado) {
             iniciarTodosLosPlayers()
         }
     }
+
+    private fun crearEjecutorReintentosRed(gestorObjetivo: GestorMosaico): EjecutorReintentosRed =
+        EjecutorReintentosRed(
+            scope = lifecycleScope,
+            resolvedor = resolvedor,
+            gestor = gestorObjetivo,
+            onUrlDisponible = { login, urlMaestra ->
+                val player = playersPorLogin[login] ?: return@EjecutorReintentosRed
+                val recuadro = gestorObjetivo.estado.value.buscarPorLogin(login)
+                    ?: return@EjecutorReintentosRed
+                urlsPorLogin[login] = urlMaestra
+                gestorObjetivo.actualizarEstadoRecuadro(login, EstadoRecuadro.Cargando)
+                prepararUrlEnPlayer(player, urlMaestra)
+                if (!recuadro.esPrincipal) {
+                    iniciarTemporizadorBuffering(login)
+                }
+            },
+            onEvento = { mensaje -> Log.i(TAG_RED, mensaje) },
+        )
 
     private fun crearGestor(intent: Intent?): GestorMosaico {
         val calidadInicial = CapacidadDispositivo.estimacionEnMemoria()?.calidadInicial
@@ -192,11 +214,14 @@ class MosaicoActivity : ComponentActivity() {
                     gestor.marcarDesconectado(login)
                 }
 
-                ResultadoStream.Restringido,
-                is ResultadoStream.Error,
-                -> {
+                ResultadoStream.Restringido -> {
                     cancelarTemporizadorBuffering(login)
                     gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
+                }
+
+                is ResultadoStream.Error -> {
+                    cancelarTemporizadorBuffering(login)
+                    reintentosRed.programarReintento(login)
                 }
             }
         }
@@ -221,6 +246,7 @@ class MosaicoActivity : ComponentActivity() {
 
                 Player.STATE_READY -> {
                     cancelarTemporizadorBuffering(login)
+                    reintentosRed.registrarRecuperacion(login)
                     gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Reproduciendo)
                     evaluarInicioTemporizadorEstabilidad()
                 }
@@ -262,12 +288,23 @@ class MosaicoActivity : ComponentActivity() {
         override fun onPlayerError(error: PlaybackException) {
             cancelarTemporizadorBuffering(login)
             val recuadro = gestor.estado.value.buscarPorLogin(login) ?: return
-            if (recuadro.esPrincipal) {
-                gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
-                actualizarPantallaEncendida()
-                evaluarInicioTemporizadorEstabilidad()
-            } else {
-                ejecutarDegradacionSecundario(login)
+            when (clasificarErrorPlayback(error.errorCode)) {
+                CategoriaErrorReproduccion.Decodificador -> {
+                    if (recuadro.esPrincipal) {
+                        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
+                        actualizarPantallaEncendida()
+                        evaluarInicioTemporizadorEstabilidad()
+                    } else {
+                        ejecutarDegradacionSecundario(login, CausaDegradacion.Decodificador)
+                    }
+                }
+
+                CategoriaErrorReproduccion.Red -> {
+                    Log.i(TAG_RED, "Error de red/origen en $login (code=${error.errorCode}); reintentando")
+                    playersPorLogin[login]?.stop()
+                    actualizarPantallaEncendida()
+                    reintentosRed.programarReintento(login)
+                }
             }
         }
     }
@@ -287,6 +324,7 @@ class MosaicoActivity : ComponentActivity() {
                     val resultado = detectorTirones.registrarCuadrosPerdidos(
                         login = login,
                         cuadrosPerdidos = droppedFrames,
+                        elapsedMs = elapsedMs,
                         fps = fps,
                         ahoraMs = ahoraMs,
                     )
@@ -388,8 +426,11 @@ class MosaicoActivity : ComponentActivity() {
             delay(UMBRAL_BUFFERING_SECUNDARIO_MS)
             val recuadro = gestor.estado.value.buscarPorLogin(login) ?: return@launch
             val player = playersPorLogin[login] ?: return@launch
-            if (!recuadro.esPrincipal && player.playbackState == Player.STATE_BUFFERING) {
-                ejecutarDegradacionSecundario(login)
+            if (!recuadro.esPrincipal &&
+                !reintentosRed.tieneReintentoPendiente(login) &&
+                player.playbackState == Player.STATE_BUFFERING
+            ) {
+                ejecutarDegradacionSecundario(login, CausaDegradacion.BufferingProlongado)
             }
         }
     }
@@ -406,12 +447,15 @@ class MosaicoActivity : ComponentActivity() {
         return player.videoSize.height.takeIf { it > 0 }
     }
 
-    private fun ejecutarDegradacionSecundario(login: String) {
+    private fun ejecutarDegradacionSecundario(
+        login: String,
+        causa: CausaDegradacion,
+    ) {
         cancelarTemporizadorBuffering(login)
         val cantidadAntes = gestor.estado.value.todosLosRecuadros.size
         val alturaActual = alturaActualVideo(playersPorLogin[login])
         val resultado = gestor.manejarFalloSecundario(login, alturaActual)
-        aplicarResultadoDegradacion(resultado, cantidadAntes, desdeTirones = false)
+        aplicarResultadoDegradacion(resultado, cantidadAntes, causa)
     }
 
     private fun ejecutarDegradacionPorTirones() {
@@ -421,14 +465,15 @@ class MosaicoActivity : ComponentActivity() {
         }.toMap()
         val resultado = gestor.degradarPorTirones(alturas)
         Log.i(TAG_TIRONES, "Acción de degradación por tirones: $resultado")
-        aplicarResultadoDegradacion(resultado, cantidadAntes, desdeTirones = true)
+        aplicarResultadoDegradacion(resultado, cantidadAntes, CausaDegradacion.Tirones)
     }
 
     private fun aplicarResultadoDegradacion(
         resultado: ResultadoDegradacion,
         cantidadAntes: Int,
-        desdeTirones: Boolean,
+        causa: CausaDegradacion,
     ) {
+        val desdeTirones = causa == CausaDegradacion.Tirones
         when (resultado) {
             ResultadoDegradacion.Ignorado -> Unit
 
@@ -458,11 +503,18 @@ class MosaicoActivity : ComponentActivity() {
             }
 
             is ResultadoDegradacion.Quitado -> {
-                val nuevoMax = preferencias.registrarFalloConDirectos(cantidadAntes)
-                Log.i(
-                    CapacidadDispositivo.TAG,
-                    "Directo quitado con $cantidadAntes activos; maxEstable aprendido=$nuevoMax",
-                )
+                if (debeAprenderLimitePorFallo(causa)) {
+                    val nuevoMax = preferencias.registrarFalloConDirectos(cantidadAntes)
+                    Log.i(
+                        CapacidadDispositivo.TAG,
+                        "Directo quitado por $causa con $cantidadAntes activos; maxEstable aprendido=$nuevoMax",
+                    )
+                } else {
+                    Log.i(
+                        CapacidadDispositivo.TAG,
+                        "Directo quitado por $causa con $cantidadAntes activos; no se guarda maxEstable",
+                    )
+                }
                 liberarPlayer(resultado.login)
                 detectorTirones.eliminarPlayer(resultado.login)
                 if (!desdeTirones) {
@@ -535,6 +587,9 @@ class MosaicoActivity : ComponentActivity() {
     private fun liberarPlayer(login: String) {
         trabajosResolucion.remove(login)?.cancel()
         trabajosBuffering.remove(login)?.cancel()
+        if (::reintentosRed.isInitialized) {
+            reintentosRed.cancelar(login)
+        }
         urlsPorLogin.remove(login)
         calidadAplicadaPorLogin.remove(login)
         detectorTirones.eliminarPlayer(login)
@@ -557,6 +612,9 @@ class MosaicoActivity : ComponentActivity() {
         trabajoInicioPlayers = null
         trabajoAvisoDegradacion?.cancel()
         trabajoAvisoDegradacion = null
+        if (::reintentosRed.isInitialized) {
+            reintentosRed.cancelarTodos()
+        }
         cancelarTemporizadorEstabilidad()
         val logins = (playersPorLogin.keys + trabajosResolucion.keys + trabajosBuffering.keys).toList()
         logins.forEach(::liberarPlayer)
@@ -587,6 +645,7 @@ class MosaicoActivity : ComponentActivity() {
         const val EXTRA_LOGINS = "mosaico_logins"
         const val EXTRA_NOMBRES = "mosaico_nombres"
         const val TAG_TIRONES = "MosaicoTirones"
+        const val TAG_RED = "MosaicoRed"
 
         private const val BUFFER_MIN_MS = 2_500
         private const val BUFFER_MAX_MS = 8_000

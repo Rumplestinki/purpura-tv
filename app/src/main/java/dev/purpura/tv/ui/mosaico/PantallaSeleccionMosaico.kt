@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -86,6 +86,7 @@ fun PantallaSeleccionMosaico(
 ) {
     val estado by viewModel.estado.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val preferencias = remember(context) { PreferenciasMosaico(context) }
 
@@ -94,25 +95,20 @@ fun PantallaSeleccionMosaico(
         viewModel.actualizarMaxRecomendado(recomendacion.maxDirectos)
     }
 
-    DisposableEffect(context) {
-        val owner = context as? LifecycleOwner
-        if (owner == null) {
-            onDispose { }
-        } else {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    scope.launch {
-                        val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(
-                            context = context,
-                            preferencias = preferencias,
-                        )
-                        viewModel.actualizarMaxRecomendado(recomendacion.maxDirectos)
-                    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(
+                        context = context,
+                        preferencias = preferencias,
+                    )
+                    viewModel.actualizarMaxRecomendado(recomendacion.maxDirectos)
                 }
             }
-            owner.lifecycle.addObserver(observer)
-            onDispose { owner.lifecycle.removeObserver(observer) }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(directosEnVivo) {

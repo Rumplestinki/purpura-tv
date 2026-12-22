@@ -2,6 +2,7 @@ package dev.purpura.tv.datos.canal
 
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.helix.Clip
+import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.PaginaClips
 import dev.purpura.tv.datos.helix.PaginaVods
 import dev.purpura.tv.datos.helix.PerfilCanal
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class RepositorioCanalTest {
 
@@ -165,6 +167,52 @@ class RepositorioCanalTest {
         assertEquals(0, helix.llamadasClips)
     }
 
+    @Test
+    fun calendario401RenuevaTokenYReintentaUnaVez() = runTest {
+        val proveedor = SesionCanalFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_viejo", "token_nuevo")),
+        )
+        val directo = DirectoProgramado("p1", Instant.parse("2026-12-26T20:00:00Z"), null, "Título", "")
+        val helix = helixSoloProximos { token ->
+            if (token == "token_viejo") ResultadoHelix.NoAutorizado else ResultadoHelix.Ok(listOf(directo))
+        }
+        val repo = RepositorioCanal(proveedorSesion = proveedor, fuenteHelix = helix)
+
+        assertEquals(ResultadoListaCanal.Ok(listOf(directo), null), repo.listarProximos("83232866"))
+        assertEquals(2, proveedor.solicitudesToken)
+        assertEquals(2, helix.llamadasProximos)
+    }
+
+    @Test
+    fun calendarioConErrorOSinSesionDevuelveSuResultado() = runTest {
+        val conectado = SesionCanalFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        )
+        val sinSesion = SesionCanalFalsa(EstadoSesion.SinSesion(), ArrayDeque())
+        val helix = helixSoloProximos { ResultadoHelix.Error("Error HTTP 500") }
+
+        assertEquals(
+            ResultadoListaCanal.Error(RepositorioCanal.MENSAJE_ERROR_PROXIMOS),
+            RepositorioCanal(conectado, helix).listarProximos("83232866"),
+        )
+        assertEquals(
+            ResultadoListaCanal.SinSesion,
+            RepositorioCanal(sinSesion, helix).listarProximos("83232866"),
+        )
+        assertEquals(1, helix.llamadasProximos)
+    }
+
+    private fun helixSoloProximos(
+        respuesta: suspend (String) -> ResultadoHelix<List<DirectoProgramado>>,
+    ) = HelixCanalFalso(
+        respuestaPerfil = { _, _ -> error("No debe consultar el perfil") },
+        respuestaVods = { _, _, _ -> error("No debe consultar VODs") },
+        respuestaClips = { _, _, _ -> error("No debe consultar clips") },
+        respuestaProximos = respuesta,
+    )
+
     private fun perfilEjemplo() = PerfilCanal(
         id = "83232866",
         login = "canal_ejemplo",
@@ -216,6 +264,9 @@ class RepositorioCanalTest {
         private val respuestaPerfil: suspend (String, String) -> ResultadoHelix<PerfilCanal>,
         private val respuestaVods: suspend (String, String, String?) -> ResultadoHelix<PaginaVods>,
         private val respuestaClips: suspend (String, String, String?) -> ResultadoHelix<PaginaClips>,
+        private val respuestaProximos: suspend (String) -> ResultadoHelix<List<DirectoProgramado>> = {
+            error("cargarCanal no debe pedir el calendario")
+        },
     ) : FuenteCanalHelix {
         var llamadasPerfil: Int = 0
             private set
@@ -223,6 +274,16 @@ class RepositorioCanalTest {
             private set
         var llamadasClips: Int = 0
             private set
+        var llamadasProximos: Int = 0
+            private set
+
+        override suspend fun listarProximos(
+            accessToken: String,
+            idCanal: String,
+        ): ResultadoHelix<List<DirectoProgramado>> {
+            llamadasProximos++
+            return respuestaProximos(accessToken)
+        }
 
         override suspend fun obtenerCanal(accessToken: String, idCanal: String): ResultadoHelix<PerfilCanal> {
             llamadasPerfil++

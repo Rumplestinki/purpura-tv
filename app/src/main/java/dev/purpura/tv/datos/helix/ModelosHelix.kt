@@ -3,6 +3,7 @@ package dev.purpura.tv.datos.helix
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.Instant
 import java.util.Locale
 
 data class PaginaDirectos(
@@ -138,6 +139,15 @@ data class PaginaClips(
     val cursorSiguiente: String?,
 )
 
+/** Directo del calendario del canal. [fin] es `null` si el canal no indicó la duración. */
+data class DirectoProgramado(
+    val id: String,
+    val inicio: Instant,
+    val fin: Instant?,
+    val titulo: String,
+    val categoria: String,
+)
+
 private val REGEX_DURACION_HELIX = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$")
 
 fun formatearDuracionHelix(duracion: String?): String {
@@ -232,4 +242,31 @@ internal data class ClipHelixDto(
     @SerialName("view_count") val viewCount: Int = 0,
     @SerialName("creator_name") val creatorName: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+internal data class RespuestaCalendarioHelixDto(
+    @SerialName("data") val data: CalendarioHelixDto? = null,
+)
+
+@Serializable
+internal data class CalendarioHelixDto(
+    @SerialName("segments") val segments: List<SegmentoCalendarioHelixDto>? = null,
+    @SerialName("vacation") val vacation: VacacionesHelixDto? = null,
+)
+
+@Serializable
+internal data class SegmentoCalendarioHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("title") val title: String? = null,
+    @SerialName("canceled_until") val canceledUntil: String? = null,
+    @SerialName("category") val category: CategoriaHelixDto? = null,
+)
+
+@Serializable
+internal data class VacacionesHelixDto(
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
 )

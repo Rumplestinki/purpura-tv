@@ -9,6 +9,7 @@ import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.canal.ResultadoCanal
 import dev.purpura.tv.datos.canal.ResultadoListaCanal
 import dev.purpura.tv.datos.helix.Clip
+import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.Vod
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ class CanalViewModel internal constructor(
     private val cargarCanalEnRepositorio: suspend (idCanal: String) -> ResultadoCanal,
     private val listarVodsEnRepositorio: suspend (idCanal: String, cursor: String?) -> ResultadoListaCanal<Vod>,
     private val listarClipsEnRepositorio: suspend (idCanal: String, cursor: String?) -> ResultadoListaCanal<Clip>,
+    private val listarProximosEnRepositorio: suspend (idCanal: String) -> ResultadoListaCanal<DirectoProgramado>,
 ) : ViewModel() {
 
     constructor(
@@ -35,6 +37,7 @@ class CanalViewModel internal constructor(
         cargarCanalEnRepositorio = repositorio::cargarCanal,
         listarVodsEnRepositorio = repositorio::listarVods,
         listarClipsEnRepositorio = repositorio::listarClips,
+        listarProximosEnRepositorio = repositorio::listarProximos,
     )
 
     private val _estado = MutableStateFlow(
@@ -57,6 +60,7 @@ class CanalViewModel internal constructor(
     private var trabajoCargaInicial: Job? = null
     private var trabajoPaginacionVods: Job? = null
     private var trabajoPaginacionClips: Job? = null
+    private var trabajoProximos: Job? = null
     private val cursoresVodsPedidos = mutableSetOf<String>()
     private val cursoresClipsPedidos = mutableSetOf<String>()
 
@@ -264,6 +268,7 @@ class CanalViewModel internal constructor(
                 trabajoCargaInicial?.cancel()
                 trabajoPaginacionVods?.cancel()
                 trabajoPaginacionClips?.cancel()
+                trabajoProximos?.cancel()
                 cargaInicialIniciada = false
                 cursoresVodsPedidos.clear()
                 cursoresClipsPedidos.clear()
@@ -272,6 +277,7 @@ class CanalViewModel internal constructor(
                         perfil = EstadoPerfilCanal.SinSesion,
                         vods = EstadoListaCanal.Cargando,
                         clips = EstadoListaCanal.Cargando,
+                        proximos = EstadoListaCanal.Cargando,
                     )
                 }
             }
@@ -291,8 +297,10 @@ class CanalViewModel internal constructor(
                 perfil = EstadoPerfilCanal.Cargando,
                 vods = EstadoListaCanal.Cargando,
                 clips = EstadoListaCanal.Cargando,
+                proximos = EstadoListaCanal.Cargando,
             )
         }
+        cargarProximos()
 
         trabajoCargaInicial = viewModelScope.launch {
             val resultado = cargarCanalEnRepositorio(idCanal)
@@ -314,6 +322,18 @@ class CanalViewModel internal constructor(
                 is ResultadoCanal.Error -> _estado.update {
                     it.copy(perfil = EstadoPerfilCanal.Error(resultado.mensaje))
                 }
+            }
+        }
+    }
+
+    /** Va aparte de la carga del canal: ni la retrasa ni, si falla, cambia el perfil o las otras listas. */
+    private fun cargarProximos() {
+        trabajoProximos?.cancel()
+        trabajoProximos = viewModelScope.launch {
+            val resultado = listarProximosEnRepositorio(idCanal)
+            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
+            _estado.update {
+                it.copy(proximos = mapearResultadoLista(resultado, RepositorioCanal.MENSAJE_ERROR_PROXIMOS))
             }
         }
     }

@@ -5,6 +5,7 @@ import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.canal.ResultadoCanal
 import dev.purpura.tv.datos.canal.ResultadoListaCanal
 import dev.purpura.tv.datos.helix.Clip
+import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.PerfilCanal
 import dev.purpura.tv.datos.helix.Vod
 import kotlinx.coroutines.CompletableDeferred
@@ -22,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CanalViewModelTest {
@@ -66,6 +68,7 @@ class CanalViewModelTest {
                 )
             },
             listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+            listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
         )
 
         runCurrent()
@@ -115,6 +118,7 @@ class CanalViewModelTest {
             },
             listarVodsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
             listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+            listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
         )
 
         runCurrent()
@@ -143,6 +147,7 @@ class CanalViewModelTest {
             listarClipsEnRepositorio = { _, _ ->
                 ResultadoListaCanal.Ok(listOf(clip("c1")), cursorSiguiente = null)
             },
+            listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
         )
 
         runCurrent()
@@ -176,6 +181,7 @@ class CanalViewModelTest {
             },
             listarVodsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
             listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+            listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
         )
 
         runCurrent()
@@ -219,6 +225,7 @@ class CanalViewModelTest {
                     ResultadoListaCanal.Ok(listOf(clip("c9")), cursorSiguiente = null)
                 }
             },
+            listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
         )
         runCurrent()
 
@@ -248,6 +255,107 @@ class CanalViewModelTest {
         assertEquals("", formatearFechaCortaCanal(""))
         assertEquals("", formatearFechaLargaCanal("fecha-rota"))
     }
+
+    @Test
+    fun calendarioLentoNoRetrasaElCanalYLuegoMuestraProximos() = runTest(testDispatcher) {
+        val respuesta = CompletableDeferred<ResultadoListaCanal<DirectoProgramado>>()
+        val viewModel = crearViewModelConProximos { respuesta.await() }
+
+        runCurrent()
+        comprobarCanalCargado(viewModel)
+        assertEquals(EstadoListaCanal.Cargando, viewModel.estado.value.proximos)
+        assertFalse(viewModel.estado.value.mostrarProximos)
+
+        respuesta.complete(ResultadoListaCanal.Ok(listOf(proximo("p1")), null))
+        runCurrent()
+        assertEquals(EstadoListaCanal.Lista(listOf(proximo("p1"))), viewModel.estado.value.proximos)
+        assertTrue(viewModel.estado.value.mostrarProximos)
+    }
+
+    @Test
+    fun falloDelCalendarioNoTocaPerfilVideosNiClips() = runTest(testDispatcher) {
+        val fallos = listOf(
+            ResultadoListaCanal.Error("fallo calendario"),
+            ResultadoListaCanal.SesionCaducada,
+            ResultadoListaCanal.SinSesion,
+        )
+        fallos.forEach { fallo ->
+            val viewModel = crearViewModelConProximos { fallo }
+
+            runCurrent()
+
+            comprobarCanalCargado(viewModel)
+            assertTrue(viewModel.estado.value.proximos is EstadoListaCanal.Error)
+            assertFalse(viewModel.estado.value.mostrarProximos)
+        }
+    }
+
+    @Test
+    fun canalSinCalendarioNoMuestraProximos() = runTest(testDispatcher) {
+        val viewModel = crearViewModelConProximos { ResultadoListaCanal.Ok(emptyList(), null) }
+
+        runCurrent()
+
+        assertEquals(EstadoListaCanal.Vacio, viewModel.estado.value.proximos)
+        assertFalse(viewModel.estado.value.mostrarProximos)
+    }
+
+    @Test
+    fun cambioDeSesionLimpiaYRecargaElCalendario() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        var peticiones = 0
+        val viewModel = crearViewModelConProximos(sesion) {
+            peticiones++
+            ResultadoListaCanal.Ok(listOf(proximo("p$peticiones")), null)
+        }
+        runCurrent()
+        assertTrue(viewModel.estado.value.mostrarProximos)
+
+        sesion.value = EstadoSesion.SinSesion()
+        runCurrent()
+        assertEquals(EstadoListaCanal.Cargando, viewModel.estado.value.proximos)
+
+        sesion.value = EstadoSesion.Conectado(login = "otro", userId = "200")
+        runCurrent()
+        assertEquals(EstadoListaCanal.Lista(listOf(proximo("p2"))), viewModel.estado.value.proximos)
+    }
+
+    private fun crearViewModelConProximos(
+        sesion: MutableStateFlow<EstadoSesion> = MutableStateFlow(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        ),
+        listarProximos: suspend (String) -> ResultadoListaCanal<DirectoProgramado>,
+    ) = CanalViewModel(
+        idCanal = "83232866",
+        estadoSesion = sesion,
+        cargarCanalEnRepositorio = {
+            ResultadoCanal.Ok(
+                perfil = perfil(),
+                vods = ResultadoListaCanal.Ok(listOf(vod("v1")), cursorSiguiente = null),
+                clips = ResultadoListaCanal.Ok(listOf(clip("c1")), cursorSiguiente = null),
+            )
+        },
+        listarVodsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+        listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+        listarProximosEnRepositorio = listarProximos,
+    )
+
+    private fun comprobarCanalCargado(viewModel: CanalViewModel) {
+        val estado = viewModel.estado.value
+        assertEquals(EstadoPerfilCanal.Cargado(perfil()), estado.perfil)
+        assertEquals(EstadoListaCanal.Lista(listOf(vod("v1"))), estado.vods)
+        assertEquals(EstadoListaCanal.Lista(listOf(clip("c1"))), estado.clips)
+    }
+
+    private fun proximo(id: String) = DirectoProgramado(
+        id = id,
+        inicio = Instant.parse("2026-12-26T20:00:00Z"),
+        fin = null,
+        titulo = "Directo $id",
+        categoria = "Just Chatting",
+    )
 
     private fun perfil() = PerfilCanal(
         id = "83232866",

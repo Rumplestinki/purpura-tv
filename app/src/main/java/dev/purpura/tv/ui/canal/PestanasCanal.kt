@@ -42,24 +42,31 @@ import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 private val FondoPestanaReposo = Color(0xFF16161F)
 
+/** «Próximos» solo existe con directos por venir; si deja de haberlos, se vuelve a Videos. */
+internal fun pestanaVisible(activa: PestanaCanal, mostrarProximos: Boolean): PestanaCanal =
+    if (activa == PestanaCanal.Proximos && !mostrarProximos) PestanaCanal.Videos else activa
+
 @Composable
 internal fun BarraPestanasCanal(
     pestanaActiva: PestanaCanal,
     enVivo: Boolean,
+    mostrarProximos: Boolean,
     focoVerDirecto: FocusRequester,
     focoVideos: FocusRequester,
     focoClips: FocusRequester,
     focoAcerca: FocusRequester,
+    focoProximos: FocusRequester,
     focoContenido: FocusRequester,
     tieneContenidoEnfocable: Boolean,
     onSeleccionarPestana: (PestanaCanal) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val formaPestana = RoundedCornerShape(20.dp)
-    val pestanas = listOf(
+    val pestanas = listOfNotNull(
         Triple(PestanaCanal.Videos, R.string.canal_pestana_videos, focoVideos),
         Triple(PestanaCanal.Clips, R.string.canal_pestana_clips, focoClips),
         Triple(PestanaCanal.AcercaDe, R.string.canal_pestana_acerca, focoAcerca),
+        Triple(PestanaCanal.Proximos, R.string.proximos_pestana, focoProximos).takeIf { mostrarProximos },
     )
 
     Row(

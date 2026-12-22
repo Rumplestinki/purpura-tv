@@ -718,11 +718,14 @@ class ReproductorActivity : ComponentActivity() {
         is OrigenStream.Clip -> intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
     }
 
-    /** OK sobre un directo en pausa: vuelve al punto actual del directo, no al de la pausa. */
+    /**
+     * OK sobre un directo en pausa. Solo llama a play(): el salto al punto actual del directo lo
+     * hace [listenerReproductor] en onPlayWhenReadyChanged, que también cubre la voz. Saltar aquí
+     * además vaciaría el búfer dos veces seguidas.
+     */
     private fun reanudarDirecto() {
         val player = reproductorActivo ?: return
         if (origenActual !is OrigenStream.Directo) return
-        player.seekToDefaultPosition()
         player.play()
     }
 

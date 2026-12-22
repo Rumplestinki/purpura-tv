@@ -1,0 +1,9 @@
+{
+  "messages": [
+    "@badge-info=;badges=;color=#FF0000;display-name=UsuarioUno;emotes=;id=id-hist-1;room-id=555;tmi-sent-ts=1700000000000;user-id=11 :usuariouno!usuariouno@usuariouno.tmi.twitch.tv PRIVMSG #canalprueba :hola a todos",
+    "@badge-info=;badges=;color=#00FF00;display-name=UsuarioDos;emotes=;id=id-hist-2;room-id=555;tmi-sent-ts=1700000001000;user-id=22 :usuariodos!usuariodos@usuariodos.tmi.twitch.tv PRIVMSG #canalprueba :buenas",
+    "@room-id=555;tmi-sent-ts=1700000002000 :tmi.twitch.tv CLEARCHAT #canalprueba :usuariotres"
+  ],
+  "error": null,
+  "error_code": null
+}

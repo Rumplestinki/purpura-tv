@@ -46,6 +46,7 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoApp
@@ -67,6 +68,8 @@ fun PantallaAjustes(
     val contexto = LocalContext.current
     val almacenApariencia = remember(contexto) { AlmacenApariencia.obtener(contexto) }
     val apariencia by almacenApariencia.apariencia.collectAsState()
+    val preferenciaHistorial = remember(contexto) { PreferenciaHistorialChat(contexto) }
+    var historialActivado by remember { mutableStateOf(preferenciaHistorial.activado()) }
 
     ContenidoAjustes(
         estado = estado,
@@ -77,6 +80,11 @@ fun PantallaAjustes(
         apariencia = apariencia,
         onSeleccionarAcento = almacenApariencia::guardarAcento,
         onCambiarFondoOled = almacenApariencia::guardarFondoNegroOled,
+        historialActivado = historialActivado,
+        onCambiarHistorial = { nuevo ->
+            preferenciaHistorial.guardar(nuevo)
+            historialActivado = nuevo
+        },
         focoInicial = focoInicial,
         modifier = modifier,
     )
@@ -92,6 +100,8 @@ fun ContenidoAjustes(
     apariencia: EstadoApariencia = EstadoApariencia(),
     onSeleccionarAcento: (AcentoApp) -> Unit = {},
     onCambiarFondoOled: (Boolean) -> Unit = {},
+    historialActivado: Boolean = true,
+    onCambiarHistorial: (Boolean) -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
     modifier: Modifier = Modifier,
 ) {
@@ -105,6 +115,7 @@ fun ContenidoAjustes(
     val focosColores = remember { AcentoApp.entries.associateWith { FocusRequester() } }
     val focoPrimerColor = focosColores.getValue(AcentoApp.entries.first())
     val focoInterruptorOled = remember { FocusRequester() }
+    val focoInterruptorHistorial = remember { FocusRequester() }
 
     LaunchedEffect(estado::class) {
         if (estado !is EstadoSesion.Conectado) {
@@ -214,6 +225,16 @@ fun ContenidoAjustes(
                     focoInterruptorOled = focoInterruptorOled,
                     onSeleccionarAcento = onSeleccionarAcento,
                     onCambiarFondoOled = onCambiarFondoOled,
+                    focoAbajoOled = focoInterruptorHistorial,
+                )
+
+                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+
+                SeccionChat(
+                    historialActivado = historialActivado,
+                    focoInterruptor = focoInterruptorHistorial,
+                    focoArriba = focoInterruptorOled,
+                    onCambiarHistorial = onCambiarHistorial,
                 )
             }
         }

@@ -68,6 +68,7 @@ internal fun SeccionApariencia(
     focoInterruptorOled: FocusRequester,
     onSeleccionarAcento: (AcentoApp) -> Unit,
     onCambiarFondoOled: (Boolean) -> Unit,
+    focoAbajoOled: FocusRequester = FocusRequester.Cancel,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -147,6 +148,7 @@ internal fun SeccionApariencia(
                     activado = apariencia.fondoNegroOled,
                     focoInterruptor = focoInterruptorOled,
                     focoArriba = focosColores.getValue(apariencia.acento),
+                    focoAbajo = focoAbajoOled,
                     onAlternar = { onCambiarFondoOled(!apariencia.fondoNegroOled) },
                 )
             }
@@ -286,6 +288,7 @@ private fun FilaFondoNegroOled(
     activado: Boolean,
     focoInterruptor: FocusRequester,
     focoArriba: FocusRequester,
+    focoAbajo: FocusRequester,
     onAlternar: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -302,7 +305,7 @@ private fun FilaFondoNegroOled(
             .focusRequester(focoInterruptor)
             .focusProperties {
                 up = focoArriba
-                down = FocusRequester.Cancel
+                down = focoAbajo
                 right = FocusRequester.Cancel
             }
             .semantics(mergeDescendants = true) {

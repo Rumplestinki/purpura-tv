@@ -16,6 +16,7 @@ import dev.purpura.tv.ui.AppPurpura
 import dev.purpura.tv.ui.avisos.AnfitrionAvisos
 import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorTamanoInterfazGuardado
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 
 class MainActivity : ComponentActivity() {
@@ -37,10 +38,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             PurpuraTvTheme {
                 val avisoVisible by anfitrionAvisos.avisoVisible.collectAsState()
-                ProveedorDimensionesPantalla {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        AppPurpura()
-                        TarjetaAvisoDirecto(aviso = avisoVisible)
+                ProveedorTamanoInterfazGuardado {
+                    ProveedorDimensionesPantalla {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AppPurpura()
+                            TarjetaAvisoDirecto(aviso = avisoVisible)
+                        }
                     }
                 }
             }

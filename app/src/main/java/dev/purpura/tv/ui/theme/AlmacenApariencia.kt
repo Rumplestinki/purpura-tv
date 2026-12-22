@@ -2,6 +2,7 @@ package dev.purpura.tv.ui.theme
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import dev.purpura.tv.ui.comun.TamanoInterfaz
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class EstadoApariencia(
     val acento: AcentoApp = AcentoApp.VIOLETA,
     val fondoNegroOled: Boolean = true,
+    val tamanoInterfaz: TamanoInterfaz = TamanoInterfaz.PREDETERMINADO,
 )
 
 interface PersistenciaApariencia {
@@ -17,6 +19,8 @@ interface PersistenciaApariencia {
     fun escribirAcento(valor: String)
     fun leerFondoNegroOled(): Boolean
     fun escribirFondoNegroOled(activado: Boolean)
+    fun leerTamanoInterfaz(): String?
+    fun escribirTamanoInterfaz(valor: String)
 }
 
 class PersistenciaAparienciaSharedPrefs(
@@ -41,8 +45,15 @@ class PersistenciaAparienciaSharedPrefs(
         preferencias.edit().putBoolean(CLAVE_FONDO_OLED, activado).apply()
     }
 
+    override fun leerTamanoInterfaz(): String? = preferencias.getString(CLAVE_TAMANO_INTERFAZ, null)
+
+    override fun escribirTamanoInterfaz(valor: String) {
+        preferencias.edit().putString(CLAVE_TAMANO_INTERFAZ, valor).apply()
+    }
+
     companion object {
         const val CLAVE_ACENTO = "acento"
+        const val CLAVE_TAMANO_INTERFAZ = "tamano_interfaz"
         const val CLAVE_FONDO_OLED = "fondo_negro_oled"
     }
 }
@@ -55,6 +66,7 @@ class AlmacenApariencia(
         EstadoApariencia(
             acento = AcentoApp.desdeValor(persistencia.leerAcento()),
             fondoNegroOled = persistencia.leerFondoNegroOled(),
+            tamanoInterfaz = TamanoInterfaz.desdeValor(persistencia.leerTamanoInterfaz()),
         ),
     )
     val apariencia: StateFlow<EstadoApariencia> = _apariencia.asStateFlow()
@@ -76,6 +88,16 @@ class AlmacenApariencia(
                 _apariencia.value = actual.copy(fondoNegroOled = activado)
             }
             persistencia.escribirFondoNegroOled(activado)
+        }
+    }
+
+    fun guardarTamanoInterfaz(tamano: TamanoInterfaz) {
+        synchronized(bloqueo) {
+            val actual = _apariencia.value
+            if (actual.tamanoInterfaz != tamano) {
+                _apariencia.value = actual.copy(tamanoInterfaz = tamano)
+            }
+            persistencia.escribirTamanoInterfaz(tamano.valorPreferencia)
         }
     }
 

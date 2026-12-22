@@ -62,6 +62,7 @@ import dev.purpura.tv.datos.avisos.PreferenciaAvisosDirecto
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.TamanoInterfaz
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoApp
 import dev.purpura.tv.ui.theme.AlmacenApariencia
@@ -103,6 +104,7 @@ fun PantallaAjustes(
         onReintentarConexion = { gestorSesion.reintentarConexion() },
         apariencia = apariencia,
         onSeleccionarAcento = almacenApariencia::guardarAcento,
+        onSeleccionarTamano = almacenApariencia::guardarTamanoInterfaz,
         onCambiarFondoOled = almacenApariencia::guardarFondoNegroOled,
         historialActivado = historialActivado,
         onCambiarHistorial = { nuevo ->
@@ -130,6 +132,7 @@ fun ContenidoAjustes(
     onReintentarConexion: () -> Unit = {},
     apariencia: EstadoApariencia = EstadoApariencia(),
     onSeleccionarAcento: (AcentoApp) -> Unit = {},
+    onSeleccionarTamano: (TamanoInterfaz) -> Unit = {},
     onCambiarFondoOled: (Boolean) -> Unit = {},
     historialActivado: Boolean = true,
     onCambiarHistorial: (Boolean) -> Unit = {},
@@ -148,6 +151,8 @@ fun ContenidoAjustes(
     val focoCuenta = remember { FocusRequester() }
     val focosColores = remember { AcentoApp.entries.associateWith { FocusRequester() } }
     val focoColorElegido = focosColores.getValue(apariencia.acento)
+    val focosTamanos = remember { TamanoInterfaz.entries.associateWith { FocusRequester() } }
+    val focoTamanoElegido = focosTamanos.getValue(apariencia.tamanoInterfaz)
     val focoInterruptorOled = remember { FocusRequester() }
     val focoInterruptorHistorial = remember { FocusRequester() }
     val focoInterruptorAvisos = remember { FocusRequester() }
@@ -155,6 +160,7 @@ fun ContenidoAjustes(
     var ultimoFoco by remember { mutableStateOf<FocoAjustes?>(null) }
     val ultimoFocoActual by rememberUpdatedState(ultimoFoco)
     val focoColorElegidoActual by rememberUpdatedState(focoColorElegido)
+    val focoTamanoElegidoActual by rememberUpdatedState(focoTamanoElegido)
     val focoPorDefectoActual by rememberUpdatedState(
         if (estado is EstadoSesion.Conectado) focoColorElegido else focoCuenta,
     )
@@ -277,6 +283,7 @@ fun ContenidoAjustes(
                         val destino = when (ultimoFocoActual) {
                             FocoAjustes.CUENTA -> focoCuenta
                             FocoAjustes.COLOR_ELEGIDO -> focoColorElegidoActual
+                            FocoAjustes.TAMANO_ELEGIDO -> focoTamanoElegidoActual
                             FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
                             FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
@@ -405,10 +412,13 @@ fun ContenidoAjustes(
                         focoCuenta = focoCuenta,
                         focosColores = focosColores,
                         focoInterruptorOled = focoInterruptorOled,
+                        focosTamanos = focosTamanos,
                         onSeleccionarAcento = onSeleccionarAcento,
+                        onSeleccionarTamano = onSeleccionarTamano,
                         onCambiarFondoOled = onCambiarFondoOled,
                         focoAbajoOled = focoInterruptorHistorial,
                         onFocoColor = { ultimoFoco = FocoAjustes.COLOR_ELEGIDO },
+                        onFocoTamano = { ultimoFoco = FocoAjustes.TAMANO_ELEGIDO },
                         onFocoOled = { ultimoFoco = FocoAjustes.INTERRUPTOR_OLED },
                     )
 
@@ -756,6 +766,7 @@ private fun BotonAjustes(
 private enum class FocoAjustes {
     CUENTA,
     COLOR_ELEGIDO,
+    TAMANO_ELEGIDO,
     INTERRUPTOR_OLED,
     INTERRUPTOR_HISTORIAL,
     INTERRUPTOR_AVISOS,

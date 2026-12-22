@@ -184,7 +184,7 @@ class ReproductorActivity : ComponentActivity() {
         aplicarIntent(intent)
 
         // Android 14 no dibuja a pantalla completa por su cuenta: sin esto no llegan los insets del
-        // teclado. El video no cambia de tamaño; solo el panel de escribir sube con el teclado.
+        // teclado (se usan para que Atrás cierre primero el teclado). El video no cambia de tamaño.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 

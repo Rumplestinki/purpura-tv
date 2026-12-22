@@ -54,6 +54,24 @@ import dev.purpura.tv.ui.theme.TextoSecundario
 private val TAMANO_QR_PANEL = 132.dp
 private const val MAX_LINEAS_CAMPO = 3
 
+internal enum class TeclaPanelEscribir { ARRIBA, ABAJO, IZQUIERDA, DERECHA, OTRA }
+
+internal enum class AccionTeclaCampo { IR_A_ENVIAR, CONSUMIR, DEJAR_PASAR }
+
+/**
+ * Flechas con el foco en el campo y el teclado cerrado. BasicTextField se queda con Abajo para
+ * mover el cursor, así que se atiende a mano: va a «Enviar» si se puede, y si no se consume para
+ * que el foco no salga del panel. Izquierda, derecha y arriba las resuelve el campo (cursor) y
+ * focusProperties impide que el foco salga.
+ */
+internal fun decidirTeclaCampo(tecla: TeclaPanelEscribir, puedeEnviar: Boolean): AccionTeclaCampo =
+    when (tecla) {
+        TeclaPanelEscribir.ABAJO ->
+            if (puedeEnviar) AccionTeclaCampo.IR_A_ENVIAR else AccionTeclaCampo.CONSUMIR
+
+        else -> AccionTeclaCampo.DEJAR_PASAR
+    }
+
 /**
  * Panel inferior para escribir en el chat: campo + contador + «Enviar», o el QR para conceder
  * el permiso de escritura. No dibuja el mensaje enviado: llega solo por el chat.
@@ -151,6 +169,25 @@ private fun ContenidoTexto(
             .onFocusChanged { campoEnfocado = it.isFocused }
             .onPreviewKeyEvent { evento ->
                 if (evento.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val accionFlecha = decidirTeclaCampo(
+                    tecla = when (evento.key) {
+                        Key.DirectionDown -> TeclaPanelEscribir.ABAJO
+                        Key.DirectionUp -> TeclaPanelEscribir.ARRIBA
+                        Key.DirectionLeft -> TeclaPanelEscribir.IZQUIERDA
+                        Key.DirectionRight -> TeclaPanelEscribir.DERECHA
+                        else -> TeclaPanelEscribir.OTRA
+                    },
+                    puedeEnviar = puedeEnviar,
+                )
+                when (accionFlecha) {
+                    AccionTeclaCampo.IR_A_ENVIAR -> {
+                        runCatching { focoEnviar.requestFocus() }
+                        return@onPreviewKeyEvent true
+                    }
+
+                    AccionTeclaCampo.CONSUMIR -> return@onPreviewKeyEvent true
+                    AccionTeclaCampo.DEJAR_PASAR -> Unit
+                }
                 when (evento.key) {
                     Key.DirectionCenter -> {
                         teclado?.show()

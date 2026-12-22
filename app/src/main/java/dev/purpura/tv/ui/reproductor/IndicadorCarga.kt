@@ -49,6 +49,9 @@ import kotlinx.coroutines.delay
 /** Espera mínima antes de mostrar el anillo por una pausa de red, para que no parpadee. */
 internal const val RETRASO_ANILLO_BUFFER_MS = 500L
 
+/** Tiempo seguido con `isPlaying` tras el cual la carga inicial se quita aunque falte el fotograma. */
+internal const val RETRASO_SONANDO_ESTABLE_MS = 2000L
+
 private const val DURACION_VUELTA_MS = 1100
 private const val BARRIDO_GRADOS = 110f
 private const val FRACCION_ALTO_ANILLO = 0.11f
@@ -66,16 +69,18 @@ internal enum class CargaVisible { NINGUNA, INICIAL, BUFFER }
  * Decide la carga visible.
  *
  * La inicial dura desde que se busca el video hasta el primer fotograma (o, en «Solo audio»,
- * hasta que suena). Después solo actúa el búfer, y únicamente si ya pasó el retraso.
+ * hasta que suena). Red de seguridad: si lleva [RETRASO_SONANDO_ESTABLE_MS] sonando sin
+ * interrupción, se quita aunque no haya llegado el fotograma. Después solo actúa el búfer, y únicamente si ya pasó el retraso.
  */
 internal fun decidirCargaVisible(
     buscando: Boolean,
     primerFotograma: Boolean,
     soloAudio: Boolean,
     sonando: Boolean,
+    sonandoEstable: Boolean,
     almacenandoTrasRetraso: Boolean,
 ): CargaVisible {
-    val hayAlgoQueVer = primerFotograma || (soloAudio && sonando)
+    val hayAlgoQueVer = primerFotograma || sonandoEstable || (soloAudio && sonando)
     return when {
         buscando || !hayAlgoQueVer -> CargaVisible.INICIAL
         almacenandoTrasRetraso && !soloAudio -> CargaVisible.BUFFER

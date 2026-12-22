@@ -35,8 +35,9 @@ class IndicadorCargaTest {
         primerFotograma: Boolean = false,
         soloAudio: Boolean = false,
         sonando: Boolean = false,
+        sonandoEstable: Boolean = false,
         almacenando: Boolean = false,
-    ) = decidirCargaVisible(buscando, primerFotograma, soloAudio, sonando, almacenando)
+    ) = decidirCargaVisible(buscando, primerFotograma, soloAudio, sonando, sonandoEstable, almacenando)
 
     @Test
     fun `buscando el video se ve la carga inicial aunque haya buffer`() {
@@ -75,5 +76,27 @@ class IndicadorCargaTest {
     @Test
     fun `en solo audio nunca se dibuja el anillo de buffer`() {
         assertEquals(CargaVisible.NINGUNA, carga(soloAudio = true, sonando = true, almacenando = true))
+    }
+
+    @Test
+    fun `sonando 2 segundos seguidos quita la carga aunque no haya fotograma`() {
+        assertEquals(CargaVisible.INICIAL, carga(sonando = true))
+        assertEquals(CargaVisible.NINGUNA, carga(sonando = true, sonandoEstable = true))
+        assertEquals(CargaVisible.NINGUNA, carga(soloAudio = false, sonandoEstable = true))
+    }
+
+    @Test
+    fun `la red de seguridad no tapa la carga mientras se busca el video`() {
+        assertEquals(CargaVisible.INICIAL, carga(buscando = true, sonandoEstable = true))
+    }
+
+    @Test
+    fun `tras la red de seguridad un buffer largo muestra el anillo`() {
+        assertEquals(CargaVisible.BUFFER, carga(sonandoEstable = true, almacenando = true))
+    }
+
+    @Test
+    fun `el tiempo de seguridad es de 2 segundos`() {
+        assertEquals(2000L, RETRASO_SONANDO_ESTABLE_MS)
     }
 }

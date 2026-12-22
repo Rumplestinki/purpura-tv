@@ -196,6 +196,7 @@ fun PantallaReproductor(
         primerFotograma = primerFotograma,
         soloAudio = soloAudioActual,
         sonando = sonando,
+        sonandoEstable = rememberActivoTrasRetraso(sonando, RETRASO_SONANDO_ESTABLE_MS),
         almacenandoTrasRetraso = almacenandoTrasRetraso,
     )
     val modoChat = if (mostrarChat) {

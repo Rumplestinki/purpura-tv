@@ -369,6 +369,7 @@ class ClienteDeviceCodeTest {
                 login = "usuario_prueba",
                 userId = "12345678",
                 expiraEnSeg = 13500,
+                scopes = listOf("user:read:follows"),
             ),
             resultado,
         )

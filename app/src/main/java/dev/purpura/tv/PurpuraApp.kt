@@ -12,6 +12,8 @@ import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.CredencialesChat
+import dev.purpura.tv.datos.chat.EnviadorChat
+import dev.purpura.tv.datos.chat.TextosEnvio
 import dev.purpura.tv.datos.chat.HistorialChat
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
@@ -43,6 +45,9 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var clienteChatTwitch: ClienteChatTwitch
+        private set
+
+    lateinit var enviadorChat: EnviadorChat
         private set
 
     override fun onCreate() {
@@ -94,6 +99,14 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
                 cliente = ClienteHttp.instancia,
                 activado = preferenciaHistorialChat::activado,
             ),
+        )
+        enviadorChat = EnviadorChat(
+            cliente = ClienteHttp.instancia,
+            clientId = clientId,
+            estado = { gestorSesion.estado.value },
+            token = gestorSesion::tokenVigente,
+            renovarToken = gestorSesion::renovarToken,
+            textos = TextosEnvio.desdeRecursos(this),
         )
         scopeApp.launch {
             gestorSesion.restaurar()

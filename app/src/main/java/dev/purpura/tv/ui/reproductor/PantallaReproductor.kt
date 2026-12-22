@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +74,7 @@ import kotlinx.coroutines.awaitCancellation
 private const val RELACION_VIDEO_16_9 = 16f / 9f
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PantallaReproductor(
     canal: String,
@@ -99,6 +106,9 @@ fun PantallaReproductor(
     onActividadTecla: () -> Unit = {},
     onAtrasCapa: () -> Boolean = { false },
     viewModelChat: ViewModelChat? = null,
+    viewModelEscribir: ViewModelEscribirChat? = null,
+    onPanelEscribirAbierto: (Boolean) -> Unit = {},
+    onOcultarCapa: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val app = contexto.applicationContext as? PurpuraApp
@@ -117,6 +127,32 @@ fun PantallaReproductor(
         }
     }
 
+    val vmEscribir: ViewModelEscribirChat? = if (!mostrarChat) {
+        null
+    } else {
+        viewModelEscribir ?: if (app != null) {
+            viewModel(
+                factory = ViewModelEscribirChat.factory(
+                    gestorSesion = app.gestorSesion,
+                    enviador = app.enviadorChat,
+                ),
+            )
+        } else {
+            null
+        }
+    }
+    val estadoEscribir = vmEscribir?.estado?.collectAsState()?.value
+    val panelAbierto = estadoEscribir?.abierto == true && estado is EstadoReproductor.Reproduciendo
+    val tecladoVisible = WindowInsets.isImeVisible
+    val teclado = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(vmEscribir, canal) { vmEscribir?.alCambiarCanal(canal) }
+    LaunchedEffect(vmEscribir, estado) {
+        if (estado !is EstadoReproductor.Reproduciendo) vmEscribir?.cerrar()
+    }
+    LaunchedEffect(panelAbierto) { onPanelEscribirAbierto(panelAbierto) }
+    DisposableEffect(Unit) { onDispose { onPanelEscribirAbierto(false) } }
+
     val debeConectarChat = mostrarChat && canal.isNotBlank() &&
         (estado is EstadoReproductor.Cargando || estado is EstadoReproductor.Reproduciendo)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -130,11 +166,20 @@ fun PantallaReproductor(
         )
     }
 
+    // Un solo BackHandler: el último registrado gana, así que el orden va dentro.
     BackHandler {
-        if (estado is EstadoReproductor.Reproduciendo && onAtrasCapa()) {
-            return@BackHandler
+        when (
+            decidirAtras(
+                panelAbierto = panelAbierto,
+                tecladoVisible = tecladoVisible,
+                reproduciendo = estado is EstadoReproductor.Reproduciendo,
+            )
+        ) {
+            AccionAtras.OCULTAR_TECLADO -> teclado?.hide()
+            AccionAtras.CERRAR_PANEL -> vmEscribir?.cerrar()
+            AccionAtras.INTENTAR_CAPA -> if (!onAtrasCapa()) onCerrar()
+            AccionAtras.CERRAR_REPRODUCTOR -> onCerrar()
         }
-        onCerrar()
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
@@ -167,6 +212,8 @@ fun PantallaReproductor(
                         modifier = Modifier
                             .fillMaxSize()
                             .onPreviewKeyEvent { evento ->
+                                // Con el panel abierto ninguna tecla muestra controles ni pausa.
+                                if (panelAbierto) return@onPreviewKeyEvent false
                                 if (permiteControlTiempo) {
                                     when (evento.key) {
                                         Key.MediaPlayPause, Key.Spacebar -> {
@@ -320,6 +367,26 @@ fun PantallaReproductor(
                             )
                         }
 
+                        if (panelAbierto && vmEscribir != null && estadoEscribir != null) {
+                            PanelEscribirChat(
+                                estado = estadoEscribir,
+                                onCambioTexto = vmEscribir::cambiarTexto,
+                                onEnviar = vmEscribir::enviar,
+                                onCancelarPermiso = vmEscribir::cerrar,
+                                onReintentarPermiso = vmEscribir::reintentarPermiso,
+                                // Anclado arriba: el teclado flotante de Android TV ocupa la mitad inferior
+                                // y no comunica su alto, así que el panel no puede depender de insets.
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(end = paddingFinVideo)
+                                    .padding(
+                                        horizontal = dimensiones.margenHorizontal,
+                                        vertical = dimensiones.margenVertical,
+                                    )
+                                    .heightIn(max = dimensiones.altoPantalla / 2 - dimensiones.margenVertical),
+                            )
+                        }
+
                         AnimatedVisibility(
                             visible = !avisoContinuando.isNullOrBlank() && !capaVisible,
                             enter = fadeIn(),
@@ -361,8 +428,8 @@ fun PantallaReproductor(
                                     .focusRequester(focoReproductor)
                                     .focusable(),
                             )
-                            LaunchedEffect(Unit) {
-                                focoReproductor.requestFocus()
+                            LaunchedEffect(panelAbierto) {
+                                if (!panelAbierto) focoReproductor.requestFocus()
                             }
                         } else {
                             CapaControles(
@@ -394,6 +461,12 @@ fun PantallaReproductor(
                                 onCiclarLetraChat = {
                                     vmChat?.ciclarLetra()
                                     onActividadTecla()
+                                },
+                                mostrarEscribir = vmEscribir != null && modoChat != ModoChat.OCULTO &&
+                                    estadoEscribir?.haySesion == true,
+                                onEscribir = {
+                                    onOcultarCapa()
+                                    vmEscribir?.abrir()
                                 },
                             )
                         }
@@ -449,6 +522,20 @@ fun PantallaReproductor(
             )
         }
     }
+}
+
+internal enum class AccionAtras { OCULTAR_TECLADO, CERRAR_PANEL, INTENTAR_CAPA, CERRAR_REPRODUCTOR }
+
+/** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */
+internal fun decidirAtras(
+    panelAbierto: Boolean,
+    tecladoVisible: Boolean,
+    reproduciendo: Boolean,
+): AccionAtras = when {
+    panelAbierto && tecladoVisible -> AccionAtras.OCULTAR_TECLADO
+    panelAbierto -> AccionAtras.CERRAR_PANEL
+    reproduciendo -> AccionAtras.INTENTAR_CAPA
+    else -> AccionAtras.CERRAR_REPRODUCTOR
 }
 
 internal suspend fun mantenerChatMientrasIniciado(

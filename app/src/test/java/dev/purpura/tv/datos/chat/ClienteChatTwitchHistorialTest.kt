@@ -145,12 +145,16 @@ class ClienteChatTwitchHistorialTest {
         encolarSocket { it.send(roomState); it.close(1000, "fin") }
         encolarSocket { it.send(roomState) }
 
+        // El historial se pide en paralelo: se espera a verlo para no cortar el flujo antes de que
+        // la petición llegue al servidor (con el equipo cargado el segundo Conectado llega antes).
         var conectados = 0
+        var historialVisto = false
         val eventos = cliente().mensajes("canalprueba")
             .transformWhile {
                 emit(it)
                 if (it == EventoChat.Conectado) conectados++
-                conectados < 2
+                if (it is EventoChat.Historial) historialVisto = true
+                conectados < 2 || !historialVisto
             }
             .toList()
 

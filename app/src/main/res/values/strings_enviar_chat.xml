@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enviar_chat_texto_vacio">Escribe un mensaje antes de enviarlo.</string>
+    <string name="enviar_chat_texto_largo">El mensaje no puede superar los 500 caracteres.</string>
+    <string name="enviar_chat_motivo_generico">Twitch no ha aceptado el mensaje.</string>
+    <string name="enviar_chat_prohibido">Twitch no te deja escribir en este chat.</string>
+    <string name="enviar_chat_error_red">No se pudo enviar por un fallo de conexión. Comprueba el chat antes de reintentar.</string>
+    <string name="enviar_chat_error_servidor">Twitch no respondió bien. Comprueba el chat antes de reintentar.</string>
+    <string name="enviar_chat_motivo_duplicado">No puedes repetir el mismo mensaje seguido.</string>
+    <string name="enviar_chat_motivo_modo_lento">El canal tiene el modo lento activado. Espera un poco.</string>
+    <string name="enviar_chat_motivo_solo_seguidores">Solo pueden escribir los seguidores del canal.</string>
+    <string name="enviar_chat_motivo_solo_suscriptores">Solo pueden escribir los suscriptores del canal.</string>
+    <string name="enviar_chat_motivo_solo_emotes">El canal solo admite emotes.</string>
+    <string name="enviar_chat_motivo_mensaje_unico">El canal solo admite mensajes únicos.</string>
+    <string name="enviar_chat_motivo_baneado">Estás vetado en este canal.</string>
+    <string name="enviar_chat_motivo_silenciado">Estás silenciado temporalmente en este canal.</string>
+    <string name="enviar_chat_motivo_canal_suspendido">El canal está suspendido.</string>
+    <string name="enviar_chat_motivo_email_sin_verificar">Verifica tu correo en Twitch para poder escribir.</string>
+    <string name="enviar_chat_motivo_automod">El filtro del canal ha rechazado tu mensaje.</string>
+    <string name="enviar_chat_motivo_automod_retenido">Tu mensaje está retenido: un moderador tiene que revisarlo antes de que se vea.</string>
+    <string name="enviar_chat_motivo_aviso">Un moderador te ha avisado: acepta el aviso en Twitch antes de escribir.</string>
+    <string name="enviar_chat_motivo_cuenta_verificada">Este canal exige una cuenta verificada.</string>
+    <string name="enviar_chat_motivo_telefono_verificado">Este canal exige un teléfono verificado.</string>
+    <string name="enviar_chat_motivo_ajustes_canal">Los ajustes del canal no permiten tu mensaje.</string>
+    <string name="enviar_chat_motivo_caracteres">El mensaje tiene caracteres que Twitch no admite.</string>
+    <string name="enviar_chat_motivo_correo_vetado">Este canal ha vetado tu correo electrónico.</string>
+    <string name="enviar_chat_motivo_telefono_vetado">Este canal ha vetado tu teléfono.</string>
+    <string name="enviar_chat_boton">Escribir</string>
+    <string name="enviar_chat_enviar">Enviar</string>
+    <string name="enviar_chat_enviando">Enviando…</string>
+    <string name="enviar_chat_placeholder">Escribe un mensaje</string>
+    <string name="enviar_chat_contador">%1$d/%2$d</string>
+    <string name="enviar_chat_aviso_sin_sesion">Inicia sesión en Ajustes para escribir en el chat.</string>
+    <string name="enviar_chat_aviso_inesperado">No se pudo enviar el mensaje. Inténtalo de nuevo.</string>
+    <string name="enviar_chat_aviso_demasiados">Estás enviando mensajes muy rápido. Espera un momento.</string>
+    <string name="enviar_chat_permiso_titulo">Para escribir en el chat tienes que autorizar este permiso en Twitch</string>
+    <string name="enviar_chat_permiso_codigo">Código: %1$s</string>
+    <string name="enviar_chat_permiso_preparando">Preparando la autorización…</string>
+    <string name="enviar_chat_permiso_descripcion_qr">Código QR para autorizar escribir en el chat</string>
+</resources>

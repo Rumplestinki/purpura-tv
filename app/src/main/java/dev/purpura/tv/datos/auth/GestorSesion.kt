@@ -8,6 +8,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,13 +30,21 @@ class GestorSesion(
     private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Restaurando)
     val estado: StateFlow<EstadoSesion> = _estado.asStateFlow()
 
+    private val _estadoAmpliacion = MutableStateFlow<EstadoAmpliacion>(EstadoAmpliacion.Inactiva)
+    val estadoAmpliacion: StateFlow<EstadoAmpliacion> = _estadoAmpliacion.asStateFlow()
+
     private val mutexToken = Mutex()
     private val bloqueoTrabajo = Any()
+
+    // Protege generacionSesion y el guardado/borrado de tokens que debe ser atómico con ella.
+    private val bloqueoSesion = Any()
+    private var generacionSesion = 0L
 
     @Volatile
     private var expiraAccesoEnMs: Long = 0L
 
     private var trabajoInicio: Job? = null
+    private var trabajoAmpliacion: Job? = null
 
     suspend fun restaurar() {
         _estado.value = EstadoSesion.Restaurando
@@ -47,10 +58,7 @@ class GestorSesion(
         when (val validacion = cliente.validar(tokens.access)) {
             is ResultadoValidacion.Valido -> {
                 registrarExpiracion(validacion.expiraEnSeg)
-                _estado.value = EstadoSesion.Conectado(
-                    login = validacion.login,
-                    userId = validacion.userId,
-                )
+                _estado.value = estadoConectado(validacion)
             }
 
             ResultadoValidacion.Invalido -> {
@@ -118,12 +126,77 @@ class GestorSesion(
 
     fun cerrarSesion() {
         cancelarTrabajoActual()
-        expiraAccesoEnMs = 0L
-        almacen.borrar()
-        _estado.value = EstadoSesion.SinSesion()
+        cancelarTrabajoAmpliacion()
+        synchronized(bloqueoSesion) {
+            generacionSesion++
+            expiraAccesoEnMs = 0L
+            almacen.borrar()
+            _estado.value = EstadoSesion.SinSesion()
+            _estadoAmpliacion.value = EstadoAmpliacion.Inactiva
+        }
+    }
+
+    /**
+     * Pide en Twitch los permisos por defecto (incluido escribir en el chat) sin cerrar la
+     * sesión: [estado] sigue en Conectado y los tokens de antes solo se sustituyen si la
+     * misma cuenta aprueba con el permiso concedido.
+     */
+    fun ampliarPermisos(): Job {
+        val actual = _estado.value as? EstadoSesion.Conectado ?: return CompletableDeferred(Unit)
+        cancelarTrabajoAmpliacion()
+        if (clientId.isBlank()) {
+            _estadoAmpliacion.value = EstadoAmpliacion.Error(mensajeFaltaClientId)
+            return CompletableDeferred(Unit)
+        }
+        val generacion = synchronized(bloqueoSesion) { generacionSesion }
+        val nuevoTrabajo = scope.launch {
+            ejecutarAmpliacion(actual.userId, generacion)
+        }
+        synchronized(bloqueoTrabajo) {
+            trabajoAmpliacion = nuevoTrabajo
+        }
+        return nuevoTrabajo
+    }
+
+    fun cancelarAmpliacion() {
+        cancelarTrabajoAmpliacion()
+        _estadoAmpliacion.value = EstadoAmpliacion.Inactiva
+    }
+
+    /**
+     * Renueva el token tras un 401. Si otro ya lo renovó (el guardado difiere de
+     * [tokenRechazado]) devuelve ese; si no, usa el refresh token.
+     */
+    suspend fun renovarToken(tokenRechazado: String): String? = mutexToken.withLock {
+        val generacion = synchronized(bloqueoSesion) { generacionSesion }
+        val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return@withLock null
+        if (tokens.access.isNotBlank() && tokens.access != tokenRechazado) {
+            return@withLock tokens.access
+        }
+        if (tokens.refresh.isBlank() || clientId.isBlank()) return@withLock null
+
+        when (val refresco = cliente.refrescar(tokens.refresh)) {
+            is ResultadoAutorizacion.Autorizado -> {
+                val guardado = withContext(dispatcherIo) {
+                    guardarSiSesionVigente(refresco.tokens, generacion, null)
+                }
+                if (guardado != ResultadoGuardado.Guardado) return@withLock null
+                registrarExpiracion(refresco.tokens.expiraEnSeg)
+                fijarPermisoDeRefresco(refresco.tokens)
+                refresco.tokens.access
+            }
+
+            ResultadoAutorizacion.SesionInvalida -> {
+                invalidarSiSesionVigente(generacion)
+                null
+            }
+
+            else -> null
+        }
     }
 
     suspend fun tokenVigente(): String? = mutexToken.withLock {
+        val generacion = synchronized(bloqueoSesion) { generacionSesion }
         val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return@withLock null
         if (tokens.access.isNotBlank() &&
             expiraAccesoEnMs > 0L &&
@@ -136,6 +209,7 @@ class GestorSesion(
             when (val validacion = cliente.validar(tokens.access)) {
                 is ResultadoValidacion.Valido -> {
                     registrarExpiracion(validacion.expiraEnSeg)
+                    fijarPermisoEscribir(SCOPE_ESCRIBIR_CHAT in validacion.scopes)
                     if (validacion.expiraEnSeg > MARGEN_RENOVACION_SEG) {
                         return@withLock tokens.access
                     }
@@ -143,17 +217,17 @@ class GestorSesion(
                         when (val refresco = cliente.refrescar(tokens.refresh)) {
                             is ResultadoAutorizacion.Autorizado -> {
                                 val guardado = withContext(dispatcherIo) {
-                                    almacen.guardar(refresco.tokens)
+                                    guardarSiSesionVigente(refresco.tokens, generacion, null)
                                 }
-                                if (guardado) {
+                                if (guardado == ResultadoGuardado.Guardado) {
                                     registrarExpiracion(refresco.tokens.expiraEnSeg)
+                                    fijarPermisoDeRefresco(refresco.tokens)
                                     return@withLock refresco.tokens.access
                                 }
                             }
 
                             ResultadoAutorizacion.SesionInvalida -> {
-                                limpiarTokensLocales()
-                                _estado.value = EstadoSesion.SinSesion()
+                                invalidarSiSesionVigente(generacion)
                                 return@withLock null
                             }
 
@@ -179,15 +253,17 @@ class GestorSesion(
 
         when (val refresco = cliente.refrescar(tokens.refresh)) {
             is ResultadoAutorizacion.Autorizado -> {
-                val guardado = withContext(dispatcherIo) { almacen.guardar(refresco.tokens) }
-                if (!guardado) return@withLock null
+                val guardado = withContext(dispatcherIo) {
+                    guardarSiSesionVigente(refresco.tokens, generacion, null)
+                }
+                if (guardado != ResultadoGuardado.Guardado) return@withLock null
                 registrarExpiracion(refresco.tokens.expiraEnSeg)
+                fijarPermisoDeRefresco(refresco.tokens)
                 refresco.tokens.access
             }
 
             ResultadoAutorizacion.SesionInvalida -> {
-                limpiarTokensLocales()
-                _estado.value = EstadoSesion.SinSesion()
+                invalidarSiSesionVigente(generacion)
                 null
             }
 
@@ -244,14 +320,107 @@ class GestorSesion(
         }
     }
 
+    private suspend fun ejecutarAmpliacion(userIdActual: String, generacion: Long) {
+        when (val inicio = cliente.iniciar(scopes)) {
+            is ResultadoInicio.Error -> fallarAmpliacion(inicio.mensaje)
+            is CodigoDispositivo -> {
+                _estadoAmpliacion.value = EstadoAmpliacion.EsperandoAprobacion(
+                    codigoUsuario = inicio.userCode,
+                    urlVerificacion = inicio.verificationUri,
+                    expiraEnSeg = inicio.expiraEnSeg,
+                )
+                when (val autorizacion = cliente.esperarAutorizacion(inicio)) {
+                    is ResultadoAutorizacion.Autorizado ->
+                        completarAmpliacion(autorizacion.tokens, userIdActual, generacion)
+
+                    ResultadoAutorizacion.Expirado -> fallarAmpliacion(MENSAJE_CODIGO_EXPIRADO)
+                    ResultadoAutorizacion.Denegado -> fallarAmpliacion(MENSAJE_AUTORIZACION_DENEGADA)
+                    ResultadoAutorizacion.SesionInvalida -> fallarAmpliacion(MENSAJE_AMPLIACION_FALLIDA)
+                    is ResultadoAutorizacion.Error -> fallarAmpliacion(autorizacion.mensaje)
+                }
+            }
+        }
+    }
+
+    private suspend fun completarAmpliacion(tokens: Tokens, userIdActual: String, generacion: Long) {
+        val validacion = when (val resultado = cliente.validar(tokens.access)) {
+            is ResultadoValidacion.Valido -> resultado
+            ResultadoValidacion.Invalido -> return fallarAmpliacion(MENSAJE_AMPLIACION_FALLIDA)
+            is ResultadoValidacion.Error -> return fallarAmpliacion(resultado.mensaje)
+        }
+        if (validacion.userId != userIdActual) return fallarAmpliacion(MENSAJE_OTRA_CUENTA)
+        val concedidos = validacion.scopes.ifEmpty { tokens.scopes }
+        if (SCOPE_ESCRIBIR_CHAT !in concedidos) return fallarAmpliacion(MENSAJE_PERMISO_NO_CONCEDIDO)
+
+        val resultado = mutexToken.withLock {
+            currentCoroutineContext().ensureActive()
+            withContext(dispatcherIo) {
+                guardarSiSesionVigente(tokens, generacion, validacion)
+            }
+        }
+        if (resultado == ResultadoGuardado.FalloAlmacen) fallarAmpliacion(MENSAJE_ERROR_GUARDAR)
+    }
+
+    /**
+     * Guarda [tokens] solo si la sesión no se cerró desde que empezó la operación
+     * ([generacion]); cerrarSesion y este método se excluyen con [bloqueoSesion], así una
+     * respuesta tardía nunca resucita tokens borrados. Con [ampliada] también publica el
+     * nuevo estado de la ampliación.
+     */
+    private fun guardarSiSesionVigente(
+        tokens: Tokens,
+        generacion: Long,
+        ampliada: ResultadoValidacion.Valido?,
+    ): ResultadoGuardado = synchronized(bloqueoSesion) {
+        if (generacion != generacionSesion) return@synchronized ResultadoGuardado.Obsoleto
+        if (!almacen.guardar(tokens)) return@synchronized ResultadoGuardado.FalloAlmacen
+        if (ampliada != null) {
+            registrarExpiracion(ampliada.expiraEnSeg)
+            _estado.update {
+                if (it is EstadoSesion.Conectado && it.userId == ampliada.userId) {
+                    it.copy(puedeEscribir = true)
+                } else {
+                    it
+                }
+            }
+            _estadoAmpliacion.value = EstadoAmpliacion.Concedida
+        }
+        ResultadoGuardado.Guardado
+    }
+
+    private suspend fun fallarAmpliacion(mensaje: String) {
+        currentCoroutineContext().ensureActive()
+        _estadoAmpliacion.value = EstadoAmpliacion.Error(mensaje)
+    }
+
+    private fun estadoConectado(validacion: ResultadoValidacion.Valido) = EstadoSesion.Conectado(
+        login = validacion.login,
+        userId = validacion.userId,
+        puedeEscribir = SCOPE_ESCRIBIR_CHAT in validacion.scopes,
+    )
+
+    private fun fijarPermisoEscribir(puedeEscribir: Boolean) {
+        _estado.update {
+            if (it is EstadoSesion.Conectado && it.puedeEscribir != puedeEscribir) {
+                it.copy(puedeEscribir = puedeEscribir)
+            } else {
+                it
+            }
+        }
+    }
+
+    // Un refresh puede no traer scopes: en ese caso no se sabe nada nuevo y se deja como está.
+    private fun fijarPermisoDeRefresco(tokens: Tokens) {
+        if (tokens.scopes.isNotEmpty()) {
+            fijarPermisoEscribir(SCOPE_ESCRIBIR_CHAT in tokens.scopes)
+        }
+    }
+
     private suspend fun validarYConectar(tokens: Tokens) {
         when (val validacion = cliente.validar(tokens.access)) {
             is ResultadoValidacion.Valido -> {
                 registrarExpiracion(validacion.expiraEnSeg)
-                _estado.value = EstadoSesion.Conectado(
-                    login = validacion.login,
-                    userId = validacion.userId,
-                )
+                _estado.value = estadoConectado(validacion)
             }
 
             ResultadoValidacion.Invalido -> {
@@ -265,10 +434,26 @@ class GestorSesion(
         }
     }
 
+    // Solo borra si la sesión no cambió desde [generacion]: no pisa una sesión recién iniciada.
+    private suspend fun invalidarSiSesionVigente(generacion: Long) {
+        withContext(dispatcherIo) {
+            synchronized(bloqueoSesion) {
+                if (generacion != generacionSesion) return@synchronized
+                generacionSesion++
+                expiraAccesoEnMs = 0L
+                almacen.borrar()
+                _estado.value = EstadoSesion.SinSesion()
+            }
+        }
+    }
+
     private suspend fun limpiarTokensLocales() {
         expiraAccesoEnMs = 0L
         withContext(dispatcherIo) {
-            almacen.borrar()
+            synchronized(bloqueoSesion) {
+                generacionSesion++
+                almacen.borrar()
+            }
         }
     }
 
@@ -280,6 +465,17 @@ class GestorSesion(
         }
     }
 
+    private fun cancelarTrabajoAmpliacion() {
+        val anterior = synchronized(bloqueoTrabajo) {
+            val actual = trabajoAmpliacion
+            trabajoAmpliacion = null
+            actual
+        }
+        anterior?.cancel()
+    }
+
+    private enum class ResultadoGuardado { Guardado, Obsoleto, FalloAlmacen }
+
     private fun cancelarTrabajoActual() {
         val anterior = synchronized(bloqueoTrabajo) {
             val actual = trabajoInicio
@@ -290,11 +486,15 @@ class GestorSesion(
     }
 
     companion object {
-        val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read")
+        const val SCOPE_ESCRIBIR_CHAT = "user:write:chat"
+        val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read", SCOPE_ESCRIBIR_CHAT)
         const val MENSAJE_FALTA_CLIENT_ID = "Falta configurar TWITCH_CLIENT_ID"
         const val MENSAJE_CODIGO_EXPIRADO = "El código ha caducado. Inténtalo de nuevo."
         const val MENSAJE_AUTORIZACION_DENEGADA = "Autorización cancelada o denegada en Twitch."
         const val MENSAJE_SESION_INVALIDA = "La sesión ya no es válida. Inicia sesión de nuevo."
+        const val MENSAJE_OTRA_CUENTA = "Autoriza con la misma cuenta"
+        const val MENSAJE_PERMISO_NO_CONCEDIDO = "No se concedió el permiso para escribir en el chat."
+        const val MENSAJE_AMPLIACION_FALLIDA = "No se pudo conceder el permiso. Inténtalo de nuevo."
         private const val MENSAJE_ERROR_GUARDAR = "No se pudo guardar la sesión de forma segura."
         private const val MARGEN_RENOVACION_SEG = 60
         private const val MARGEN_RENOVACION_MS = MARGEN_RENOVACION_SEG * 1_000L

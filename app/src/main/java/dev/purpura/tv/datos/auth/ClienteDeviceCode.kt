@@ -197,6 +197,7 @@ class ClienteDeviceCode(
             login = login,
             userId = userId,
             expiraEnSeg = dto.expiresIn,
+            scopes = dto.scopes.orEmpty(),
         )
     }
 

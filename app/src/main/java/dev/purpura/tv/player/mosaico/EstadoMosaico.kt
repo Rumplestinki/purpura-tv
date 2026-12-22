@@ -6,8 +6,11 @@ import dev.purpura.tv.player.PistaVideo
 const val MAX_DIRECTOS_MOSAICO = 4
 const val MIN_DIRECTOS_MOSAICO = 2
 const val UMBRAL_BUFFERING_SECUNDARIO_MS = 10_000L
+const val DURACION_ESTABILIDAD_MOSAICO_MS = 5 * 60 * 1_000L
 const val MENSAJE_AVISO_DEGRADACION =
     "Este dispositivo no puede reproducir tantos directos; quitamos uno"
+const val FORMATO_AVISO_BAJADA_CALIDAD =
+    "Bajamos la calidad de %s para que no se trabe"
 
 @Immutable
 data class CanalMosaico(
@@ -140,6 +143,7 @@ sealed interface ResultadoDegradacion {
     data class CalidadReducida(
         val login: String,
         val nuevaCalidad: CalidadSecundario,
+        val aviso: String? = null,
     ) : ResultadoDegradacion
 
     data class Quitado(

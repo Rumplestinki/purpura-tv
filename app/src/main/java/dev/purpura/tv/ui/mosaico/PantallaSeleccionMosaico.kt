@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -49,6 +55,8 @@ import coil3.compose.AsyncImage
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.player.mosaico.CanalMosaico
+import dev.purpura.tv.player.mosaico.CapacidadDispositivo
+import dev.purpura.tv.player.mosaico.PreferenciasMosaico
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.formatearEspectadores
@@ -59,12 +67,14 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import kotlinx.coroutines.launch
 
 private val FondoTarjetaSeleccion = Color(0xFF0A0A0D)
 private val FondoTarjetaMarcada = Color(0xFF1A1229)
 private val FondoContador = Color(0xFF1E1A2B)
 private val FondoIniciales = Color(0xFF1F1A2E)
 private val FondoEspectadores = Color(0xCC000000)
+private val ColorAvisoCapacidad = Color(0xFFFFC107)
 
 @Composable
 fun PantallaSeleccionMosaico(
@@ -75,6 +85,31 @@ fun PantallaSeleccionMosaico(
     focoInicial: FocusRequester = remember { FocusRequester() },
 ) {
     val estado by viewModel.estado.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val preferencias = remember(context) { PreferenciasMosaico(context) }
+
+    LaunchedEffect(context) {
+        val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(context, preferencias)
+        viewModel.actualizarMaxRecomendado(recomendacion.maxDirectos)
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(
+                        context = context,
+                        preferencias = preferencias,
+                    )
+                    viewModel.actualizarMaxRecomendado(recomendacion.maxDirectos)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(directosEnVivo) {
         viewModel.actualizarDirectos(directosEnVivo)
@@ -144,6 +179,26 @@ fun PantallaSeleccionMosaico(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (estado.mostrarAvisoCapacidad) {
+                    val textoCapacidad = if (estado.superaRecomendacion) {
+                        stringResource(
+                            R.string.mosaico_aviso_supera_capacidad,
+                            estado.maxRecomendado,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.mosaico_aviso_capacidad,
+                            estado.maxRecomendado,
+                        )
+                    }
+                    Text(
+                        text = textoCapacidad,
+                        style = MaterialTheme.typography.bodySmall.escalar(dimensiones.escalaTitulos),
+                        color = if (estado.superaRecomendacion) ColorAvisoCapacidad else AcentoPurpuraClaro,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Row(

@@ -2,6 +2,7 @@ package dev.purpura.tv.player.mosaico
 
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PreferenciasMosaicoTest {
@@ -47,6 +48,70 @@ class PreferenciasMosaicoTest {
         assertEquals(PosicionSecundarios.Izquierda, PreferenciasMosaico.decodificarPosicion("IZQUIERDA"))
         assertEquals(PosicionSecundarios.Arriba, PreferenciasMosaico.decodificarPosicion("Arriba"))
         assertEquals(PosicionSecundarios.Derecha, PreferenciasMosaico.decodificarPosicion(null))
+    }
+
+    @Test
+    fun falloConCuatroDirectosRecuerdaTresYNuncaBajaDeDos() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        assertNull(preferencias.leerMaxEstable())
+
+        // Quitar uno con 4 -> 3
+        assertEquals(3, preferencias.registrarFalloConDirectos(4))
+        assertEquals(3, preferencias.leerMaxEstable())
+        assertEquals(3, prefs.getInt(PreferenciasMosaico.CLAVE_MAX_ESTABLE, -1))
+
+        // Quitar uno con 3 -> 2
+        assertEquals(2, preferencias.registrarFalloConDirectos(3))
+        assertEquals(2, preferencias.leerMaxEstable())
+
+        // Quitar uno con 2 -> nunca menos de 2
+        assertEquals(2, preferencias.registrarFalloConDirectos(2))
+        assertEquals(2, preferencias.leerMaxEstable())
+
+        // Un fallo con 4 teniendo 2 guardado no debe subir el límite a 3
+        assertEquals(2, preferencias.registrarFalloConDirectos(4))
+        assertEquals(2, preferencias.leerMaxEstable())
+    }
+
+    @Test
+    fun estabilidadDeCincoMinutosSubeMaximoSinBajarUnoMayorGuardado() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        // Sin valor previo: 3 directos estables -> sube a 3
+        assertEquals(3, preferencias.registrarEstabilidadConDirectos(3))
+        assertEquals(3, preferencias.leerMaxEstable())
+
+        // 2 directos estables no baja el 3 ya guardado
+        assertEquals(3, preferencias.registrarEstabilidadConDirectos(2))
+        assertEquals(3, preferencias.leerMaxEstable())
+
+        // 4 directos estables sube a 4
+        assertEquals(4, preferencias.registrarEstabilidadConDirectos(4))
+        assertEquals(4, preferencias.leerMaxEstable())
+
+        // Respeta el rango 2..4
+        assertEquals(4, preferencias.registrarEstabilidadConDirectos(6))
+        assertEquals(4, preferencias.leerMaxEstable())
+    }
+
+    @Test
+    fun aprendizajeMandaSobreEstimacionYLimpiezaSelectivaNoBorraPosicion() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        preferencias.guardarPosicion(PosicionSecundarios.Abajo)
+        preferencias.registrarFalloConDirectos(4) // guarda 3
+
+        val estimacion = RecomendacionMosaico(maxDirectos = 4, calidadInicial = CalidadSecundario.P480)
+        val final = combinarRecomendacionConAprendizaje(estimacion, preferencias.leerMaxEstable())
+        assertEquals(3, final.maxDirectos)
+
+        preferencias.limpiarMaxEstable()
+        assertNull(preferencias.leerMaxEstable())
+        assertEquals(PosicionSecundarios.Abajo, preferencias.leerPosicion())
     }
 
     private class PreferenciasMemoria : SharedPreferences {

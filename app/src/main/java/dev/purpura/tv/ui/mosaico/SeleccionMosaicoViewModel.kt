@@ -15,12 +15,19 @@ import kotlinx.coroutines.flow.update
 data class EstadoSeleccionMosaico(
     val directos: List<Directo> = emptyList(),
     val loginsSeleccionados: List<String> = emptyList(),
+    val maxRecomendado: Int = MAX_DIRECTOS_MOSAICO,
 ) {
     val cantidadSeleccionados: Int
         get() = loginsSeleccionados.size
 
     val maximoSeleccionable: Int
         get() = MAX_DIRECTOS_MOSAICO
+
+    val mostrarAvisoCapacidad: Boolean
+        get() = maxRecomendado < MAX_DIRECTOS_MOSAICO
+
+    val superaRecomendacion: Boolean
+        get() = mostrarAvisoCapacidad && cantidadSeleccionados > maxRecomendado
 
     val loginPrincipal: String?
         get() = loginsSeleccionados.firstOrNull()
@@ -80,6 +87,14 @@ class SeleccionMosaicoViewModel(
                 return@update actual
             }
             actual.copy(loginsSeleccionados = nuevos)
+        }
+    }
+
+    fun actualizarMaxRecomendado(maxRecomendado: Int) {
+        val ajustado = maxRecomendado.coerceIn(MIN_DIRECTOS_MOSAICO, MAX_DIRECTOS_MOSAICO)
+        _estado.update { actual ->
+            if (actual.maxRecomendado == ajustado) actual
+            else actual.copy(maxRecomendado = ajustado)
         }
     }
 

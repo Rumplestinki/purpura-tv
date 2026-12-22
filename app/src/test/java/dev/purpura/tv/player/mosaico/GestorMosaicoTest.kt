@@ -122,20 +122,34 @@ class GestorMosaicoTest {
         // 720p -> 480p
         val paso1 = gestor.manejarFalloSecundario("canal_2")
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P480),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P480,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             paso1,
         )
         assertEquals(CalidadSecundario.P480, gestor.estado.value.buscarPorLogin("canal_2")?.calidadEfectiva)
-        assertNull(gestor.estado.value.avisoDegradacion)
+        assertEquals(
+            "Bajamos la calidad de Canal 2 para que no se trabe",
+            gestor.estado.value.avisoDegradacion,
+        )
 
         // 480p -> 360p
         val paso2 = gestor.manejarFalloSecundario("canal_2")
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P360),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P360,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             paso2,
         )
         assertEquals(CalidadSecundario.P360, gestor.estado.value.buscarPorLogin("canal_2")?.calidadEfectiva)
-        assertNull(gestor.estado.value.avisoDegradacion)
+        assertEquals(
+            "Bajamos la calidad de Canal 2 para que no se trabe",
+            gestor.estado.value.avisoDegradacion,
+        )
 
         // 360p -> quitar con aviso exacto
         val paso3 = gestor.manejarFalloSecundario("canal_2")
@@ -300,7 +314,11 @@ class GestorMosaicoTest {
         gestor1080.actualizarPistasDisponibles("canal_2", pistasCompletas())
         assertTrue(gestor1080.seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO))
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P720),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P720,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             gestor1080.manejarFalloSecundario("canal_2", alturaActualVideo = 1080),
         )
 
@@ -309,7 +327,11 @@ class GestorMosaicoTest {
         gestor720.actualizarPistasDisponibles("canal_2", pistasCompletas())
         assertTrue(gestor720.seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO))
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P480),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P480,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             gestor720.manejarFalloSecundario("canal_2", alturaActualVideo = 720),
         )
 
@@ -318,7 +340,11 @@ class GestorMosaicoTest {
         gestor480.actualizarPistasDisponibles("canal_2", pistasCompletas())
         assertTrue(gestor480.seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO))
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P360),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P360,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             gestor480.manejarFalloSecundario("canal_2", alturaActualVideo = 480),
         )
 
@@ -337,8 +363,111 @@ class GestorMosaicoTest {
         gestorDesconocida.actualizarPistasDisponibles("canal_2", pistasCompletas())
         assertTrue(gestorDesconocida.seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO))
         assertEquals(
-            ResultadoDegradacion.CalidadReducida("canal_2", CalidadSecundario.P480),
+            ResultadoDegradacion.CalidadReducida(
+                login = "canal_2",
+                nuevaCalidad = CalidadSecundario.P480,
+                aviso = "Bajamos la calidad de Canal 2 para que no se trabe",
+            ),
             gestorDesconocida.manejarFalloSecundario("canal_2", alturaActualVideo = null),
+        )
+    }
+
+    @Test
+    fun degradarPorTironesEligeSecundarioDeMayorResolucionYAvisaConSuNombre() {
+        val canalesConNombres = listOf(
+            CanalMosaico("prin", "PrincipalTV"),
+            CanalMosaico("sec_a", "Alfa"),
+            CanalMosaico("sec_b", "Beta"),
+            CanalMosaico("sec_c", "Gamma"),
+        )
+        val gestor = GestorMosaico(canalesConNombres)
+        canalesConNombres.forEach {
+            gestor.actualizarPistasDisponibles(it.login, pistasCompletas())
+            gestor.actualizarEstadoRecuadro(it.login, EstadoRecuadro.Reproduciendo)
+        }
+        assertTrue(gestor.seleccionarCalidadSecundario("sec_a", CalidadSecundario.P360))
+        assertTrue(gestor.seleccionarCalidadSecundario("sec_b", CalidadSecundario.P720))
+        assertTrue(gestor.seleccionarCalidadSecundario("sec_c", CalidadSecundario.P480))
+
+        // La elección manual no genera aviso
+        assertNull(gestor.estado.value.avisoDegradacion)
+
+        // Debe degradar a Beta (720p -> 480p) con su nombre en el aviso y mantenerlo Reproduciendo
+        val paso1 = gestor.degradarPorTirones()
+        assertEquals(
+            ResultadoDegradacion.CalidadReducida(
+                login = "sec_b",
+                nuevaCalidad = CalidadSecundario.P480,
+                aviso = "Bajamos la calidad de Beta para que no se trabe",
+            ),
+            paso1,
+        )
+        assertEquals(CalidadSecundario.P480, gestor.estado.value.buscarPorLogin("sec_b")?.calidadEfectiva)
+        assertEquals(EstadoRecuadro.Reproduciendo, gestor.estado.value.buscarPorLogin("sec_b")?.estado)
+        assertEquals(
+            "Bajamos la calidad de Beta para que no se trabe",
+            gestor.estado.value.avisoDegradacion,
+        )
+
+        // El principal no se ve afectado
+        assertEquals("prin", gestor.estado.value.principal?.login)
+        assertEquals(CalidadSecundario.AUTO, gestor.estado.value.principal?.calidadEfectiva)
+    }
+
+    @Test
+    fun degradarPorTironesNuncaDegradaNiQuitaAlPrincipal() {
+        val gestor = GestorMosaico(canales(2), calidadInicialSecundarios = CalidadSecundario.P360)
+        gestor.actualizarEstadoRecuadro("canal_1", EstadoRecuadro.Reproduciendo)
+        gestor.actualizarEstadoRecuadro("canal_2", EstadoRecuadro.Reproduciendo)
+
+        // Sec en 360p se quita cuando ya no puede bajar más
+        val quitado = gestor.degradarPorTirones()
+        assertEquals(
+            ResultadoDegradacion.Quitado("canal_2", MENSAJE_AVISO_DEGRADACION),
+            quitado,
+        )
+        assertTrue(gestor.estado.value.secundarios.isEmpty())
+
+        // Sin secundarios, nuevos tirones se ignoran y el principal sigue intacto
+        assertEquals(ResultadoDegradacion.Ignorado, gestor.degradarPorTirones())
+        val principal = requireNotNull(gestor.estado.value.principal)
+        assertEquals("canal_1", principal.login)
+        assertEquals(CalidadSecundario.AUTO, principal.calidadEfectiva)
+        assertEquals(EstadoRecuadro.Reproduciendo, principal.estado)
+    }
+
+    @Test
+    fun eleccionManualSeRespetaSinAvisoYLosTironesPuedenVolverABajarla() {
+        val gestor = GestorMosaico(
+            canalesIniciales = listOf(
+                CanalMosaico("p1", "Uno"),
+                CanalMosaico("s2", "StreamerDos"),
+            ),
+            calidadInicialSecundarios = CalidadSecundario.P360,
+        )
+        assertEquals(CalidadSecundario.P360, gestor.estado.value.buscarPorLogin("s2")?.calidadEfectiva)
+
+        gestor.actualizarPistasDisponibles("s2", pistasCompletas())
+        gestor.actualizarEstadoRecuadro("s2", EstadoRecuadro.Reproduciendo)
+
+        // Usuario sube manualmente a 720p -> se respeta y NO sale aviso
+        assertTrue(gestor.seleccionarCalidadSecundario("s2", CalidadSecundario.P720))
+        assertEquals(CalidadSecundario.P720, gestor.estado.value.buscarPorLogin("s2")?.calidadEfectiva)
+        assertNull(gestor.estado.value.avisoDegradacion)
+
+        // Más adelante los tirones vuelven a bajarla a 480p y sí muestran aviso con el nombre
+        val resultado = gestor.degradarPorTirones()
+        assertEquals(
+            ResultadoDegradacion.CalidadReducida(
+                login = "s2",
+                nuevaCalidad = CalidadSecundario.P480,
+                aviso = "Bajamos la calidad de StreamerDos para que no se trabe",
+            ),
+            resultado,
+        )
+        assertEquals(
+            "Bajamos la calidad de StreamerDos para que no se trabe",
+            gestor.estado.value.avisoDegradacion,
         )
     }
 }

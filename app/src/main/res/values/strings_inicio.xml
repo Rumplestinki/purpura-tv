@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inicio_titulo_continuar_viendo">Continuar viendo</string>
+    <string name="inicio_ayuda_continuar_viendo">OK para retomar · Mantén OK o Menú para quitar</string>
+    <string name="inicio_vacio_mensaje">Aquí verás los videos que dejes a medias</string>
+    <string name="inicio_boton_explorar_directos">Explorar directos</string>
+    <string name="inicio_continuando_desde">Continuando desde %1$s</string>
+    <string name="inicio_tiempo_restante_menos_minuto">Queda menos de 1 min</string>
+    <string name="inicio_tiempo_restante_un_minuto">Queda 1 min</string>
+    <string name="inicio_tiempo_restante_minutos">Quedan %1$d min</string>
+    <string name="inicio_tiempo_restante_una_hora">Queda 1 h</string>
+    <string name="inicio_tiempo_restante_horas">Quedan %1$d h</string>
+    <string name="inicio_tiempo_restante_una_hora_minutos">Queda 1 h %1$d min</string>
+    <string name="inicio_tiempo_restante_horas_minutos">Quedan %1$d h %2$d min</string>
+    <string name="inicio_opcion_quitar">Quitar de la lista</string>
+    <string name="inicio_opcion_cancelar">Cancelar</string>
+    <string name="inicio_dialogo_quitar_titulo">Opciones del video</string>
+    <string name="inicio_tarjeta_vod_descripcion">%1$s, %2$s, %3$s</string>
+    <string name="inicio_tarjeta_vod_sin_canal_descripcion">%1$s, %2$s</string>
+</resources>

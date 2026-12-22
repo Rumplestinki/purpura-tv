@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Purpura TV</string>
-    <string name="boton_empezar">Empezar</string>
     <string name="nav_inicio">Inicio</string>
     <string name="nav_siguiendo">Siguiendo</string>
     <string name="nav_explorar">Explorar</string>

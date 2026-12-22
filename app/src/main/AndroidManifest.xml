@@ -35,6 +35,13 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.PurpuraTV" />
+
+        <activity
+            android:name=".player.mosaico.MosaicoActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.PurpuraTV" />
     </application>
 
 </manifest>

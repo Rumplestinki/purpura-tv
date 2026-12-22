@@ -25,6 +25,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
 - `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt`, `CapaControles.kt` (calidad y botón Chat), `PanelChat.kt` (sin foco, `LazyColumn` invertido con emotes Coil e insignias), `ViewModelChat.kt` (máx. 150 mensajes) y `EstadoChat.kt` (`ModoChat`: Lado a lado / Superpuesto / Oculto en `SharedPreferences` `chat_modo`).
 - `dev.purpura.tv.player`: `ReproductorActivity` (ciclo de vida `ExoPlayer` en `onStart`/`onStop`), `EstadoReproductor` y `ClienteHttp`.
+- `dev.purpura.tv.player.mosaico` y `ui.mosaico`: `MosaicoActivity`, `GestorMosaico`/`EstadoMosaico`, `PantallaMosaico` y `PantallaSeleccionMosaico`/`SeleccionMosaicoViewModel` (hasta 4 directos con 1 principal con audio, intercambio D-pad, calidad secundaria y degradación reactiva).
 - `dev.purpura.tv.player.stream`: `StreamResolver` (`OrigenStream`: directo, VOD y clip), `ResolvedorTwitchGql` (GQL + Usher HLS para directos/VODs y MP4 firmado para clips) y `ParserPlaylistMaestra`.
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
 

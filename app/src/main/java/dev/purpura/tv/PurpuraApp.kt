@@ -1,6 +1,8 @@
 package dev.purpura.tv
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -10,6 +12,9 @@ import dev.purpura.tv.datos.auth.AlmacenTokensKeystore
 import dev.purpura.tv.datos.auth.ClienteDeviceCode
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.avisos.ContadorPrimerPlano
+import dev.purpura.tv.datos.avisos.PreferenciaAvisosDirecto
+import dev.purpura.tv.datos.avisos.VigilanteDirectos
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.CredencialesChat
 import dev.purpura.tv.datos.chat.EnviadorChat
@@ -24,10 +29,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PurpuraApp : Application(), SingletonImageLoader.Factory {
 
     private val scopeApp = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scopeVigilante = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default.limitedParallelism(1),
+    )
 
     lateinit var gestorSesion: GestorSesion
         private set
@@ -42,6 +51,12 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var preferenciaHistorialChat: PreferenciaHistorialChat
+        private set
+
+    lateinit var preferenciaAvisosDirecto: PreferenciaAvisosDirecto
+        private set
+
+    lateinit var vigilanteDirectos: VigilanteDirectos
         private set
 
     lateinit var clienteChatTwitch: ClienteChatTwitch
@@ -79,6 +94,33 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             cliente = ClienteHttp.instancia,
         )
         preferenciaHistorialChat = PreferenciaHistorialChat(this)
+        preferenciaAvisosDirecto = PreferenciaAvisosDirecto(this)
+        vigilanteDirectos = VigilanteDirectos(
+            estadoSesion = gestorSesion.estado,
+            ultimosSeguidos = repositorioDirectos.ultimosSeguidos,
+            refrescarSeguidos = {
+                withContext(Dispatchers.IO) {
+                    repositorioDirectos.refrescarSeguidos()
+                }
+            },
+            activado = preferenciaAvisosDirecto::activado,
+            alcance = scopeVigilante,
+        )
+        val contadorPrimerPlano = ContadorPrimerPlano(
+            alEntrarEnPrimerPlano = vigilanteDirectos::alPasarAPrimerPlano,
+            alSalirDePrimerPlano = vigilanteDirectos::alPasarASegundoPlano,
+        )
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityStarted(activity: Activity) = contadorPrimerPlano.alIniciarActividad()
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = contadorPrimerPlano.alDetenerActividad()
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
+        )
         clienteChatTwitch = ClienteChatTwitch(
             cliente = ClienteHttp.instancia,
             credenciales = {

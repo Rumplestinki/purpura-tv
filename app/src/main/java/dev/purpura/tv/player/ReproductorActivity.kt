@@ -11,12 +11,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -26,6 +32,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.avisos.AvisoDirecto
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
@@ -34,12 +41,22 @@ import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
+import dev.purpura.tv.ui.avisos.AnfitrionAvisos
+import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
+import dev.purpura.tv.ui.reproductor.AnchoChat
+import dev.purpura.tv.ui.reproductor.ModoChat
 import dev.purpura.tv.ui.reproductor.PantallaReproductor
+import dev.purpura.tv.ui.reproductor.PreferenciasModoChatSharedPrefs
+import dev.purpura.tv.ui.reproductor.ViewModelChat
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,6 +117,7 @@ class ReproductorActivity : ComponentActivity() {
     private var trabajoProgreso: Job? = null
     private var trabajoGuardadoProgreso: Job? = null
     private var trabajoAvisoContinuar: Job? = null
+    private lateinit var anfitrionAvisos: AnfitrionAvisos
 
     private val listenerReproductor = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -188,53 +206,118 @@ class ReproductorActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
+        val app = application as? PurpuraApp
+        anfitrionAvisos = AnfitrionAvisos(
+            avisos = app?.vigilanteDirectos?.avisos ?: emptyFlow(),
+            puedeMostrar = { aviso ->
+                puedeMostrarAvisoEnReproductor(
+                    aviso = aviso,
+                    origenActual = origenActual,
+                    panelEscribirAbierto = panelEscribirAbierto,
+                    listaCalidadAbierta = listaCalidadAbierta,
+                )
+            },
+            onAbrir = { directo ->
+                abrirNuevoIntent(
+                    intent(
+                        context = this,
+                        origen = OrigenStream.Directo(directo.login),
+                        titulo = directo.nombreVisible.ifBlank { directo.login },
+                    ),
+                )
+            },
+            alcance = lifecycleScope,
+        )
+        lifecycle.addObserver(anfitrionAvisos)
+
         setContent {
             PurpuraTvTheme {
                 val origen = origenActual
                 val canalChat = (origen as? OrigenStream.Directo)?.login.orEmpty()
                 val avisoCanal by controlCambioCanal.aviso.collectAsState()
-                PantallaReproductor(
-                    canal = canalChat,
-                    titulo = tituloMostrado,
-                    mostrarChat = origen.soportaChat,
-                    permiteControlTiempo = origen.permiteControlTiempo,
-                    estado = estado,
-                    player = reproductorActivo,
-                    almacenandoBuffer = almacenandoBuffer,
-                    capaVisible = capaVisible,
-                    listaCalidadAbierta = listaCalidadAbierta,
-                    opcionesCalidad = opcionesDeCalidad,
-                    calidadSeleccionada = calidadSeleccionada,
-                    posicionMs = posicionActualMs,
-                    duracionMs = duracionMs,
-                    reproduciendo = reproduciendoAhora,
-                    avisoContinuando = avisoContinuando,
-                    avisoCanal = avisoCanal,
-                    onMostrarCapa = ::mostrarCapa,
-                    onAbrirListaCalidad = ::abrirListaCalidad,
-                    onSeleccionarCalidad = ::seleccionarCalidad,
-                    onAlternarPausa = ::alternarPausa,
-                    onEstablecerPausa = ::establecerPausa,
-                    onAvanzar = { desplazarPosicion(SALTO_TIEMPO_MS) },
-                    onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
-                    onActividadTecla = ::registrarActividadCapa,
-                    onAtrasCapa = ::manejarAtrasCapa,
-                    onPanelEscribirAbierto = { panelEscribirAbierto = it },
-                    onOcultarCapa = ::ocultarCapa,
-                    onReintentar = ::iniciarResolucion,
-                    onCerrar = ::finish,
-                    velocidad = velocidadVideo,
-                    onCiclarVelocidad = ::ciclarVelocidad,
-                )
+                val avisoDirecto by anfitrionAvisos.avisoVisible.collectAsState()
+                val vmChat: ViewModelChat? = if (origen.soportaChat && app != null) {
+                    viewModel(
+                        factory = ViewModelChat.factory(
+                            clienteChat = app.clienteChatTwitch,
+                            preferencias = PreferenciasModoChatSharedPrefs(applicationContext),
+                        ),
+                    )
+                } else {
+                    null
+                }
+                val modoChat = if (origen.soportaChat && vmChat != null) {
+                    vmChat.modo.collectAsState().value
+                } else {
+                    ModoChat.OCULTO
+                }
+                val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
+
+                ProveedorDimensionesPantalla {
+                    val dimensiones = LocalDimensionesPantalla.current
+                    val paddingFinChat = if (
+                        origen.soportaChat &&
+                        vmChat != null &&
+                        estado is EstadoReproductor.Reproduciendo &&
+                        modoChat != ModoChat.OCULTO
+                    ) {
+                        calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
+                    } else {
+                        0.dp
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PantallaReproductor(
+                            canal = canalChat,
+                            titulo = tituloMostrado,
+                            mostrarChat = origen.soportaChat,
+                            permiteControlTiempo = origen.permiteControlTiempo,
+                            estado = estado,
+                            player = reproductorActivo,
+                            almacenandoBuffer = almacenandoBuffer,
+                            capaVisible = capaVisible,
+                            listaCalidadAbierta = listaCalidadAbierta,
+                            opcionesCalidad = opcionesDeCalidad,
+                            calidadSeleccionada = calidadSeleccionada,
+                            posicionMs = posicionActualMs,
+                            duracionMs = duracionMs,
+                            reproduciendo = reproduciendoAhora,
+                            avisoContinuando = avisoContinuando,
+                            avisoCanal = avisoCanal,
+                            onMostrarCapa = ::mostrarCapa,
+                            onAbrirListaCalidad = ::abrirListaCalidad,
+                            onSeleccionarCalidad = ::seleccionarCalidad,
+                            onAlternarPausa = ::alternarPausa,
+                            onEstablecerPausa = ::establecerPausa,
+                            onAvanzar = { desplazarPosicion(SALTO_TIEMPO_MS) },
+                            onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
+                            onActividadTecla = ::registrarActividadCapa,
+                            onAtrasCapa = ::manejarAtrasCapa,
+                            viewModelChat = vmChat,
+                            onPanelEscribirAbierto = { abierto ->
+                                panelEscribirAbierto = abierto
+                                if (abierto) {
+                                    anfitrionAvisos.ocultar()
+                                }
+                            },
+                            onOcultarCapa = ::ocultarCapa,
+                            onReintentar = ::iniciarResolucion,
+                            onCerrar = ::finish,
+                            velocidad = velocidadVideo,
+                            onCiclarVelocidad = ::ciclarVelocidad,
+                        )
+                        TarjetaAvisoDirecto(
+                            aviso = avisoDirecto,
+                            modifier = Modifier.padding(end = paddingFinChat),
+                        )
+                    }
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        controlCambioCanal.cancelar()
-        abrirIntent(intent)
-        sincronizarControlCambioCanal()
+        abrirNuevoIntent(intent)
     }
 
     @SuppressLint("RestrictedApi")
@@ -245,6 +328,14 @@ class ReproductorActivity : ComponentActivity() {
                 else -> super.dispatchKeyEvent(event)
             }
         }
+        if (::anfitrionAvisos.isInitialized) {
+            return anfitrionAvisos.despacharTecla(event, ::despacharTeclaReproductor)
+        }
+        return despacharTeclaReproductor(event)
+    }
+
+    @SuppressLint("RestrictedApi")
+    private fun despacharTeclaReproductor(event: KeyEvent): Boolean {
         val tecla = when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> TeclaCambioCanal.CANAL_ARRIBA
             KeyEvent.KEYCODE_CHANNEL_DOWN -> TeclaCambioCanal.CANAL_ABAJO
@@ -325,6 +416,12 @@ class ReproductorActivity : ComponentActivity() {
         player?.removeListener(listenerReproductor)
         player?.release()
         super.onStop()
+    }
+
+    private fun abrirNuevoIntent(nuevoIntent: Intent) {
+        controlCambioCanal.cancelar()
+        abrirIntent(nuevoIntent)
+        sincronizarControlCambioCanal()
     }
 
     private fun abrirIntent(nuevoIntent: Intent) {
@@ -554,6 +651,9 @@ class ReproductorActivity : ComponentActivity() {
     private fun abrirListaCalidad() {
         estadoCapa.abrirListaCalidad()
         sincronizarEstadoCapa()
+        if (listaCalidadAbierta && ::anfitrionAvisos.isInitialized) {
+            anfitrionAvisos.ocultar()
+        }
     }
 
     private fun seleccionarCalidad(opcion: OpcionCalidad) {
@@ -854,4 +954,23 @@ class ReproductorActivity : ComponentActivity() {
             }
         }
     }
+}
+
+internal fun puedeMostrarAvisoEnReproductor(
+    aviso: AvisoDirecto,
+    origenActual: OrigenStream,
+    panelEscribirAbierto: Boolean,
+    listaCalidadAbierta: Boolean,
+): Boolean {
+    if (panelEscribirAbierto || listaCalidadAbierta) {
+        return false
+    }
+    if (origenActual is OrigenStream.Directo) {
+        val canalActual = origenActual.login.trim()
+        val canalAviso = aviso.directo.login.trim()
+        if (canalActual.isNotEmpty() && canalActual.equals(canalAviso, ignoreCase = true)) {
+            return false
+        }
+    }
+    return true
 }

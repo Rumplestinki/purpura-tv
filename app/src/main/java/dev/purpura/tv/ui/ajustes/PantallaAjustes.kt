@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.ajustes
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,9 +45,11 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.avisos.PreferenciaAvisosDirecto
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
@@ -66,10 +70,17 @@ fun PantallaAjustes(
 ) {
     val estado by gestorSesion.estado.collectAsState()
     val contexto = LocalContext.current
+    val app = contexto.applicationContext as? PurpuraApp
     val almacenApariencia = remember(contexto) { AlmacenApariencia.obtener(contexto) }
     val apariencia by almacenApariencia.apariencia.collectAsState()
-    val preferenciaHistorial = remember(contexto) { PreferenciaHistorialChat(contexto) }
+    val preferenciaHistorial = remember(contexto) {
+        app?.preferenciaHistorialChat ?: PreferenciaHistorialChat(contexto)
+    }
     var historialActivado by remember { mutableStateOf(preferenciaHistorial.activado()) }
+    val preferenciaAvisos = remember(contexto) {
+        app?.preferenciaAvisosDirecto ?: PreferenciaAvisosDirecto(contexto)
+    }
+    var avisosActivados by remember { mutableStateOf(preferenciaAvisos.activado()) }
 
     ContenidoAjustes(
         estado = estado,
@@ -84,6 +95,11 @@ fun PantallaAjustes(
         onCambiarHistorial = { nuevo ->
             preferenciaHistorial.guardar(nuevo)
             historialActivado = nuevo
+        },
+        avisosActivados = avisosActivados,
+        onCambiarAvisos = { nuevo ->
+            preferenciaAvisos.guardar(nuevo)
+            avisosActivados = nuevo
         },
         focoInicial = focoInicial,
         modifier = modifier,
@@ -102,6 +118,8 @@ fun ContenidoAjustes(
     onCambiarFondoOled: (Boolean) -> Unit = {},
     historialActivado: Boolean = true,
     onCambiarHistorial: (Boolean) -> Unit = {},
+    avisosActivados: Boolean = true,
+    onCambiarAvisos: (Boolean) -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
     modifier: Modifier = Modifier,
 ) {
@@ -112,14 +130,29 @@ fun ContenidoAjustes(
     val mostrandoDialogoCierre by controladorCierre.mostrandoDialogo.collectAsState()
     var dialogoEstuvoAbierto by remember { mutableStateOf(false) }
 
+    val focoCuenta = remember { FocusRequester() }
     val focosColores = remember { AcentoApp.entries.associateWith { FocusRequester() } }
-    val focoPrimerColor = focosColores.getValue(AcentoApp.entries.first())
+    val focoColorElegido = focosColores.getValue(apariencia.acento)
     val focoInterruptorOled = remember { FocusRequester() }
     val focoInterruptorHistorial = remember { FocusRequester() }
+    val focoInterruptorAvisos = remember { FocusRequester() }
+
+    var ultimoFoco by remember { mutableStateOf<FocoAjustes?>(null) }
+    val ultimoFocoActual by rememberUpdatedState(ultimoFoco)
+    val focoColorElegidoActual by rememberUpdatedState(focoColorElegido)
+    val focoPorDefectoActual by rememberUpdatedState(
+        if (estado is EstadoSesion.Conectado) focoColorElegido else focoCuenta,
+    )
+    var estadoAnterior by remember { mutableStateOf(estado::class) }
 
     LaunchedEffect(estado::class) {
         if (estado !is EstadoSesion.Conectado) {
             controladorCierre.cancelar()
+        }
+        val cambioDeEstado = estadoAnterior != estado::class
+        estadoAnterior = estado::class
+        if (cambioDeEstado) {
+            ultimoFoco = null
         }
         runCatching { focoInicial.requestFocus() }
     }
@@ -129,15 +162,34 @@ fun ContenidoAjustes(
             dialogoEstuvoAbierto = true
         } else if (dialogoEstuvoAbierto) {
             dialogoEstuvoAbierto = false
-            runCatching { focoInicial.requestFocus() }
+            runCatching { focoCuenta.requestFocus() }
         }
     }
 
     val dimensiones = LocalDimensionesPantalla.current
+    val registrarFocoCuenta: () -> Unit = { ultimoFoco = FocoAjustes.CUENTA }
 
     Box(modifier = modifier.fillMaxSize()) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(focoInicial)
+                .focusProperties {
+                    onEnter = {
+                        val destino = when (ultimoFocoActual) {
+                            FocoAjustes.CUENTA -> focoCuenta
+                            FocoAjustes.COLOR_ELEGIDO -> focoColorElegidoActual
+                            FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
+                            FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
+                            FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
+                            null -> focoPorDefectoActual
+                        }
+                        if (runCatching { destino.requestFocus() }.isFailure) {
+                            runCatching { focoPorDefectoActual.requestFocus() }
+                        }
+                    }
+                }
+                .focusGroup(),
             colors = SurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
@@ -181,36 +233,41 @@ fun ContenidoAjustes(
                     Box(modifier = Modifier.padding(dimensiones.paddingPanel)) {
                         when (estado) {
                             EstadoSesion.Restaurando -> SeccionRestaurando(
-                                focoInicial = focoInicial,
-                                focoAbajo = focoPrimerColor,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
                             )
 
                             is EstadoSesion.SinSesion -> SeccionSinSesion(
                                 mensaje = estado.mensaje,
                                 onIniciarSesion = onIniciarSesion,
-                                focoInicial = focoInicial,
-                                focoAbajo = focoPrimerColor,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
                             )
 
                             is EstadoSesion.EsperandoAprobacion -> SeccionEsperandoAprobacion(
                                 estado = estado,
                                 onCancelar = onCancelarInicio,
-                                focoInicial = focoInicial,
-                                focoAbajo = focoPrimerColor,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
                             )
 
                             is EstadoSesion.Conectado -> SeccionConectado(
                                 login = estado.login,
                                 onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
-                                focoInicial = focoInicial,
-                                focoAbajo = focoPrimerColor,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
                             )
 
                             is EstadoSesion.Error -> SeccionError(
                                 mensaje = estado.mensaje,
                                 onReintentar = onReintentar,
-                                focoInicial = focoInicial,
-                                focoAbajo = focoPrimerColor,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
                             )
                         }
                     }
@@ -220,12 +277,14 @@ fun ContenidoAjustes(
 
                 SeccionApariencia(
                     apariencia = apariencia,
-                    focoCuenta = focoInicial,
+                    focoCuenta = focoCuenta,
                     focosColores = focosColores,
                     focoInterruptorOled = focoInterruptorOled,
                     onSeleccionarAcento = onSeleccionarAcento,
                     onCambiarFondoOled = onCambiarFondoOled,
                     focoAbajoOled = focoInterruptorHistorial,
+                    onFocoColor = { ultimoFoco = FocoAjustes.COLOR_ELEGIDO },
+                    onFocoOled = { ultimoFoco = FocoAjustes.INTERRUPTOR_OLED },
                 )
 
                 Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
@@ -234,7 +293,19 @@ fun ContenidoAjustes(
                     historialActivado = historialActivado,
                     focoInterruptor = focoInterruptorHistorial,
                     focoArriba = focoInterruptorOled,
+                    focoAbajo = focoInterruptorAvisos,
                     onCambiarHistorial = onCambiarHistorial,
+                    onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
+                )
+
+                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+
+                SeccionAvisos(
+                    avisosActivados = avisosActivados,
+                    focoInterruptor = focoInterruptorAvisos,
+                    focoArriba = focoInterruptorHistorial,
+                    onCambiarAvisos = onCambiarAvisos,
+                    onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_AVISOS },
                 )
             }
         }
@@ -250,12 +321,14 @@ fun ContenidoAjustes(
 
 @Composable
 private fun SeccionRestaurando(
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .focusRequester(focoInicial)
+            .focusRequester(focoCuenta)
+            .onFocusChanged { if (it.hasFocus) onEnfocado() }
             .focusProperties { down = focoAbajo }
             .focusable(),
     ) {
@@ -271,8 +344,9 @@ private fun SeccionRestaurando(
 private fun SeccionSinSesion(
     mensaje: String?,
     onIniciarSesion: () -> Unit,
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -293,8 +367,9 @@ private fun SeccionSinSesion(
         BotonAjustes(
             texto = stringResource(R.string.sesion_iniciar),
             onClick = onIniciarSesion,
-            focoRequester = focoInicial,
+            focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
+            onEnfocado = onEnfocado,
         )
     }
 }
@@ -303,8 +378,9 @@ private fun SeccionSinSesion(
 private fun SeccionEsperandoAprobacion(
     estado: EstadoSesion.EsperandoAprobacion,
     onCancelar: () -> Unit,
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     var segundosRestantes by remember(estado.codigoUsuario, estado.expiraEnSeg) {
         mutableIntStateOf(estado.expiraEnSeg.coerceAtLeast(0))
@@ -332,8 +408,9 @@ private fun SeccionEsperandoAprobacion(
                 codigoUsuario = estado.codigoUsuario,
                 segundosRestantes = segundosRestantes,
                 onCancelar = onCancelar,
-                focoInicial = focoInicial,
+                focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
+                onEnfocado = onEnfocado,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -351,8 +428,9 @@ private fun SeccionEsperandoAprobacion(
                 codigoUsuario = estado.codigoUsuario,
                 segundosRestantes = segundosRestantes,
                 onCancelar = onCancelar,
-                focoInicial = focoInicial,
+                focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
+                onEnfocado = onEnfocado,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -364,8 +442,9 @@ private fun DetalleAprobacion(
     codigoUsuario: String,
     segundosRestantes: Int,
     onCancelar: () -> Unit,
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -406,8 +485,9 @@ private fun DetalleAprobacion(
         BotonAjustes(
             texto = stringResource(R.string.sesion_cancelar),
             onClick = onCancelar,
-            focoRequester = focoInicial,
+            focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
+            onEnfocado = onEnfocado,
         )
     }
 }
@@ -416,8 +496,9 @@ private fun DetalleAprobacion(
 private fun SeccionConectado(
     login: String,
     onSolicitarCerrarSesion: () -> Unit,
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     Column(
@@ -433,8 +514,9 @@ private fun SeccionConectado(
         BotonAjustes(
             texto = stringResource(R.string.sesion_cerrar),
             onClick = onSolicitarCerrarSesion,
-            focoRequester = focoInicial,
+            focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
+            onEnfocado = onEnfocado,
         )
     }
 }
@@ -443,8 +525,9 @@ private fun SeccionConectado(
 private fun SeccionError(
     mensaje: String,
     onReintentar: () -> Unit,
-    focoInicial: FocusRequester,
+    focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -457,8 +540,9 @@ private fun SeccionError(
         BotonAjustes(
             texto = stringResource(R.string.sesion_reintentar),
             onClick = onReintentar,
-            focoRequester = focoInicial,
+            focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
+            onEnfocado = onEnfocado,
         )
     }
 }
@@ -469,11 +553,13 @@ private fun BotonAjustes(
     onClick: () -> Unit,
     focoRequester: FocusRequester,
     focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
 ) {
     Button(
         onClick = onClick,
         modifier = Modifier
             .focusRequester(focoRequester)
+            .onFocusChanged { if (it.hasFocus) onEnfocado() }
             .focusProperties { down = focoAbajo },
         colors = ButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -493,6 +579,14 @@ private fun BotonAjustes(
             style = MaterialTheme.typography.labelLarge,
         )
     }
+}
+
+private enum class FocoAjustes {
+    CUENTA,
+    COLOR_ELEGIDO,
+    INTERRUPTOR_OLED,
+    INTERRUPTOR_HISTORIAL,
+    INTERRUPTOR_AVISOS,
 }
 
 internal fun formatearCuentaAtras(segundosTotales: Int): String {

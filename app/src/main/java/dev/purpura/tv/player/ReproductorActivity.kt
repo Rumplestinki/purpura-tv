@@ -21,6 +21,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.progreso.AlmacenProgreso
+import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
 import dev.purpura.tv.player.stream.FormatoStream
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
@@ -38,10 +40,21 @@ class ReproductorActivity : ComponentActivity() {
         ResolvedorTwitchGql(ClienteHttp.instancia)
     }
 
+    private val almacenProgreso: AlmacenProgreso by lazy {
+        AlmacenProgreso.obtener(applicationContext)
+    }
+
     private val estadoCapa = EstadoCapaReproductor(ahoraMs = SystemClock::elapsedRealtime)
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
     private var tituloMostrado by mutableStateOf("")
+    private var canalVodMostrado: String = ""
+    private var miniaturaVodUrl: String? = null
+    private var posicionReanudacionVodMs: Long = 0L
+    private var reproduccionVodIniciada: Boolean = false
+    private var pendienteAvisoContinuar: Boolean = false
+    private var posicionAvisoContinuarMs: Long = 0L
+    private var avisoContinuando by mutableStateOf<String?>(null)
     private var formatoActual: FormatoStream = FormatoStream.HLS
     private var estado by mutableStateOf<EstadoReproductor>(EstadoReproductor.Cargando)
     private var almacenandoBuffer by mutableStateOf(false)
@@ -56,6 +69,8 @@ class ReproductorActivity : ComponentActivity() {
     private var trabajoResolucion: Job? = null
     private var trabajoAutoOcultado: Job? = null
     private var trabajoProgreso: Job? = null
+    private var trabajoGuardadoProgreso: Job? = null
+    private var trabajoAvisoContinuar: Job? = null
 
     private val listenerReproductor = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -67,12 +82,28 @@ class ReproductorActivity : ComponentActivity() {
                     duracionMs = duracion
                 }
                 if (playbackState == Player.STATE_READY) {
-                    posicionActualMs = player.currentPosition.coerceAtLeast(0L)
+                    val posicion = player.currentPosition.coerceAtLeast(0L)
+                    posicionActualMs = posicion
+                    if (origenActual is OrigenStream.Vod) {
+                        reproduccionVodIniciada = true
+                        posicionReanudacionVodMs = posicion
+                        if (pendienteAvisoContinuar && posicionAvisoContinuarMs > 0L) {
+                            pendienteAvisoContinuar = false
+                            mostrarAvisoContinuar(posicionAvisoContinuarMs)
+                        }
+                    }
                 } else if (playbackState == Player.STATE_ENDED) {
                     if (duracion > 0L) {
                         posicionActualMs = duracion
                     }
                     reproduciendoAhora = false
+                    val origenVod = origenActual as? OrigenStream.Vod
+                    if (origenVod != null) {
+                        cancelarGuardadoPeriodicoVod()
+                        almacenProgreso.quitar(origenVod.id)
+                        posicionReanudacionVodMs = 0L
+                        reproduccionVodIniciada = false
+                    }
                     mostrarCapa()
                 }
             }
@@ -81,6 +112,20 @@ class ReproductorActivity : ComponentActivity() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             reproduciendoAhora = isPlaying
             actualizarPantallaEncendida(isPlaying)
+            if (origenActual is OrigenStream.Vod) {
+                actualizarGuardadoPeriodicoVod(isPlaying)
+                if (!isPlaying) {
+                    val player = reproductorActivo
+                    if (
+                        player != null &&
+                        reproduccionVodIniciada &&
+                        player.playbackState != Player.STATE_ENDED &&
+                        !player.playWhenReady
+                    ) {
+                        capturarYGuardarProgresoVod(player)
+                    }
+                }
+            }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -90,6 +135,12 @@ class ReproductorActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val player = reproductorActivo
+            if (origenActual is OrigenStream.Vod && player != null && reproduccionVodIniciada) {
+                capturarYGuardarProgresoVod(player)
+            }
+            cancelarGuardadoPeriodicoVod()
+            ocultarAvisoContinuar()
             almacenandoBuffer = false
             reproduciendoAhora = false
             actualizarPantallaEncendida(false)
@@ -122,6 +173,7 @@ class ReproductorActivity : ComponentActivity() {
                     posicionMs = posicionActualMs,
                     duracionMs = duracionMs,
                     reproduciendo = reproduciendoAhora,
+                    avisoContinuando = avisoContinuando,
                     onMostrarCapa = ::mostrarCapa,
                     onAbrirListaCalidad = ::abrirListaCalidad,
                     onSeleccionarCalidad = ::seleccionarCalidad,
@@ -140,6 +192,16 @@ class ReproductorActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val playerAnterior = reproductorActivo
+        if (
+            origenActual is OrigenStream.Vod &&
+            playerAnterior != null &&
+            reproduccionVodIniciada &&
+            playerAnterior.playbackState != Player.STATE_ENDED
+        ) {
+            capturarYGuardarProgresoVod(playerAnterior)
+        }
+        cancelarGuardadoPeriodicoVod()
         setIntent(intent)
         aplicarIntent(intent)
         if (reproductorActivo != null) {
@@ -157,18 +219,29 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        val player = reproductorActivo
+        if (
+            origenActual is OrigenStream.Vod &&
+            player != null &&
+            reproduccionVodIniciada &&
+            player.playbackState != Player.STATE_ENDED
+        ) {
+            capturarYGuardarProgresoVod(player)
+        }
         trabajoResolucion?.cancel()
         trabajoResolucion = null
         trabajoAutoOcultado?.cancel()
         trabajoAutoOcultado = null
         trabajoProgreso?.cancel()
         trabajoProgreso = null
+        cancelarGuardadoPeriodicoVod()
+        ocultarAvisoContinuar()
+        reproduccionVodIniciada = false
         estadoCapa.ocultar()
         capaVisible = false
         listaCalidadAbierta = false
         almacenandoBuffer = false
         actualizarPantallaEncendida(false)
-        val player = reproductorActivo
         reproductorActivo = null
         player?.removeListener(listenerReproductor)
         player?.release()
@@ -178,12 +251,35 @@ class ReproductorActivity : ComponentActivity() {
     private fun aplicarIntent(intent: Intent?) {
         val origen = extraerOrigen(intent)
         origenActual = origen
+        reproduccionVodIniciada = false
+        ocultarAvisoContinuar()
+
         val tituloExtra = intent?.getStringExtra(EXTRA_TITULO)?.trim().orEmpty()
-        tituloMostrado = tituloExtra.ifBlank {
-            when (origen) {
-                is OrigenStream.Directo -> origen.login
-                is OrigenStream.Vod -> origen.id
-                is OrigenStream.Clip -> origen.id
+        val canalExtra = intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
+        val miniaturaExtra = intent?.getStringExtra(EXTRA_MINIATURA_URL)?.trim()?.takeIf { it.isNotBlank() }
+
+        if (origen is OrigenStream.Vod) {
+            val progresoGuardado = almacenProgreso.obtenerPorId(origen.id)
+            posicionReanudacionVodMs = progresoGuardado?.posicionMs ?: 0L
+            pendienteAvisoContinuar = posicionReanudacionVodMs > 0L
+            posicionAvisoContinuarMs = posicionReanudacionVodMs
+            canalVodMostrado = canalExtra.ifBlank { progresoGuardado?.canal.orEmpty() }
+            miniaturaVodUrl = miniaturaExtra ?: progresoGuardado?.miniaturaUrl
+            tituloMostrado = tituloExtra
+                .ifBlank { progresoGuardado?.titulo.orEmpty() }
+                .ifBlank { origen.id }
+        } else {
+            posicionReanudacionVodMs = 0L
+            pendienteAvisoContinuar = false
+            posicionAvisoContinuarMs = 0L
+            canalVodMostrado = ""
+            miniaturaVodUrl = null
+            tituloMostrado = tituloExtra.ifBlank {
+                when (origen) {
+                    is OrigenStream.Directo -> origen.login
+                    is OrigenStream.Vod -> origen.id
+                    is OrigenStream.Clip -> origen.id
+                }
             }
         }
     }
@@ -193,9 +289,12 @@ class ReproductorActivity : ComponentActivity() {
         trabajoResolucion = null
         trabajoProgreso?.cancel()
         trabajoProgreso = null
+        cancelarGuardadoPeriodicoVod()
+        ocultarAvisoContinuar()
+        reproduccionVodIniciada = false
         almacenandoBuffer = false
         reproduciendoAhora = true
-        posicionActualMs = 0L
+        posicionActualMs = if (origenActual is OrigenStream.Vod) posicionReanudacionVodMs else 0L
         duracionMs = 0L
         actualizarPantallaEncendida(false)
         estadoCapa.ocultar()
@@ -241,9 +340,14 @@ class ReproductorActivity : ComponentActivity() {
                     } else {
                         resultado.urlMaestra
                     }
+                    val posicionInicial = if (origen is OrigenStream.Vod) posicionReanudacionVodMs else 0L
                     almacenandoBuffer = true
                     estado = EstadoReproductor.Reproduciendo(urlInicial)
-                    reproducirUrl(urlInicial, resultado.formato)
+                    reproducirUrl(
+                        url = urlInicial,
+                        formato = resultado.formato,
+                        posicionInicialMs = posicionInicial,
+                    )
                 }
 
                 ResultadoStream.Desconectado -> {
@@ -360,12 +464,18 @@ class ReproductorActivity : ComponentActivity() {
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
             posicionActualMs = 0L
+            if (origenActual is OrigenStream.Vod) {
+                posicionReanudacionVodMs = 0L
+            }
             player.playWhenReady = true
             reproduciendoAhora = true
         } else {
             val nuevoEstado = !player.playWhenReady
             player.playWhenReady = nuevoEstado
             reproduciendoAhora = nuevoEstado
+            if (!nuevoEstado && origenActual is OrigenStream.Vod && reproduccionVodIniciada) {
+                capturarYGuardarProgresoVod(player)
+            }
         }
         sincronizarProgresoInstantaneo()
         if (!estadoCapa.capaVisible) {
@@ -382,9 +492,15 @@ class ReproductorActivity : ComponentActivity() {
         if (reproducir && player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
             posicionActualMs = 0L
+            if (origenActual is OrigenStream.Vod) {
+                posicionReanudacionVodMs = 0L
+            }
         }
         player.playWhenReady = reproducir
         reproduciendoAhora = reproducir
+        if (!reproducir && origenActual is OrigenStream.Vod && reproduccionVodIniciada) {
+            capturarYGuardarProgresoVod(player)
+        }
         sincronizarProgresoInstantaneo()
         if (!estadoCapa.capaVisible) {
             estadoCapa.pulsarOk()
@@ -406,6 +522,9 @@ class ReproductorActivity : ComponentActivity() {
         )
         player.seekTo(nuevaPosicion)
         posicionActualMs = nuevaPosicion
+        if (origenActual is OrigenStream.Vod) {
+            posicionReanudacionVodMs = nuevaPosicion
+        }
         if (duracion > 0L) {
             duracionMs = duracion
         }
@@ -473,6 +592,60 @@ class ReproductorActivity : ComponentActivity() {
         }
     }
 
+    private fun actualizarGuardadoPeriodicoVod(reproduciendo: Boolean) {
+        cancelarGuardadoPeriodicoVod()
+        if (!reproduciendo || origenActual !is OrigenStream.Vod) return
+        trabajoGuardadoProgreso = lifecycleScope.launch {
+            while (reproduciendoAhora && origenActual is OrigenStream.Vod) {
+                delay(INTERVALO_GUARDADO_PROGRESO_MS)
+                val player = reproductorActivo ?: break
+                if (reproduccionVodIniciada && player.isPlaying) {
+                    capturarYGuardarProgresoVod(player)
+                }
+            }
+        }
+    }
+
+    private fun cancelarGuardadoPeriodicoVod() {
+        trabajoGuardadoProgreso?.cancel()
+        trabajoGuardadoProgreso = null
+    }
+
+    private fun capturarYGuardarProgresoVod(player: ExoPlayer) {
+        val origenVod = origenActual as? OrigenStream.Vod ?: return
+        if (origenVod.id.isBlank()) return
+        val posicion = player.currentPosition.coerceAtLeast(0L)
+        posicionReanudacionVodMs = posicion
+        val duracion = player.duration.takeIf { it > 0L } ?: duracionMs
+        if (duracion <= 0L) return
+        almacenProgreso.guardar(
+            idVod = origenVod.id,
+            titulo = tituloMostrado,
+            canal = canalVodMostrado,
+            miniaturaUrl = miniaturaVodUrl,
+            posicionMs = posicion,
+            duracionMs = duracion,
+        )
+    }
+
+    private fun mostrarAvisoContinuar(posicionMs: Long) {
+        trabajoAvisoContinuar?.cancel()
+        avisoContinuando = getString(
+            R.string.inicio_continuando_desde,
+            formatearPosicionContinuar(posicionMs),
+        )
+        trabajoAvisoContinuar = lifecycleScope.launch {
+            delay(DURACION_AVISO_CONTINUAR_MS)
+            avisoContinuando = null
+        }
+    }
+
+    private fun ocultarAvisoContinuar() {
+        trabajoAvisoContinuar?.cancel()
+        trabajoAvisoContinuar = null
+        avisoContinuando = null
+    }
+
     private fun actualizarPantallaEncendida(activa: Boolean) {
         if (activa) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -502,11 +675,15 @@ class ReproductorActivity : ComponentActivity() {
         const val EXTRA_TIPO = "tipo"
         const val EXTRA_ID = "id"
         const val EXTRA_TITULO = "titulo"
+        const val EXTRA_CANAL = "canal"
+        const val EXTRA_MINIATURA_URL = "miniatura_url"
 
         private const val TIPO_DIRECTO = "directo"
         private const val TIPO_VOD = "vod"
         private const val TIPO_CLIP = "clip"
         private const val INTERVALO_PROGRESO_MS = 500L
+        private const val INTERVALO_GUARDADO_PROGRESO_MS = 10_000L
+        private const val DURACION_AVISO_CONTINUAR_MS = 3_500L
 
         fun intent(context: Context, login: String): Intent =
             intent(context = context, origen = OrigenStream.Directo(login))
@@ -515,6 +692,8 @@ class ReproductorActivity : ComponentActivity() {
             context: Context,
             origen: OrigenStream,
             titulo: String = "",
+            canal: String = "",
+            miniaturaUrl: String? = null,
         ): Intent = Intent(context, ReproductorActivity::class.java).apply {
             when (origen) {
                 is OrigenStream.Directo -> {
@@ -534,6 +713,13 @@ class ReproductorActivity : ComponentActivity() {
             }
             if (titulo.isNotBlank()) {
                 putExtra(EXTRA_TITULO, titulo)
+            }
+            if (canal.isNotBlank()) {
+                putExtra(EXTRA_CANAL, canal)
+            }
+            val miniaturaLimpia = miniaturaUrl?.trim().orEmpty()
+            if (miniaturaLimpia.isNotEmpty()) {
+                putExtra(EXTRA_MINIATURA_URL, miniaturaLimpia)
             }
         }
     }

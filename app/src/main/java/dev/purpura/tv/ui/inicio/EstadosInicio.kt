@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,22 +80,12 @@ internal fun ContenedorFilaInicio(
 }
 
 @Composable
-internal fun EstadoCargaInicio(
-    focoInicial: FocusRequester,
-    onEnfocado: () -> Unit,
-) {
+internal fun EstadoCargaInicio() {
     val dimensiones = LocalDimensionesPantalla.current
     val descripcion = stringResource(R.string.inicio_cargando_directos)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .focusRequester(focoInicial)
-            .onFocusChanged { estado ->
-                if (estado.isFocused) {
-                    onEnfocado()
-                }
-            }
-            .focusable()
             .padding(
                 horizontal = dimensiones.margenHorizontal,
                 vertical = dimensiones.margenVertical,

@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.inicio
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -157,6 +159,13 @@ fun PantallaInicio(
         }
     }
 
+    val soloCargando = filasActuales.estaVacio && cargandoDirectos
+    val mantenerAnclaCarga = debeMantenerAnclaCarga(
+        soloCargando = soloCargando,
+        estabaSoloCargando = estadoFoco.estabaSoloCargando,
+        usuarioMovioFocoEnCarga = estadoFoco.usuarioMovioFocoEnCarga,
+    )
+
     Surface(
         modifier = modifier.fillMaxSize(),
         colors = SurfaceDefaults.colors(
@@ -171,16 +180,25 @@ fun PantallaInicio(
                     contenidoTieneFoco = estado.hasFocus
                 },
         ) {
-            when {
-                filasActuales.estaVacio && cargandoDirectos -> {
-                    EstadoCargaInicio(
-                        focoInicial = focoInicial,
-                        onEnfocado = {
-                            if (!focoEnMenu) {
-                                estadoFoco.usuarioMovioFocoEnCarga = false
+            if (mantenerAnclaCarga) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRequester(
+                            if (soloCargando) focoInicial else estadoFoco.focoAnclaCarga,
+                        )
+                        .onFocusChanged { estado ->
+                            if (estado.isFocused && soloCargando) {
+                                estadoFoco.registrarFocoEnCarga()
                             }
-                        },
-                    )
+                        }
+                        .focusable(),
+                )
+            }
+
+            when {
+                soloCargando -> {
+                    EstadoCargaInicio()
                 }
 
                 filasActuales.estaVacio -> {

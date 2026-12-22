@@ -15,11 +15,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
@@ -83,9 +85,18 @@ fun AppPurpura(
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
     val focoContenidoInicial = remember { FocusRequester() }
+    val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
+    var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
-    LaunchedEffect(solicitudFocoContenido) {
-        focoContenidoInicial.requestFocus()
+    LaunchedEffect(solicitudFocoContenido, ventanaEnfocada) {
+        if (!ventanaEnfocada) return@LaunchedEffect
+        if (ultimaSolicitudFocoAplicada == solicitudFocoContenido) return@LaunchedEffect
+        withFrameNanos { }
+        if (runCatching { focoContenidoInicial.requestFocus() }.isFailure) {
+            withFrameNanos { }
+            runCatching { focoContenidoInicial.requestFocus() }
+        }
+        ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
     BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(focoEnMenu)) {

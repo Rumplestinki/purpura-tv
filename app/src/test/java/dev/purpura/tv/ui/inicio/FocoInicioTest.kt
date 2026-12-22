@@ -1,7 +1,9 @@
 package dev.purpura.tv.ui.inicio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FocoInicioTest {
@@ -171,6 +173,71 @@ class FocoInicioTest {
                     enDirecto = listOf("live1"),
                 ),
                 cargandoDirectos = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `arranque en frio enfoca primera tarjeta frente a foco inicial del menu pero respeta apertura manual`() {
+        val filasConDirectos = FilasInicio(enDirecto = listOf("live1", "live2"))
+
+        // Arranque en frio: el menu tomo foco por defecto antes de que la carga recibiera foco
+        assertFalse(
+            debeRegistrarMenuAbiertoEnCarga(
+                soloCargando = true,
+                cargaTuvoFoco = false,
+                focoEnMenu = true,
+            ),
+        )
+        assertEquals(
+            DestinoFocoInicio.Tarjeta(FilaInicio.EN_DIRECTO, "live1"),
+            calcularFocoAlLlegarContenidoInicial(
+                estabaSoloCargando = true,
+                usuarioMovioFoco = false,
+                focoEnMenu = true,
+                filas = filasConDirectos,
+                cargandoDirectos = false,
+                cargaTuvoFoco = false,
+            ),
+        )
+        assertTrue(
+            debeMantenerAnclaCarga(
+                soloCargando = false,
+                estabaSoloCargando = true,
+                usuarioMovioFocoEnCarga = false,
+            ),
+        )
+
+        // Apertura manual del menu mientras carga: la carga ya tuvo foco y el usuario fue al menu
+        assertTrue(
+            debeRegistrarMenuAbiertoEnCarga(
+                soloCargando = true,
+                cargaTuvoFoco = true,
+                focoEnMenu = true,
+            ),
+        )
+        assertNull(
+            calcularFocoAlLlegarContenidoInicial(
+                estabaSoloCargando = true,
+                usuarioMovioFoco = true,
+                focoEnMenu = true,
+                filas = filasConDirectos,
+                cargandoDirectos = false,
+                cargaTuvoFoco = true,
+            ),
+        )
+        assertFalse(
+            debeMantenerAnclaCarga(
+                soloCargando = false,
+                estabaSoloCargando = true,
+                usuarioMovioFocoEnCarga = true,
+            ),
+        )
+        assertFalse(
+            debeRegistrarMenuAbiertoEnCarga(
+                soloCargando = false,
+                cargaTuvoFoco = true,
+                focoEnMenu = true,
             ),
         )
     }

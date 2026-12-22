@@ -55,16 +55,29 @@ fun calcularFocoInicial(
     }
 }
 
+fun debeRegistrarMenuAbiertoEnCarga(
+    soloCargando: Boolean,
+    cargaTuvoFoco: Boolean,
+    focoEnMenu: Boolean,
+): Boolean = soloCargando && cargaTuvoFoco && focoEnMenu
+
+fun debeMantenerAnclaCarga(
+    soloCargando: Boolean,
+    estabaSoloCargando: Boolean,
+    usuarioMovioFocoEnCarga: Boolean,
+): Boolean = soloCargando || (estabaSoloCargando && !usuarioMovioFocoEnCarga)
+
 fun calcularFocoAlLlegarContenidoInicial(
     estabaSoloCargando: Boolean,
     usuarioMovioFoco: Boolean,
     focoEnMenu: Boolean,
     filas: FilasInicio,
     cargandoDirectos: Boolean,
+    cargaTuvoFoco: Boolean = true,
 ): DestinoFocoInicio? {
     if (!estabaSoloCargando) return null
     if (filas.estaVacio && cargandoDirectos) return null
-    if (usuarioMovioFoco || focoEnMenu) return null
+    if (usuarioMovioFoco || (focoEnMenu && cargaTuvoFoco)) return null
     return calcularFocoInicial(filas = filas, cargandoDirectos = cargandoDirectos)
 }
 

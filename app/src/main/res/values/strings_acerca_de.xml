@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="acerca_de_seccion">Acerca de</string>
+    <string name="acerca_de_version">Purpura TV %1$s</string>
+    <string name="acerca_de_aviso_legal">Cliente no oficial de Twitch. No está afiliado a Twitch.</string>
+    <string name="acerca_de_buscar">Buscar actualizaciones</string>
+    <string name="acerca_de_buscando">Buscando…</string>
+    <string name="acerca_de_al_dia">Tienes la última versión</string>
+    <string name="acerca_de_disponible">Hay una versión nueva: %1$s</string>
+    <string name="acerca_de_sin_publicar">Todavía no hay versiones publicadas</string>
+    <string name="acerca_de_error">No se pudo comprobar. Revisa tu conexión</string>
+    <string name="acerca_de_avisar_titulo">Avisar cuando haya una versión nueva</string>
+    <string name="acerca_de_avisar_descripcion">Comprueba una vez al día, al abrir la app, si hay una versión nueva.</string>
+    <string name="acerca_de_menu_aviso">Hay una versión nueva</string>
+    <string name="nav_ajustes_con_aviso">Ajustes, hay una versión nueva</string>
+    <string name="acerca_de_actualizar">Actualizar a %1$s</string>
+    <string name="acerca_de_descargando">Descargando… %1$d %%</string>
+    <string name="acerca_de_comprobando">Comprobando…</string>
+    <string name="acerca_de_instalando">Instalando…</string>
+    <string name="acerca_de_aviso_cierre">La app se cerrará al instalar. Vuelve a abrirla.</string>
+    <string name="acerca_de_permiso">Android pide permitir instalar desde Purpura TV una sola vez. Actívalo y vuelve aquí.</string>
+    <string name="acerca_de_permiso_ruta">Android pide permitir instalar desde Purpura TV una sola vez. Actívalo en Ajustes → Seguridad y restricciones → Orígenes desconocidos → Purpura TV y vuelve aquí.</string>
+    <string name="acerca_de_fallo_conexion">No hay conexión. Inténtalo de nuevo.</string>
+    <string name="acerca_de_fallo_danado">El archivo descargado está dañado o no coincide. Inténtalo de nuevo.</string>
+    <string name="acerca_de_fallo_espacio">No hay espacio suficiente para instalar.</string>
+    <string name="acerca_de_fallo_cancelada">Instalación cancelada.</string>
+    <string name="acerca_de_fallo_firma">Esta versión no se puede instalar encima; hay que reinstalar la app.</string>
+    <string name="acerca_de_fallo_otro">No se pudo actualizar. Inténtalo de nuevo.</string>
+</resources>

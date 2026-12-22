@@ -8,6 +8,14 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import dev.purpura.tv.datos.actualizacion.AlmacenActualizacion
+import dev.purpura.tv.datos.actualizacion.BuscadorActualizaciones
+import dev.purpura.tv.datos.actualizacion.ClienteActualizaciones
+import dev.purpura.tv.datos.actualizacion.ControladorActualizacion
+import dev.purpura.tv.datos.actualizacion.DescargadorApk
+import dev.purpura.tv.datos.actualizacion.InspectorApkAndroid
+import dev.purpura.tv.datos.actualizacion.InstaladorApk
+import dev.purpura.tv.datos.actualizacion.VersionApp
 import dev.purpura.tv.datos.auth.AlmacenTokensKeystore
 import dev.purpura.tv.datos.auth.ClienteDeviceCode
 import dev.purpura.tv.datos.auth.EstadoSesion
@@ -25,6 +33,8 @@ import dev.purpura.tv.datos.chat.ProveedorEmotes
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
 import dev.purpura.tv.player.ClienteHttp
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,8 +75,41 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
     lateinit var enviadorChat: EnviadorChat
         private set
 
+    private val versionInstalada: VersionApp by lazy {
+        VersionApp.analizar(BuildConfig.VERSION_NAME) ?: VersionApp(0, 0, 0)
+    }
+
+    val almacenActualizacion: AlmacenActualizacion by lazy {
+        AlmacenActualizacion(this, versionInstalada)
+    }
+
+    val buscadorActualizaciones: BuscadorActualizaciones by lazy {
+        val cliente = ClienteActualizaciones(ClienteHttp.instancia, versionInstalada)
+        BuscadorActualizaciones(almacen = almacenActualizacion, buscarEnRed = cliente::buscar)
+    }
+
+    private val descargadorApk: DescargadorApk by lazy {
+        DescargadorApk(
+            cliente = ClienteHttp.instancia,
+            carpeta = File(cacheDir, DescargadorApk.NOMBRE_CARPETA),
+            inspector = InspectorApkAndroid(this),
+            paqueteEsperado = packageName,
+            versionCodeInstalado = BuildConfig.VERSION_CODE.toLong(),
+        )
+    }
+
+    val controladorActualizacion: ControladorActualizacion by lazy {
+        ControladorActualizacion(
+            alcance = scopeApp,
+            fuente = descargadorApk,
+            sistema = InstaladorApk(this),
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
+        // Restos de una descarga anterior; en segundo plano para no frenar el arranque.
+        scopeApp.launch(Dispatchers.IO) { runCatching { descargadorApk.limpiar() } }
         val clientId = BuildConfig.TWITCH_CLIENT_ID.trim()
         val clienteDeviceCode = ClienteDeviceCode(
             cliente = ClienteHttp.instancia,
@@ -152,6 +195,11 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         )
         scopeApp.launch {
             gestorSesion.restaurar()
+        }
+        // En segundo plano y como mucho cada 24 h; si falla, no se dice nada.
+        scopeApp.launch(Dispatchers.IO) {
+            runCatching { buscadorActualizaciones.comprobarSiToca() }
+                .onFailure { if (it is CancellationException) throw it }
         }
     }
 

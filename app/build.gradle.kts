@@ -24,6 +24,23 @@ val twitchClientId = twitchClientIdDesdeEnv
         desdeEnv.ifEmpty { desdeLocal }
     }
     .get()
+// Firma de la versión release: local.properties o variable de entorno en mayúsculas
+// (PURPURA.FIRMA.ARCHIVO...). Si falta alguno de los cuatro datos se usa la de depuración.
+val propiedadesLocales: Properties = providers.fileContents(
+    rootProject.layout.projectDirectory.file("local.properties"),
+).asText.map { contenido ->
+    Properties().apply { load(StringReader(contenido)) }
+}.orElse(Properties()).get()
+fun datoDeFirma(nombre: String): String? =
+    (propiedadesLocales.getProperty(nombre) ?: providers.environmentVariable(nombre.uppercase()).orNull)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val firmaArchivo = datoDeFirma("purpura.firma.archivo")
+val firmaClave = datoDeFirma("purpura.firma.clave")
+val firmaAlias = datoDeFirma("purpura.firma.alias")
+val firmaClaveAlias = datoDeFirma("purpura.firma.claveAlias")
+val hayFirmaPropia = listOf(firmaArchivo, firmaClave, firmaAlias, firmaClaveAlias).all { it != null }
+
 val twitchClientIdEscapado = twitchClientId
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
@@ -37,9 +54,20 @@ android {
         applicationId = "dev.purpura.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("purpura.versionCode").get().toInt()
+        versionName = providers.gradleProperty("purpura.versionName").get()
         buildConfigField("String", "TWITCH_CLIENT_ID", "\"$twitchClientIdEscapado\"")
+    }
+
+    signingConfigs {
+        if (hayFirmaPropia) {
+            create("publicacion") {
+                storeFile = file(firmaArchivo!!)
+                storePassword = firmaClave
+                keyAlias = firmaAlias
+                keyPassword = firmaClaveAlias
+            }
+        }
     }
 
     buildTypes {
@@ -50,9 +78,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Firma local para instalar encima con `adb install -r`; una publicación
-            // real necesitará su propia clave.
-            signingConfig = signingConfigs.getByName("debug")
+            // Con los cuatro datos de firma propia se firma con ella; si no, con la de
+            // depuración para poder instalar encima con `adb install -r`.
+            signingConfig = signingConfigs.getByName(if (hayFirmaPropia) "publicacion" else "debug")
         }
     }
 

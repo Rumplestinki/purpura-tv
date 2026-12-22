@@ -1,8 +1,10 @@
 package dev.purpura.tv.ui.navegacion
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +35,10 @@ import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.SelectableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.theme.AcentoPurpura
+import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
 import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSobreAcento
@@ -44,12 +48,14 @@ private val TAMANO_ICONO_MENU = 24.dp
 private val MARGEN_INTERNO_OPCION = 12.dp
 private val SEPARACION_ICONO_TEXTO = 12.dp
 private val MARGEN_HORIZONTAL_MIN_MENU = 8.dp
+private val TAMANO_PUNTO_AVISO = 10.dp
 
 @Composable
 fun NavigationDrawerScope.MenuLateral(
     destinoActual: Destino,
     focosPorDestino: Map<Destino, FocusRequester>,
     focoContenido: FocusRequester,
+    hayActualizacion: Boolean,
     onSeleccionarDestino: (Destino) -> Unit,
     onCambioFocoMenu: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -85,6 +91,7 @@ fun NavigationDrawerScope.MenuLateral(
                 titulo = titulo,
                 seleccionado = destino == destinoActual,
                 abierto = estaAbierto,
+                conPunto = hayActualizacion && destino == Destino.Ajustes,
                 onClick = { onSeleccionarDestino(destino) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -105,9 +112,11 @@ private fun OpcionMenuLateral(
     titulo: String,
     seleccionado: Boolean,
     abierto: Boolean,
+    conPunto: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val aviso = if (conPunto) stringResource(R.string.acerca_de_menu_aviso) else null
     Surface(
         selected = seleccionado,
         onClick = onClick,
@@ -142,11 +151,26 @@ private fun OpcionMenuLateral(
                 .padding(horizontal = MARGEN_INTERNO_OPCION),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(destino.iconoRes),
-                contentDescription = if (abierto) null else titulo,
-                modifier = Modifier.size(TAMANO_ICONO_MENU),
-            )
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    painter = painterResource(destino.iconoRes),
+                    contentDescription = when {
+                        aviso == null -> if (abierto) null else titulo
+                        abierto -> aviso
+                        else -> stringResource(R.string.nav_ajustes_con_aviso)
+                    },
+                    modifier = Modifier.size(TAMANO_ICONO_MENU),
+                )
+                if (conPunto) {
+                    Box(
+                        modifier = Modifier
+                            .size(TAMANO_PUNTO_AVISO)
+                            .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                            .padding(2.dp)
+                            .background(AcentoPurpuraClaro, CircleShape),
+                    )
+                }
+            }
             if (abierto) {
                 Spacer(modifier = Modifier.width(SEPARACION_ICONO_TEXTO))
                 Text(

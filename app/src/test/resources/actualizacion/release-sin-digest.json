@@ -1,0 +1,10 @@
+{
+  "tag_name": "v0.3.0",
+  "name": "Purpura TV 0.3.0",
+  "body": "## Novedades\r\n* Se puede **actualizar** desde la app\r\n* Más info en [la web](https://example.com)",
+  "published_at": "2026-12-30T10:15:00Z",
+  "assets": [
+    {"name": "notas.txt", "size": 10, "browser_download_url": "https://github.com/Rumplestinki/purpura-tv/releases/download/v0.3.0/notas.txt", "digest": null},
+    {"name": "purpura-tv-0.3.0.apk", "size": 12345678, "browser_download_url": "https://github.com/Rumplestinki/purpura-tv/releases/download/v0.3.0/purpura-tv-0.3.0.apk", "digest": null}
+  ]
+}

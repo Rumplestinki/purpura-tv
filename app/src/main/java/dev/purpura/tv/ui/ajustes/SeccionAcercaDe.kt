@@ -74,6 +74,7 @@ internal fun SeccionAcercaDe(
     focos: FocosAcercaDe,
     focoArriba: FocusRequester,
     onFocoBoton: () -> Unit,
+    onFocoActualizar: () -> Unit,
     onFocoInterruptor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -141,7 +142,10 @@ internal fun SeccionAcercaDe(
                         foco = focos.actualizar,
                         focoArriba = focos.boton,
                         focoAbajo = focos.interruptor,
-                        onEnfocado = traerAVista,
+                        onEnfocado = {
+                            onFocoActualizar()
+                            traerAVista()
+                        },
                     )
                 }
                 FilaInterruptor(

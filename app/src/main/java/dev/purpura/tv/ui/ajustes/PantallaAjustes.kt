@@ -180,6 +180,7 @@ fun ContenidoAjustes(
     var cuentaColocadaEn by remember { mutableStateOf<KClass<out EstadoSesion>?>(null) }
     val cuentaListaActual by rememberUpdatedState(cuentaColocadaEn == estado::class)
     val estadoActual by rememberUpdatedState(estado)
+    val hayActualizacionActual by rememberUpdatedState(acercaDe.busqueda is BusquedaActualizacion.Disponible)
     var focoCuentaPendiente by remember { mutableStateOf(false) }
 
     LaunchedEffect(focoCuentaPendiente, cuentaColocadaEn, estado::class) {
@@ -295,6 +296,9 @@ fun ContenidoAjustes(
                             FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
                             FocoAjustes.BOTON_ACTUALIZAR -> focosAcercaDe.boton
+                            // Sin versión disponible el botón no existe: se cae en «Buscar actualizaciones».
+                            FocoAjustes.BOTON_INSTALAR ->
+                                if (hayActualizacionActual) focosAcercaDe.actualizar else focosAcercaDe.boton
                             FocoAjustes.INTERRUPTOR_ACTUALIZACIONES -> focosAcercaDe.interruptor
                             null -> focoPorDefectoActual
                         }
@@ -461,6 +465,7 @@ fun ContenidoAjustes(
                         focos = focosAcercaDe,
                         focoArriba = focoInterruptorAvisos,
                         onFocoBoton = { ultimoFoco = FocoAjustes.BOTON_ACTUALIZAR },
+                        onFocoActualizar = { ultimoFoco = FocoAjustes.BOTON_INSTALAR },
                         onFocoInterruptor = { ultimoFoco = FocoAjustes.INTERRUPTOR_ACTUALIZACIONES },
                     )
                 }
@@ -792,6 +797,7 @@ private enum class FocoAjustes {
     INTERRUPTOR_HISTORIAL,
     INTERRUPTOR_AVISOS,
     BOTON_ACTUALIZAR,
+    BOTON_INSTALAR,
     INTERRUPTOR_ACTUALIZACIONES,
 }
 

@@ -324,6 +324,114 @@ class RepositorioDirectosTest {
         }
     }
 
+    private fun repoPaginado(
+        paginas: (String?) -> ResultadoHelix<PaginaDirectos>,
+        cursoresPedidos: MutableList<String?>,
+    ): RepositorioDirectos {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        )
+        val fuente = object : FuenteDirectosHelix {
+            override suspend fun directosSeguidos(
+                accessToken: String,
+                userId: String,
+                cursor: String?,
+            ): ResultadoHelix<PaginaDirectos> {
+                cursoresPedidos += cursor
+                return paginas(cursor)
+            }
+
+            override suspend fun directosPopulares(accessToken: String) =
+                ResultadoHelix.Ok(PaginaDirectos(emptyList(), null))
+        }
+        return RepositorioDirectos(proveedorSesion = proveedor, fuenteHelix = fuente)
+    }
+
+    private fun pagina(n: Int, siguiente: String?) =
+        ResultadoHelix.Ok(PaginaDirectos(listOf(directo("canal$n", 1000 - n)), siguiente))
+
+    @Test
+    fun pideLasPaginasSiguientesHastaQueNoHayaCursor() = runTest {
+        val pedidos = mutableListOf<String?>()
+        val repo = repoPaginado(
+            paginas = { cursor ->
+                when (cursor) {
+                    null -> pagina(1, "c2")
+                    "c2" -> pagina(2, "c3")
+                    else -> pagina(3, null)
+                }
+            },
+            cursoresPedidos = pedidos,
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(listOf("canal1", "canal2", "canal3"), resultado.enVivo.map { it.login })
+        assertEquals(listOf(null, "c2", "c3"), pedidos)
+    }
+
+    @Test
+    fun conMenosDeUnaPaginaNoHacePeticionesDeMas() = runTest {
+        val pedidos = mutableListOf<String?>()
+        val repo = repoPaginado(paginas = { pagina(1, null) }, cursoresPedidos = pedidos)
+
+        repo.cargar()
+
+        assertEquals(listOf<String?>(null), pedidos)
+    }
+
+    @Test
+    fun noPideMasDeCincoPaginas() = runTest {
+        val pedidos = mutableListOf<String?>()
+        val repo = repoPaginado(
+            paginas = { cursor -> pagina(pedidos.size, "c${pedidos.size + 1}") },
+            cursoresPedidos = pedidos,
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(RepositorioDirectos.MAX_PAGINAS_SEGUIDOS, pedidos.size)
+        assertEquals(5, resultado.enVivo.size)
+    }
+
+    @Test
+    fun cursorRepetidoCortaElBucle() = runTest {
+        val pedidos = mutableListOf<String?>()
+        val repo = repoPaginado(
+            paginas = { cursor -> if (cursor == null) pagina(1, "c2") else pagina(pedidos.size, "c2") },
+            cursoresPedidos = pedidos,
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(listOf(null, "c2"), pedidos)
+        assertEquals(2, resultado.enVivo.size)
+    }
+
+    @Test
+    fun falloEnPaginaPosteriorMuestraLoYaCargado() = runTest {
+        val pedidos = mutableListOf<String?>()
+        val repo = repoPaginado(
+            paginas = { cursor -> if (cursor == null) pagina(1, "c2") else ResultadoHelix.Error("boom") },
+            cursoresPedidos = pedidos,
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(listOf("canal1"), resultado.enVivo.map { it.login })
+    }
+
+    @Test
+    fun falloEnPrimeraPaginaSigueSiendoError() = runTest {
+        val repo = repoPaginado(
+            paginas = { ResultadoHelix.Error("boom") },
+            cursoresPedidos = mutableListOf(),
+        )
+
+        assertTrue(repo.cargar() is EstadoSiguiendo.Error)
+    }
+
     private fun directo(
         login: String,
         espectadores: Int,
@@ -362,6 +470,7 @@ class RepositorioDirectosTest {
         override suspend fun directosSeguidos(
             accessToken: String,
             userId: String,
+            cursor: String?,
         ): ResultadoHelix<PaginaDirectos> {
             llamadasSeguidos++
             return respuestaSeguidos(accessToken, userId)

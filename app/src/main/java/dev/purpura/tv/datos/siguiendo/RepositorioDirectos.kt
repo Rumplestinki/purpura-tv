@@ -16,7 +16,11 @@ internal interface ProveedorSesionDirectos {
 }
 
 internal interface FuenteDirectosHelix {
-    suspend fun directosSeguidos(accessToken: String, userId: String): ResultadoHelix<PaginaDirectos>
+    suspend fun directosSeguidos(
+        accessToken: String,
+        userId: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaDirectos>
     suspend fun directosPopulares(accessToken: String): ResultadoHelix<PaginaDirectos>
 }
 
@@ -44,7 +48,8 @@ class RepositorioDirectos internal constructor(
             override suspend fun directosSeguidos(
                 accessToken: String,
                 userId: String,
-            ): ResultadoHelix<PaginaDirectos> = clienteHelix.directosSeguidos(accessToken, userId)
+                cursor: String?,
+            ): ResultadoHelix<PaginaDirectos> = clienteHelix.directosSeguidos(accessToken, userId, cursor)
 
             override suspend fun directosPopulares(
                 accessToken: String,
@@ -65,6 +70,7 @@ class RepositorioDirectos internal constructor(
             return EstadoSiguiendo.SesionCaducada
         }
 
+        var tokenEnUso: String = tokenInicial
         var (resSeguidos, resPopulares) = consultarEnParalelo(tokenInicial, sesion.userId)
 
         val seguidosNoAutorizado = resSeguidos is ResultadoHelix.NoAutorizado
@@ -89,6 +95,7 @@ class RepositorioDirectos internal constructor(
                     }
                     (segDeferred?.await() ?: resSeguidos) to (popDeferred?.await() ?: resPopulares)
                 }
+                tokenEnUso = tokenRenovado
                 resSeguidos = nuevoSeguidos
                 resPopulares = nuevoPopulares
             }
@@ -97,7 +104,9 @@ class RepositorioDirectos internal constructor(
         return when (val seguidos = resSeguidos) {
             is ResultadoHelix.Ok -> {
                 val bloqueCache = calcularBloqueCacheMiniatura(ahoraMs())
-                val enVivo = seguidos.datos.directos
+                val todosSeguidos = seguidos.datos.directos +
+                    cargarPaginasRestantes(tokenEnUso, sesion.userId, seguidos.datos.cursorSiguiente)
+                val enVivo = todosSeguidos
                     .sortedByDescending { it.espectadores }
                     .distinctBy { it.login.lowercase() }
                     .map { it.conCacheMiniatura(bloqueCache) }
@@ -124,6 +133,26 @@ class RepositorioDirectos internal constructor(
         }
     }
 
+    /** Pide las páginas tras la primera (máx. [MAX_PAGINAS_SEGUIDOS] en total); un fallo corta y conserva lo ya cargado. */
+    private suspend fun cargarPaginasRestantes(
+        token: String,
+        userId: String,
+        cursorInicial: String?,
+    ): List<Directo> {
+        val extra = mutableListOf<Directo>()
+        val cursoresVistos = mutableSetOf<String>()
+        var cursor = cursorInicial
+        var paginas = 1
+        while (!cursor.isNullOrBlank() && paginas < MAX_PAGINAS_SEGUIDOS && cursoresVistos.add(cursor)) {
+            val pagina = (fuenteHelix.directosSeguidos(token, userId, cursor) as? ResultadoHelix.Ok)
+                ?.datos ?: break
+            extra += pagina.directos
+            cursor = pagina.cursorSiguiente
+            paginas++
+        }
+        return extra
+    }
+
     private suspend fun consultarEnParalelo(
         token: String,
         userId: String,
@@ -141,6 +170,8 @@ class RepositorioDirectos internal constructor(
     }
 
     companion object {
+        const val MAX_PAGINAS_SEGUIDOS = 5
+
         const val MENSAJE_ERROR_GENERICO = "No se pudieron cargar los directos. Inténtalo de nuevo."
         const val MENSAJE_LIMITE_EXCEDIDO =
             "Twitch está limitando las peticiones. Inténtalo en unos momentos."

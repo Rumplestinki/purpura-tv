@@ -1,0 +1,18 @@
+{
+  "data": {
+    "videoPlaybackAccessToken": {
+      "value": "{\"vod_id\":2345678902,\"expires\":1799999999,\"authorization\":{\"forbidden\":true,\"reason\":\"SUBSCRIBER_ONLY\"}}",
+      "signature": "vodsigrestringido0000",
+      "authorization": {
+        "isForbidden": true,
+        "forbiddenReasonCode": "SUBSCRIBER_ONLY"
+      },
+      "__typename": "PlaybackAccessToken"
+    }
+  },
+  "extensions": {
+    "durationMilliseconds": 20,
+    "operationName": "PlaybackAccessToken",
+    "requestID": "01TESTVODSUBONLY"
+  }
+}

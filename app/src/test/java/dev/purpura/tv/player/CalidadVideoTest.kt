@@ -1,5 +1,6 @@
 package dev.purpura.tv.player
 
+import dev.purpura.tv.player.stream.VarianteStream
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -66,5 +67,20 @@ class CalidadVideoTest {
             .map { it.etiqueta }
 
         assertEquals(listOf("720p60", "720p"), etiquetas)
+    }
+
+    @Test
+    fun opcionesCalidadDesdeVariantesOrdenaDeMayorAMenorYEligeLaMasAltaPrimero() {
+        val variantes = listOf(
+            VarianteStream("480p", null, 480, null, 30.0, "https://cdn.example/480.mp4"),
+            VarianteStream("1080p60", null, 1080, null, 60.0, "https://cdn.example/1080.mp4"),
+            VarianteStream("720p60", null, 720, null, 60.0, "https://cdn.example/720.mp4"),
+            VarianteStream("360p", null, 360, null, 30.0, "https://cdn.example/360.mp4"),
+        )
+
+        val opciones = opcionesCalidadDesdeVariantes(variantes)
+
+        assertEquals(listOf("1080p60", "720p60", "480p", "360p"), opciones.map { it.etiqueta })
+        assertEquals("https://cdn.example/1080.mp4", opciones.first().url)
     }
 }

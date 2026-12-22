@@ -31,6 +31,7 @@ import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.player.ReproductorActivity
+import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.buscar.BuscarViewModel
 import dev.purpura.tv.ui.buscar.PantallaBuscar
@@ -150,6 +151,24 @@ fun AppPurpura(
                             focoEnMenu = focoEnMenu,
                             onVerDirecto = { login ->
                                 context.startActivity(ReproductorActivity.intent(context, login))
+                            },
+                            onVerVod = { vod ->
+                                context.startActivity(
+                                    ReproductorActivity.intent(
+                                        context = context,
+                                        origen = OrigenStream.Vod(vod.id),
+                                        titulo = vod.titulo,
+                                    ),
+                                )
+                            },
+                            onVerClip = { clip ->
+                                context.startActivity(
+                                    ReproductorActivity.intent(
+                                        context = context,
+                                        origen = OrigenStream.Clip(clip.id),
+                                        titulo = clip.titulo,
+                                    ),
+                                )
                             },
                             onIrAAjustes = {
                                 destinoCanal = null

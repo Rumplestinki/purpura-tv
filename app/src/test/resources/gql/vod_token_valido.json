@@ -1,0 +1,14 @@
+{
+  "data": {
+    "videoPlaybackAccessToken": {
+      "value": "{\"vod_id\":2345678901,\"expires\":1799999999,\"authorization\":{\"forbidden\":false,\"reason\":\"\"},\"chansub\":{\"restricted_bitrates\":[]}}",
+      "signature": "vodsig9876543210ficticia",
+      "__typename": "PlaybackAccessToken"
+    }
+  },
+  "extensions": {
+    "durationMilliseconds": 31,
+    "operationName": "PlaybackAccessToken",
+    "requestID": "01TESTVODOK"
+  }
+}

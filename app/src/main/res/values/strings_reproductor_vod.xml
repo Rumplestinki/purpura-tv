@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reproductor_error_vod_restringido">Este video solo está disponible para suscriptores o está restringido</string>
+    <string name="reproductor_error_vod_no_encontrado">Este video no está disponible o fue eliminado</string>
+    <string name="reproductor_error_clip_no_encontrado">No se encontró este clip</string>
+    <string name="reproductor_error_vod_vacio">No se indicó ningún video</string>
+    <string name="reproductor_error_clip_vacio">No se indicó ningún clip</string>
+    <string name="reproductor_estado_pausado">En pausa</string>
+    <string name="reproductor_estado_reproduciendo">Reproduciendo</string>
+    <string name="reproductor_ayuda_controles_vod">◀ -10 s · OK Pausa/Reanudar · +10 s ▶</string>
+    <string name="reproductor_barra_progreso_descripcion">Progreso de reproducción: %1$s de %2$s</string>
+</resources>

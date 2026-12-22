@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import dev.purpura.tv.player.stream.VarianteStream
 
 @Immutable
 data class PistaVideo(
@@ -23,6 +24,14 @@ sealed interface OpcionCalidad {
     data class Fija(
         val etiqueta: String,
         val pista: PistaVideo,
+    ) : OpcionCalidad
+
+    @Immutable
+    data class Directa(
+        val etiqueta: String,
+        val alto: Int,
+        val fps: Float,
+        val url: String,
     ) : OpcionCalidad
 
     data object SoloAudio : OpcionCalidad
@@ -58,6 +67,35 @@ fun opcionesCalidad(pistas: List<PistaVideo>): List<OpcionCalidad> {
         add(OpcionCalidad.SoloAudio)
     }
 }
+
+fun opcionesCalidadDesdeVariantes(variantes: List<VarianteStream>): List<OpcionCalidad.Directa> =
+    variantes
+        .asSequence()
+        .filter { it.url.isNotBlank() }
+        .map { variante ->
+            val alto = variante.alto ?: 0
+            val fps = (variante.fps ?: 0.0).toFloat()
+            val etiqueta = if (alto > 0) {
+                etiquetaCalidad(alto, fps)
+            } else {
+                variante.nombre.ifBlank { "Video" }
+            }
+            OpcionCalidad.Directa(
+                etiqueta = etiqueta,
+                alto = alto,
+                fps = fps,
+                url = variante.url,
+            )
+        }
+        .groupBy { it.etiqueta }
+        .map { (_, grupo) ->
+            grupo.maxBy { it.fps }
+        }
+        .sortedWith(
+            compareByDescending<OpcionCalidad.Directa> { it.alto }
+                .thenByDescending { it.fps >= 50f }
+                .thenByDescending { it.fps },
+        )
 
 fun extraerPistasVideo(tracks: Tracks): List<PistaVideo> {
     val pistas = mutableListOf<PistaVideo>()
@@ -105,6 +143,10 @@ fun aplicarOpcionCalidad(player: Player, opcion: OpcionCalidad) {
                         listOf(opcion.pista.indicePista),
                     ),
                 )
+        }
+
+        is OpcionCalidad.Directa -> {
+            return
         }
 
         OpcionCalidad.SoloAudio -> {

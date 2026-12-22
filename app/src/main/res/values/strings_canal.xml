@@ -16,7 +16,6 @@
     <string name="canal_vistas">%1$s vistas</string>
     <string name="canal_clip_creador">por %1$s</string>
     <string name="canal_vod_en_curso">En curso</string>
-    <string name="canal_reproduccion_pronto">La reproducción de videos llega pronto</string>
     <string name="canal_reintentar">Reintentar</string>
     <string name="canal_ir_a_ajustes">Ir a Ajustes</string>
     <string name="canal_sin_sesion">Inicia sesión en Ajustes para ver este canal</string>

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -374,14 +374,16 @@ fun PantallaReproductor(
                                 onEnviar = vmEscribir::enviar,
                                 onCancelarPermiso = vmEscribir::cerrar,
                                 onReintentarPermiso = vmEscribir::reintentarPermiso,
+                                // Anclado arriba: el teclado flotante de Android TV ocupa la mitad inferior
+                                // y no comunica su alto, así que el panel no puede depender de insets.
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
+                                    .align(Alignment.TopCenter)
                                     .padding(end = paddingFinVideo)
-                                    .imePadding()
                                     .padding(
                                         horizontal = dimensiones.margenHorizontal,
                                         vertical = dimensiones.margenVertical,
-                                    ),
+                                    )
+                                    .heightIn(max = dimensiones.altoPantalla / 2 - dimensiones.margenVertical),
                             )
                         }
 

@@ -160,6 +160,22 @@ fun ContenidoAjustes(
     )
     var estadoAnterior by remember { mutableStateOf(estado::class) }
 
+    // El botón de la sección Cuenta solo admite foco cuando ya está colocado: al entrar en Ajustes
+    // (o al cambiar de sección) el foco se pide antes de la primera colocación y se pierde, y cae
+    // en el primer elemento enfocable. Se guarda para qué estado ya está colocado y, si el foco
+    // se pidió antes, se repite en cuanto el botón avisa de su posición.
+    var cuentaColocadaEn by remember { mutableStateOf<KClass<out EstadoSesion>?>(null) }
+    val cuentaListaActual by rememberUpdatedState(cuentaColocadaEn == estado::class)
+    val estadoActual by rememberUpdatedState(estado)
+    var focoCuentaPendiente by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focoCuentaPendiente, cuentaColocadaEn, estado::class) {
+        if (focoCuentaPendiente && cuentaColocadaEn == estado::class) {
+            focoCuentaPendiente = false
+            runCatching { focoCuenta.requestFocus() }
+        }
+    }
+
     LaunchedEffect(estado::class) {
         if (estado !is EstadoSesion.Conectado) {
             controladorCierre.cancelar()
@@ -175,6 +191,7 @@ fun ContenidoAjustes(
             runCatching { focoColorElegidoActual.requestFocus() }
         } else {
             runCatching { focoInicial.requestFocus() }
+            if (cambioDeEstado && estado !is EstadoSesion.Conectado) focoCuentaPendiente = true
         }
     }
 
@@ -244,6 +261,9 @@ fun ContenidoAjustes(
     }
     val registrarPosicionCuenta: (LayoutCoordinates) -> Unit = { coords ->
         coordsControlCuenta = coords
+        if (coords.isAttached && cuentaColocadaEn != estadoActual::class) {
+            cuentaColocadaEn = estadoActual::class
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -262,7 +282,11 @@ fun ContenidoAjustes(
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
                             null -> focoPorDefectoActual
                         }
-                        if (runCatching { destino.requestFocus() }.isFailure) {
+                        if (destino === focoCuenta && !cuentaListaActual) {
+                            // Aún sin colocar: se enfoca al colocarse, sin dejar que caiga en otro elemento.
+                            focoCuentaPendiente = true
+                            cancelFocusChange()
+                        } else if (runCatching { destino.requestFocus() }.isFailure) {
                             runCatching { focoPorDefectoActual.requestFocus() }
                         }
                     }
@@ -823,6 +847,29 @@ private fun PreviewAjustesEsperandoAprobacion720p() {
                     urlVerificacion = "https://example.invalid/activate",
                     expiraEnSeg = 600,
                 ),
+                onIniciarSesion = {},
+                onCancelarInicio = {},
+                onCerrarSesion = {},
+                onReintentar = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Ajustes pidiendo el código 720p fontScale 1.3",
+    widthDp = 640,
+    heightDp = 360,
+    fontScale = 1.3f,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewAjustesPidiendoCodigo720p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            ContenidoAjustes(
+                estado = EstadoSesion.PidiendoCodigo,
                 onIniciarSesion = {},
                 onCancelarInicio = {},
                 onCerrarSesion = {},

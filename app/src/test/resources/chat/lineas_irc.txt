@@ -1,0 +1,6 @@
+@badge-info=;badges=moderator/1,subscriber/12;color=#9146FF;display-name=IlloJuan;emotes=25:5-9;id=msg-001 :illojuan!illojuan@illojuan.tmi.twitch.tv PRIVMSG #ibai :Hola Kappa KEKW que tal
+@room-id=83232866;emote-only=0;followers-only=-1 :tmi.twitch.tv ROOMSTATE #ibai
+@login=troll123;room-id=83232866;target-msg-id=msg-borrar-77 :tmi.twitch.tv CLEARMSG #ibai :spam borrado
+@ban-duration=600;room-id=83232866;target-user-id=999 :tmi.twitch.tv CLEARCHAT #ibai :troll123
+:tmi.twitch.tv RECONNECT
+PING :tmi.twitch.tv

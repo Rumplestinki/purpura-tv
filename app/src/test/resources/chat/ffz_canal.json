@@ -1,0 +1,44 @@
+{
+  "room": {
+    "set": 555
+  },
+  "sets": {
+    "555": {
+      "id": 555,
+      "emoticons": [
+        {
+          "id": 200,
+          "name": "PrioridadComun",
+          "urls": {
+            "1": "//cdn.frankerfacez.com/emote/200/1",
+            "2": "//cdn.frankerfacez.com/emote/200/2"
+          }
+        },
+        {
+          "id": 201,
+          "name": "ColisionCanalBttvFfz",
+          "urls": {
+            "1": "//cdn.frankerfacez.com/emote/201/1"
+          }
+        },
+        {
+          "id": 202,
+          "name": "ColisionCanalFfzGlobal7Tv",
+          "urls": {
+            "1": "https://cdn.frankerfacez.com/emote/202/1",
+            "2": "https://cdn.frankerfacez.com/emote/202/2",
+            "4": null
+          }
+        },
+        {
+          "id": 203,
+          "name": "LULW",
+          "urls": {
+            "1": "//cdn.frankerfacez.com/emote/203/1",
+            "4": "//cdn.frankerfacez.com/emote/203/4"
+          }
+        }
+      ]
+    }
+  }
+}

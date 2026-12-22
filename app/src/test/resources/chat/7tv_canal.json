@@ -1,0 +1,17 @@
+{
+  "id": "user-7tv-1",
+  "emote_set": {
+    "id": "set-canal-1",
+    "name": "Emotes del canal",
+    "emotes": [
+      {
+        "id": "7tv-canal-1",
+        "name": "PrioridadComun"
+      },
+      {
+        "id": "7tv-canal-kekw",
+        "name": "KEKW"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "global",
+  "name": "Global Emotes",
+  "emotes": [
+    {
+      "id": "7tv-global-1",
+      "name": "PrioridadComun"
+    },
+    {
+      "id": "7tv-global-2",
+      "name": "SoloGlobal7Tv"
+    },
+    {
+      "id": "7tv-global-3",
+      "name": "ColisionGlobal"
+    },
+    {
+      "id": "7tv-global-4",
+      "name": "ColisionCanalFfzGlobal7Tv"
+    }
+  ]
+}

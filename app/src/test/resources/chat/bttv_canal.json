@@ -1,0 +1,32 @@
+{
+  "id": "bttv-user-1",
+  "channelEmotes": [
+    {
+      "id": "bttv-canal-1",
+      "code": "PrioridadComun",
+      "imageType": "png"
+    },
+    {
+      "id": "bttv-canal-2",
+      "code": "ColisionCanalBttvFfz",
+      "imageType": "gif"
+    },
+    {
+      "id": "bttv-canal-propio",
+      "code": "EmoteDobleBttv",
+      "imageType": "png"
+    }
+  ],
+  "sharedEmotes": [
+    {
+      "id": "bttv-compartido-1",
+      "code": "catJAM",
+      "imageType": "gif"
+    },
+    {
+      "id": "bttv-compartido-ignorado",
+      "code": "EmoteDobleBttv",
+      "imageType": "png"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "default_sets": [3],
+  "sets": {
+    "3": {
+      "id": 3,
+      "emoticons": [
+        {
+          "id": 100,
+          "name": "PrioridadComun",
+          "urls": {
+            "1": "//cdn.frankerfacez.com/emote/100/1",
+            "2": "//cdn.frankerfacez.com/emote/100/2"
+          }
+        },
+        {
+          "id": 101,
+          "name": "ColisionBttvFfzGlobal",
+          "urls": {
+            "1": "https://cdn.frankerfacez.com/emote/101/1"
+          }
+        },
+        {
+          "id": 102,
+          "name": "CatBag",
+          "urls": {
+            "1": "//cdn.frankerfacez.com/emote/102/1",
+            "2": "//cdn.frankerfacez.com/emote/102/2",
+            "4": "//cdn.frankerfacez.com/emote/102/4"
+          }
+        }
+      ]
+    },
+    "99": {
+      "id": 99,
+      "emoticons": [
+        {
+          "id": 999,
+          "name": "SetNoDefault",
+          "urls": {
+            "1": "https://cdn.frankerfacez.com/emote/999/1"
+          }
+        }
+      ]
+    }
+  }
+}

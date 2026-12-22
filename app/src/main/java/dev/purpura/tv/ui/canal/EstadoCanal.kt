@@ -13,6 +13,7 @@ enum class PestanaCanal {
     Videos,
     Clips,
     AcercaDe,
+    Proximos,
 }
 
 sealed interface EstadoListaCanal<out T> {

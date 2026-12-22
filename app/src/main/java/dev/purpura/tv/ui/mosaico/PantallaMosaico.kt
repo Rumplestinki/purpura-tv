@@ -6,19 +6,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,12 +30,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -53,9 +48,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.RadioButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
@@ -63,7 +56,7 @@ import dev.purpura.tv.R
 import dev.purpura.tv.player.mosaico.CalidadSecundario
 import dev.purpura.tv.player.mosaico.EstadoMosaico
 import dev.purpura.tv.player.mosaico.EstadoRecuadro
-import dev.purpura.tv.player.mosaico.MAX_DIRECTOS_MOSAICO
+import dev.purpura.tv.player.mosaico.PosicionSecundarios
 import dev.purpura.tv.player.mosaico.RecuadroMosaico
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
@@ -74,77 +67,107 @@ import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private const val RELACION_VIDEO_16_9 = 16f / 9f
-private const val PESO_PRINCIPAL = 0.70f
-private const val PESO_SECUNDARIOS = 0.30f
-
 private val FondoEtiqueta = Color(0xBD000000)
-private val FondoPanelCalidad = Color(0xF0121212)
 private val FondoAvisoDegradacion = Color(0xEB1A1426)
 private val BordeInactivo = Color(0x28FFFFFF)
+
+private data class VecinosFoco(
+    val izquierda: FocusRequester = FocusRequester.Cancel,
+    val derecha: FocusRequester = FocusRequester.Cancel,
+    val arriba: FocusRequester = FocusRequester.Cancel,
+    val abajo: FocusRequester = FocusRequester.Cancel,
+)
 
 @Composable
 fun PantallaMosaico(
     estado: EstadoMosaico,
     playersPorLogin: Map<String, Player>,
     onIntercambiarConPrincipal: (String) -> Unit,
+    onAbrirMenuPrincipal: () -> Unit,
+    onCerrarMenuPrincipal: () -> Unit,
+    onSiguientePosicion: () -> Unit,
     onAbrirSelectorCalidad: (String) -> Unit,
     onCerrarSelectorCalidad: () -> Unit,
     onSeleccionarCalidadSecundario: (String, CalidadSecundario) -> Unit,
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selectorAbierto = estado.selectorCalidadLogin != null
-    val focoPrincipal = remember { FocusRequester() }
-    val focosSecundarios = remember { List(MAX_DIRECTOS_MOSAICO - 1) { FocusRequester() } }
-    var loginSecundarioEnfocado by remember { mutableStateOf<String?>(null) }
+    val menuPrincipalAbierto = estado.menuPrincipalAbierto && estado.principal != null
+    val selectorCalidadAbierto = !menuPrincipalAbierto && estado.selectorCalidadLogin != null
+    val algunOverlayAbierto = menuPrincipalAbierto || selectorCalidadAbierto
+
+    val focosPorLogin = remember { mutableMapOf<String, FocusRequester>() }
+    fun focoPara(login: String): FocusRequester = focosPorLogin.getOrPut(login) { FocusRequester() }
+
+    val ordenEstableLogins = remember { mutableListOf<String>() }
+    val recuadrosPorLogin = estado.todosLosRecuadros.associateBy { it.login }
+    ordenEstableLogins.removeAll { it !in recuadrosPorLogin }
+    estado.todosLosRecuadros.forEach { recuadro ->
+        if (recuadro.login !in ordenEstableLogins) {
+            ordenEstableLogins.add(recuadro.login)
+        }
+    }
+    val loginsOrdenados = ordenEstableLogins.toList()
+
+    var loginEnfocado by remember { mutableStateOf<String?>(null) }
+    var menuPrincipalAnterior by remember { mutableStateOf(false) }
     var loginSelectorAnterior by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = selectorAbierto) {
+    BackHandler(enabled = menuPrincipalAbierto) {
+        onCerrarMenuPrincipal()
+    }
+
+    BackHandler(enabled = selectorCalidadAbierto) {
         onCerrarSelectorCalidad()
     }
 
-    BackHandler(enabled = !selectorAbierto) {
+    BackHandler(enabled = !algunOverlayAbierto) {
         onCerrar()
     }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { focoPrincipal.requestFocus() }
+        estado.principal?.let { runCatching { focoPara(it.login).requestFocus() } }
+    }
+
+    LaunchedEffect(menuPrincipalAbierto) {
+        val previo = menuPrincipalAnterior
+        menuPrincipalAnterior = menuPrincipalAbierto
+        if (previo && !menuPrincipalAbierto) {
+            withFrameNanos { }
+            estado.principal?.let { runCatching { focoPara(it.login).requestFocus() } }
+        }
     }
 
     LaunchedEffect(estado.selectorCalidadLogin) {
         val previo = loginSelectorAnterior
         loginSelectorAnterior = estado.selectorCalidadLogin
-        if (previo != null && estado.selectorCalidadLogin == null) {
+        if (previo != null && estado.selectorCalidadLogin == null && !menuPrincipalAbierto) {
             withFrameNanos { }
-            val indice = estado.secundarios.indexOfFirst { it.login == previo }
-            val destino = if (indice in focosSecundarios.indices) {
-                focosSecundarios[indice]
+            val destinoLogin = if (estado.secundarios.any { it.login == previo }) {
+                previo
             } else {
-                focoPrincipal
+                estado.principal?.login
             }
-            runCatching { destino.requestFocus() }
+            destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
         }
     }
 
     LaunchedEffect(estado.secundarios.size) {
-        val enfocado = loginSecundarioEnfocado
-        if (!selectorAbierto && enfocado != null && estado.secundarios.none { it.login == enfocado }) {
-            loginSecundarioEnfocado = null
+        val enfocado = loginEnfocado
+        if (!algunOverlayAbierto && enfocado != null && estado.buscarPorLogin(enfocado) == null) {
+            loginEnfocado = null
             withFrameNanos { }
-            val destino = if (estado.secundarios.isNotEmpty()) {
-                focosSecundarios.first()
-            } else {
-                focoPrincipal
-            }
-            runCatching { destino.requestFocus() }
+            val destinoLogin = estado.secundarios.firstOrNull()?.login ?: estado.principal?.login
+            destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
         }
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
         val dimensiones = LocalDimensionesPantalla.current
         val espaciado = (dimensiones.separacionTarjetas * 0.5f).coerceIn(6.dp, 12.dp)
+        val esSecundarioEnfocado = loginEnfocado != null &&
+            estado.secundarios.any { it.login == loginEnfocado }
 
         Box(
             modifier = Modifier
@@ -154,96 +177,37 @@ fun PantallaMosaico(
         ) {
             val principal = estado.principal
             if (principal != null) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(espaciado),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val pesoPrincipal = if (estado.secundarios.isEmpty()) 1f else PESO_PRINCIPAL
-                    Box(
-                        modifier = Modifier
-                            .weight(pesoPrincipal)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RecuadroVideoMosaico(
-                            recuadro = principal,
-                            player = playersPorLogin[principal.login],
-                            habilitadoFoco = !selectorAbierto,
-                            focusRequester = focoPrincipal,
-                            focoIzquierda = FocusRequester.Cancel,
-                            focoDerecha = if (estado.secundarios.isNotEmpty()) {
-                                focosSecundarios.first()
-                            } else {
-                                FocusRequester.Cancel
-                            },
-                            focoArriba = FocusRequester.Cancel,
-                            focoAbajo = FocusRequester.Cancel,
-                            onFocoCambiado = { enfocado ->
-                                if (enfocado) loginSecundarioEnfocado = null
-                            },
-                            onClick = {},
-                            onAbrirCalidad = null,
-                        )
-                    }
-
-                    if (estado.secundarios.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .weight(PESO_SECUNDARIOS)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(
-                                espaciado,
-                                Alignment.CenterVertically,
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            estado.secundarios.forEachIndexed { indice, secundario ->
-                                val focoSlot = focosSecundarios[indice]
-                                val focoArriba = if (indice > 0) {
-                                    focosSecundarios[indice - 1]
-                                } else {
-                                    FocusRequester.Cancel
-                                }
-                                val focoAbajo = if (indice < estado.secundarios.lastIndex) {
-                                    focosSecundarios[indice + 1]
-                                } else {
-                                    FocusRequester.Cancel
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f, fill = estado.secundarios.size >= 3),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    RecuadroVideoMosaico(
-                                        recuadro = secundario,
-                                        player = playersPorLogin[secundario.login],
-                                        habilitadoFoco = !selectorAbierto,
-                                        focusRequester = focoSlot,
-                                        focoIzquierda = focoPrincipal,
-                                        focoDerecha = FocusRequester.Cancel,
-                                        focoArriba = focoArriba,
-                                        focoAbajo = focoAbajo,
-                                        onFocoCambiado = { enfocado ->
-                                            if (enfocado) {
-                                                loginSecundarioEnfocado = secundario.login
-                                            } else if (loginSecundarioEnfocado == secundario.login) {
-                                                loginSecundarioEnfocado = null
-                                            }
-                                        },
-                                        onClick = { onIntercambiarConPrincipal(secundario.login) },
-                                        onAbrirCalidad = { onAbrirSelectorCalidad(secundario.login) },
-                                    )
-                                }
-                            }
+                ContenedorMosaico(
+                    principal = principal,
+                    secundarios = estado.secundarios,
+                    loginsOrdenados = loginsOrdenados,
+                    recuadrosPorLogin = recuadrosPorLogin,
+                    posicion = estado.posicionSecundarios,
+                    espaciado = espaciado,
+                    playersPorLogin = playersPorLogin,
+                    habilitadoFoco = !algunOverlayAbierto,
+                    focoPara = ::focoPara,
+                    onFocoCambiado = { login, enfocado ->
+                        if (enfocado) {
+                            loginEnfocado = login
+                        } else if (loginEnfocado == login) {
+                            loginEnfocado = null
                         }
-                    }
-                }
+                    },
+                    onIntercambiarConPrincipal = onIntercambiarConPrincipal,
+                    onAbrirMenuPrincipal = onAbrirMenuPrincipal,
+                    onAbrirSelectorCalidad = onAbrirSelectorCalidad,
+                )
             }
 
-            if (!selectorAbierto && loginSecundarioEnfocado != null) {
+            if (!algunOverlayAbierto && esSecundarioEnfocado) {
+                val alineacionAyuda = when (estado.posicionSecundarios) {
+                    PosicionSecundarios.Abajo -> Alignment.TopStart
+                    PosicionSecundarios.Izquierda -> Alignment.BottomEnd
+                    PosicionSecundarios.Derecha,
+                    PosicionSecundarios.Arriba,
+                    -> Alignment.BottomStart
+                }
                 Text(
                     text = stringResource(R.string.mosaico_ayuda_secundario),
                     style = MaterialTheme.typography.bodySmall.escalar(dimensiones.escalaTitulos),
@@ -251,7 +215,7 @@ fun PantallaMosaico(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
+                        .align(alineacionAyuda)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .background(FondoEtiqueta, RoundedCornerShape(6.dp))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -281,9 +245,17 @@ fun PantallaMosaico(
                 }
             }
 
+            if (menuPrincipalAbierto) {
+                MenuMosaicoPrincipal(
+                    posicionActual = estado.posicionSecundarios,
+                    onSiguientePosicion = onSiguientePosicion,
+                    onCerrar = onCerrarMenuPrincipal,
+                )
+            }
+
             val loginSelector = estado.selectorCalidadLogin
             val recuadroSelector = loginSelector?.let { estado.buscarPorLogin(it) }
-            if (recuadroSelector != null && !recuadroSelector.esPrincipal) {
+            if (selectorCalidadAbierto && recuadroSelector != null && !recuadroSelector.esPrincipal) {
                 SelectorCalidadSecundario(
                     recuadro = recuadroSelector,
                     onSeleccionar = { calidad ->
@@ -295,6 +267,165 @@ fun PantallaMosaico(
     }
 }
 
+@Composable
+private fun ContenedorMosaico(
+    principal: RecuadroMosaico,
+    secundarios: List<RecuadroMosaico>,
+    loginsOrdenados: List<String>,
+    recuadrosPorLogin: Map<String, RecuadroMosaico>,
+    posicion: PosicionSecundarios,
+    espaciado: Dp,
+    playersPorLogin: Map<String, Player>,
+    habilitadoFoco: Boolean,
+    focoPara: (String) -> FocusRequester,
+    onFocoCambiado: (String, Boolean) -> Unit,
+    onIntercambiarConPrincipal: (String) -> Unit,
+    onAbrirMenuPrincipal: () -> Unit,
+    onAbrirSelectorCalidad: (String) -> Unit,
+) {
+    val focoPrincipal = focoPara(principal.login)
+    val focoPrimerSecundario = secundarios.firstOrNull()?.let { focoPara(it.login) }
+        ?: FocusRequester.Cancel
+    val indicesSecundarios = secundarios.mapIndexed { indice, rec -> rec.login to indice }.toMap()
+
+    Layout(
+        content = {
+            loginsOrdenados.forEach { login ->
+                val recuadro = recuadrosPorLogin[login] ?: return@forEach
+                val vecinos = calcularVecinosFoco(
+                    recuadro = recuadro,
+                    posicion = posicion,
+                    secundarios = secundarios,
+                    indiceSecundario = indicesSecundarios[login],
+                    focoPrincipal = focoPrincipal,
+                    focoPrimerSecundario = focoPrimerSecundario,
+                    focoPara = focoPara,
+                )
+
+                key(login) {
+                    RecuadroVideoMosaico(
+                        recuadro = recuadro,
+                        player = playersPorLogin[login],
+                        habilitadoFoco = habilitadoFoco,
+                        focusRequester = focoPara(login),
+                        vecinosFoco = vecinos,
+                        onFocoCambiado = { enfocado -> onFocoCambiado(login, enfocado) },
+                        onClick = {
+                            if (!recuadro.esPrincipal) {
+                                onIntercambiarConPrincipal(login)
+                            }
+                        },
+                        onAbrirMenu = {
+                            if (recuadro.esPrincipal) {
+                                onAbrirMenuPrincipal()
+                            } else {
+                                onAbrirSelectorCalidad(login)
+                            }
+                        },
+                        modifier = Modifier.layoutId(login),
+                    )
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, constraints ->
+        val anchoTotal = constraints.maxWidth
+        val altoTotal = constraints.maxHeight
+        val disposicion = calcularDisposicionMosaico(
+            anchoTotal = anchoTotal,
+            altoTotal = altoTotal,
+            espaciado = espaciado.roundToPx(),
+            cantidadSecundarios = secundarios.size,
+            posicion = posicion,
+        )
+
+        val rectangulosPorLogin = buildMap<String, RectanguloMosaico>(1 + secundarios.size) {
+            put(principal.login, disposicion.principal)
+            secundarios.forEachIndexed { indice, secundario ->
+                disposicion.secundarios.getOrNull(indice)?.let { rect ->
+                    put(secundario.login, rect)
+                }
+            }
+        }
+
+        val colocables = measurables.mapNotNull { measurable ->
+            val login = measurable.layoutId as? String ?: return@mapNotNull null
+            val rect = rectangulosPorLogin[login] ?: return@mapNotNull null
+            val placeable = measurable.measure(
+                Constraints.fixed(
+                    width = rect.ancho.coerceAtLeast(0),
+                    height = rect.alto.coerceAtLeast(0),
+                ),
+            )
+            placeable to rect
+        }
+
+        layout(anchoTotal, altoTotal) {
+            colocables.forEach { (placeable, rect) ->
+                placeable.placeRelative(rect.x, rect.y)
+            }
+        }
+    }
+}
+
+private fun calcularVecinosFoco(
+    recuadro: RecuadroMosaico,
+    posicion: PosicionSecundarios,
+    secundarios: List<RecuadroMosaico>,
+    indiceSecundario: Int?,
+    focoPrincipal: FocusRequester,
+    focoPrimerSecundario: FocusRequester,
+    focoPara: (String) -> FocusRequester,
+): VecinosFoco {
+    if (recuadro.esPrincipal) {
+        if (secundarios.isEmpty()) return VecinosFoco()
+        return when (posicion) {
+            PosicionSecundarios.Derecha -> VecinosFoco(derecha = focoPrimerSecundario)
+            PosicionSecundarios.Izquierda -> VecinosFoco(izquierda = focoPrimerSecundario)
+            PosicionSecundarios.Abajo -> VecinosFoco(abajo = focoPrimerSecundario)
+            PosicionSecundarios.Arriba -> VecinosFoco(arriba = focoPrimerSecundario)
+        }
+    }
+
+    val indice = indiceSecundario ?: return VecinosFoco()
+    val anterior = if (indice > 0) {
+        focoPara(secundarios[indice - 1].login)
+    } else {
+        FocusRequester.Cancel
+    }
+    val siguiente = if (indice < secundarios.lastIndex) {
+        focoPara(secundarios[indice + 1].login)
+    } else {
+        FocusRequester.Cancel
+    }
+
+    return when (posicion) {
+        PosicionSecundarios.Derecha -> VecinosFoco(
+            izquierda = focoPrincipal,
+            arriba = anterior,
+            abajo = siguiente,
+        )
+
+        PosicionSecundarios.Izquierda -> VecinosFoco(
+            derecha = focoPrincipal,
+            arriba = anterior,
+            abajo = siguiente,
+        )
+
+        PosicionSecundarios.Abajo -> VecinosFoco(
+            arriba = focoPrincipal,
+            izquierda = anterior,
+            derecha = siguiente,
+        )
+
+        PosicionSecundarios.Arriba -> VecinosFoco(
+            abajo = focoPrincipal,
+            izquierda = anterior,
+            derecha = siguiente,
+        )
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun RecuadroVideoMosaico(
@@ -302,13 +433,10 @@ private fun RecuadroVideoMosaico(
     player: Player?,
     habilitadoFoco: Boolean,
     focusRequester: FocusRequester,
-    focoIzquierda: FocusRequester,
-    focoDerecha: FocusRequester,
-    focoArriba: FocusRequester,
-    focoAbajo: FocusRequester,
+    vecinosFoco: VecinosFoco,
     onFocoCambiado: (Boolean) -> Unit,
     onClick: () -> Unit,
-    onAbrirCalidad: (() -> Unit)?,
+    onAbrirMenu: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -324,286 +452,167 @@ private fun RecuadroVideoMosaico(
         )
     }
 
-    BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        val relacionDisponible = if (maxHeight > 0.dp) {
-            maxWidth / maxHeight
-        } else {
-            RELACION_VIDEO_16_9
-        }
-        val ajustarPorAlto = relacionDisponible > RELACION_VIDEO_16_9
-        val modificadorMarco = if (ajustarPorAlto) {
-            Modifier
-                .fillMaxHeight()
-                .aspectRatio(ratio = RELACION_VIDEO_16_9, matchHeightConstraintsFirst = true)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(ratio = RELACION_VIDEO_16_9, matchHeightConstraintsFirst = false)
-        }
-
-        Surface(
-            onClick = onClick,
-            onLongClick = onAbrirCalidad,
-            modifier = modificadorMarco
-                .focusRequester(focusRequester)
-                .focusProperties {
-                    canFocus = habilitadoFoco
-                    left = focoIzquierda
-                    right = focoDerecha
-                    up = focoArriba
-                    down = focoAbajo
-                }
-                .onFocusChanged { estadoFoco ->
-                    onFocoCambiado(estadoFoco.isFocused)
-                }
-                .onPreviewKeyEvent { evento ->
-                    if (onAbrirCalidad != null && evento.key == Key.Menu) {
-                        if (evento.type == KeyEventType.KeyUp) {
-                            onAbrirCalidad()
-                        }
-                        true
-                    } else {
-                        false
+    Surface(
+        onClick = onClick,
+        onLongClick = onAbrirMenu,
+        modifier = modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusProperties {
+                canFocus = habilitadoFoco
+                left = vecinosFoco.izquierda
+                right = vecinosFoco.derecha
+                up = vecinosFoco.arriba
+                down = vecinosFoco.abajo
+            }
+            .onFocusChanged { estadoFoco ->
+                onFocoCambiado(estadoFoco.isFocused)
+            }
+            .onPreviewKeyEvent { evento ->
+                if (onAbrirMenu != null && evento.key == Key.Menu) {
+                    if (evento.type == KeyEventType.KeyUp) {
+                        onAbrirMenu()
                     }
-                }
-                .semantics(mergeDescendants = true) { contentDescription = descripcion },
-            shape = ClickableSurfaceDefaults.shape(shape = forma),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = SuperficieOscura,
-                focusedContainerColor = SuperficieOscura,
-            ),
-            scale = ClickableSurfaceDefaults.scale(
-                scale = 1f,
-                focusedScale = 1f,
-                pressedScale = 1f,
-            ),
-            border = ClickableSurfaceDefaults.border(
-                border = Border(
-                    border = BorderStroke(1.dp, BordeInactivo),
-                    shape = forma,
-                ),
-                focusedBorder = Border(
-                    border = BorderStroke(3.dp, AcentoPurpura),
-                    shape = forma,
-                ),
-            ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (player != null && recuadro.estado != EstadoRecuadro.Desconectado) {
-                    key(recuadro.login) {
-                        PlayerSurface(
-                            player = player,
-                            surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-
-                when (recuadro.estado) {
-                    EstadoRecuadro.Cargando,
-                    EstadoRecuadro.Buffering,
-                    -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.mosaico_cargando),
-                                style = MaterialTheme.typography.bodyMedium.escalar(
-                                    if (recuadro.esPrincipal) dimensiones.escalaTitulos else 0.9f,
-                                ),
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-
-                    EstadoRecuadro.Desconectado -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(SuperficieOscura),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.mosaico_desconectado),
-                                style = MaterialTheme.typography.titleMedium.escalar(
-                                    if (recuadro.esPrincipal) dimensiones.escalaTitulos else 0.9f,
-                                ),
-                                color = TextoSecundario,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                            )
-                        }
-                    }
-
-                    EstadoRecuadro.Error -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(SuperficieOscura),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.mosaico_error_reproduccion),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextoSecundario,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                            )
-                        }
-                    }
-
-                    EstadoRecuadro.Reproduciendo -> Unit
-                }
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .background(FondoEtiqueta, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = recuadro.nombreVisible,
-                        color = Color.White,
-                        fontSize = if (recuadro.esPrincipal) 14.sp else 12.sp,
-                        lineHeight = if (recuadro.esPrincipal) 18.sp else 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (recuadro.esPrincipal) {
-                        Text(
-                            text = stringResource(R.string.mosaico_insignia_principal),
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .background(AcentoPurpura, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    } else {
-                        Text(
-                            text = etiquetaCalidad,
-                            color = TextoSecundario,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    true
+                } else {
+                    false
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SelectorCalidadSecundario(
-    recuadro: RecuadroMosaico,
-    onSeleccionar: (CalidadSecundario) -> Unit,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    val opciones = recuadro.calidadesDisponibles
-    val actual = recuadro.calidadEfectiva
-    val focoOpcionActual = remember { FocusRequester() }
-    val indiceActual = remember(opciones, actual) {
-        opciones.indexOf(actual).takeIf { it >= 0 } ?: 0
-    }
-
-    LaunchedEffect(recuadro.login, opciones) {
-        withFrameNanos { }
-        runCatching { focoOpcionActual.requestFocus() }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f)),
-        contentAlignment = Alignment.Center,
+            .semantics(mergeDescendants = true) { contentDescription = descripcion },
+        shape = ClickableSurfaceDefaults.shape(shape = forma),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = SuperficieOscura,
+            focusedContainerColor = SuperficieOscura,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, BordeInactivo),
+                shape = forma,
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(3.dp, AcentoPurpura),
+                shape = forma,
+            ),
+        ),
     ) {
-        Surface(
+        Box(
             modifier = Modifier
-                .widthIn(
-                    min = dimensiones.anchoMinSelectorCalidad,
-                    max = dimensiones.anchoMaxSelectorCalidad,
-                )
-                .heightIn(max = dimensiones.altoMaxSelectorCalidad),
-            shape = RoundedCornerShape(12.dp),
-            colors = SurfaceDefaults.colors(containerColor = FondoPanelCalidad),
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
+            if (player != null && recuadro.estado != EstadoRecuadro.Desconectado) {
+                PlayerSurface(
+                    player = player,
+                    surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            when (recuadro.estado) {
+                EstadoRecuadro.Cargando,
+                EstadoRecuadro.Buffering,
+                -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mosaico_cargando),
+                            style = MaterialTheme.typography.bodyMedium.escalar(
+                                if (recuadro.esPrincipal) dimensiones.escalaTitulos else 0.9f,
+                            ),
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                EstadoRecuadro.Desconectado -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(SuperficieOscura),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mosaico_desconectado),
+                            style = MaterialTheme.typography.titleMedium.escalar(
+                                if (recuadro.esPrincipal) dimensiones.escalaTitulos else 0.9f,
+                            ),
+                            color = TextoSecundario,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+
+                EstadoRecuadro.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(SuperficieOscura),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mosaico_error_reproduccion),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextoSecundario,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+
+                EstadoRecuadro.Reproduciendo -> Unit
+            }
+
+            Row(
                 modifier = Modifier
-                    .padding(vertical = 12.dp, horizontal = 8.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .background(FondoEtiqueta, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.mosaico_selector_calidad_titulo, recuadro.nombreVisible),
-                    style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
-                    color = Color.White.copy(alpha = 0.9f),
+                    text = recuadro.nombreVisible,
+                    color = Color.White,
+                    fontSize = if (recuadro.esPrincipal) 14.sp else 12.sp,
+                    lineHeight = if (recuadro.esPrincipal) 18.sp else 15.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
-
-                opciones.forEachIndexed { indice, opcion ->
-                    val seleccionada = opcion == actual
-                    val esFocoInicial = indice == indiceActual
-                    DenseListItem(
-                        selected = seleccionada,
-                        onClick = { onSeleccionar(opcion) },
+                if (recuadro.esPrincipal) {
+                    Text(
+                        text = stringResource(R.string.mosaico_insignia_principal),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .then(
-                                if (esFocoInicial) {
-                                    Modifier.focusRequester(focoOpcionActual)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .focusProperties {
-                                left = FocusRequester.Cancel
-                                right = FocusRequester.Cancel
-                                if (indice == 0) up = FocusRequester.Cancel
-                                if (indice == opciones.lastIndex) down = FocusRequester.Cancel
-                            },
-                        headlineContent = {
-                            Text(
-                                text = etiquetaCalidadSecundario(opcion),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = {
-                            RadioButton(
-                                selected = seleccionada,
-                                onClick = null,
-                            )
-                        },
+                            .background(AcentoPurpura, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                } else {
+                    Text(
+                        text = etiquetaCalidad,
+                        color = TextoSecundario,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
         }
     }
-}
-
-@Composable
-private fun etiquetaCalidadSecundario(calidad: CalidadSecundario): String = when (calidad) {
-    CalidadSecundario.AUTO -> stringResource(R.string.mosaico_calidad_auto)
-    CalidadSecundario.P360 -> stringResource(R.string.mosaico_calidad_360p)
-    CalidadSecundario.P480 -> stringResource(R.string.mosaico_calidad_480p)
-    CalidadSecundario.P720 -> stringResource(R.string.mosaico_calidad_720p)
 }

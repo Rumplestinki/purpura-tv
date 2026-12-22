@@ -200,4 +200,67 @@ class GestorMosaicoTest {
         assertEquals(720, pista?.alto)
         assertEquals(30f, pista?.fps)
     }
+
+    @Test
+    fun posicionPorDefectoEsDerechaYRotaLasCuatroPosicionesEnOrden() {
+        val gestor = GestorMosaico(canales(4))
+
+        assertEquals(PosicionSecundarios.Derecha, gestor.estado.value.posicionSecundarios)
+
+        assertEquals(PosicionSecundarios.Abajo, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Abajo, gestor.estado.value.posicionSecundarios)
+
+        assertEquals(PosicionSecundarios.Izquierda, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Izquierda, gestor.estado.value.posicionSecundarios)
+
+        assertEquals(PosicionSecundarios.Arriba, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionSecundarios)
+
+        assertEquals(PosicionSecundarios.Derecha, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Derecha, gestor.estado.value.posicionSecundarios)
+    }
+
+    @Test
+    fun cambiarPosicionNoAlteraPrincipalSecundariosCalidadesNiAudio() {
+        val gestor = GestorMosaico(canales(4), posicionInicial = PosicionSecundarios.Abajo)
+        gestor.actualizarPistasDisponibles("canal_2", pistasCompletas())
+        gestor.seleccionarCalidadSecundario("canal_2", CalidadSecundario.P720)
+        gestor.actualizarEstadoRecuadro("canal_1", EstadoRecuadro.Reproduciendo)
+        gestor.actualizarEstadoRecuadro("canal_2", EstadoRecuadro.Reproduciendo)
+
+        val antes = gestor.estado.value
+        assertEquals(PosicionSecundarios.Abajo, antes.posicionSecundarios)
+
+        repeat(4) {
+            gestor.siguientePosicion()
+            val actual = gestor.estado.value
+            assertEquals(antes.principal, actual.principal)
+            assertEquals(antes.secundarios, actual.secundarios)
+            assertEquals(1f, actual.principal?.volumen)
+            assertTrue(actual.secundarios.all { it.volumen == 0f })
+            assertEquals(CalidadSecundario.AUTO, actual.principal?.calidadEfectiva)
+            assertEquals(CalidadSecundario.P720, actual.buscarPorLogin("canal_2")?.calidadEfectiva)
+        }
+    }
+
+    @Test
+    fun menuPrincipalSeAbreYCierraSinInterferirConSelectorDeCalidad() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertFalse(gestor.estado.value.menuPrincipalAbierto)
+        assertTrue(gestor.abrirMenuPrincipal())
+        assertTrue(gestor.estado.value.menuPrincipalAbierto)
+        assertNull(gestor.estado.value.selectorCalidadLogin)
+
+        assertTrue(gestor.abrirSelectorCalidad("canal_2"))
+        assertFalse(gestor.estado.value.menuPrincipalAbierto)
+        assertEquals("canal_2", gestor.estado.value.selectorCalidadLogin)
+
+        assertTrue(gestor.abrirMenuPrincipal())
+        assertTrue(gestor.estado.value.menuPrincipalAbierto)
+        assertNull(gestor.estado.value.selectorCalidadLogin)
+
+        gestor.cerrarMenuPrincipal()
+        assertFalse(gestor.estado.value.menuPrincipalAbierto)
+    }
 }

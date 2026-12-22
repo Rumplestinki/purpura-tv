@@ -90,10 +90,26 @@ data class RecuadroMosaico(
         }
 }
 
+enum class PosicionSecundarios {
+    Derecha,
+    Abajo,
+    Izquierda,
+    Arriba;
+
+    fun siguiente(): PosicionSecundarios = when (this) {
+        Derecha -> Abajo
+        Abajo -> Izquierda
+        Izquierda -> Arriba
+        Arriba -> Derecha
+    }
+}
+
 @Immutable
 data class EstadoMosaico(
     val principal: RecuadroMosaico?,
     val secundarios: List<RecuadroMosaico>,
+    val posicionSecundarios: PosicionSecundarios = PosicionSecundarios.Derecha,
+    val menuPrincipalAbierto: Boolean = false,
     val selectorCalidadLogin: String? = null,
     val avisoDegradacion: String? = null,
 ) {

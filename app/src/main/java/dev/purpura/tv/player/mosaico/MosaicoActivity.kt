@@ -38,6 +38,10 @@ class MosaicoActivity : ComponentActivity() {
         ResolvedorTwitchGql(ClienteHttp.instancia)
     }
 
+    private val preferencias: PreferenciasMosaico by lazy {
+        PreferenciasMosaico(this)
+    }
+
     private lateinit var gestor: GestorMosaico
     private val playersPorLogin = mutableStateMapOf<String, ExoPlayer>()
     private val listenersPorLogin = mutableMapOf<String, Player.Listener>()
@@ -52,6 +56,7 @@ class MosaicoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         gestor = GestorMosaico(
             canalesIniciales = extraerCanales(intent),
+            posicionInicial = preferencias.leerPosicion(),
             mensajeAvisoDegradacion = getString(R.string.mosaico_aviso_degradacion),
         )
 
@@ -62,6 +67,9 @@ class MosaicoActivity : ComponentActivity() {
                     estado = estado,
                     playersPorLogin = playersPorLogin,
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
+                    onAbrirMenuPrincipal = { gestor.abrirMenuPrincipal() },
+                    onCerrarMenuPrincipal = { gestor.cerrarMenuPrincipal() },
+                    onSiguientePosicion = ::rotarPosicionSecundarios,
                     onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
                     onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
                     onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
@@ -77,6 +85,7 @@ class MosaicoActivity : ComponentActivity() {
         liberarTodosLosPlayers()
         gestor = GestorMosaico(
             canalesIniciales = extraerCanales(intent),
+            posicionInicial = preferencias.leerPosicion(),
             mensajeAvisoDegradacion = getString(R.string.mosaico_aviso_degradacion),
         )
         if (iniciado) {
@@ -272,6 +281,11 @@ class MosaicoActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun rotarPosicionSecundarios() {
+        val nuevaPosicion = gestor.siguientePosicion()
+        preferencias.guardarPosicion(nuevaPosicion)
     }
 
     private fun seleccionarCalidadSecundario(

@@ -8,10 +8,42 @@ import kotlinx.coroutines.flow.update
 
 class GestorMosaico(
     canalesIniciales: List<CanalMosaico>,
+    posicionInicial: PosicionSecundarios = PosicionSecundarios.Derecha,
     private val mensajeAvisoDegradacion: String = MENSAJE_AVISO_DEGRADACION,
 ) {
-    private val _estado = MutableStateFlow(construirEstadoInicial(canalesIniciales))
+    private val _estado = MutableStateFlow(
+        construirEstadoInicial(canalesIniciales, posicionInicial),
+    )
     val estado: StateFlow<EstadoMosaico> = _estado.asStateFlow()
+
+    fun siguientePosicion(): PosicionSecundarios {
+        var nueva = _estado.value.posicionSecundarios
+        _estado.update { actual ->
+            nueva = actual.posicionSecundarios.siguiente()
+            actual.copy(posicionSecundarios = nueva)
+        }
+        return nueva
+    }
+
+    fun abrirMenuPrincipal(): Boolean {
+        var abierto = false
+        _estado.update { actual ->
+            if (actual.principal == null) return@update actual
+            abierto = true
+            actual.copy(
+                menuPrincipalAbierto = true,
+                selectorCalidadLogin = null,
+            )
+        }
+        return abierto
+    }
+
+    fun cerrarMenuPrincipal() {
+        _estado.update { actual ->
+            if (!actual.menuPrincipalAbierto) actual
+            else actual.copy(menuPrincipalAbierto = false)
+        }
+    }
 
     fun intercambiarConPrincipal(loginSecundario: String): Boolean {
         var intercambiado = false
@@ -35,6 +67,7 @@ class GestorMosaico(
             actual.copy(
                 principal = nuevoPrincipal,
                 secundarios = nuevosSecundarios,
+                menuPrincipalAbierto = false,
                 selectorCalidadLogin = nuevoSelector,
             )
         }
@@ -47,7 +80,10 @@ class GestorMosaico(
             val existeSecundario = actual.secundarios.any { it.login == loginSecundario }
             if (!existeSecundario) return@update actual
             abierto = true
-            actual.copy(selectorCalidadLogin = loginSecundario)
+            actual.copy(
+                menuPrincipalAbierto = false,
+                selectorCalidadLogin = loginSecundario,
+            )
         }
         return abierto
     }
@@ -201,13 +237,20 @@ class GestorMosaico(
         return actual.copy(secundarios = actualizados)
     }
 
-    private fun construirEstadoInicial(canales: List<CanalMosaico>): EstadoMosaico {
+    private fun construirEstadoInicial(
+        canales: List<CanalMosaico>,
+        posicionInicial: PosicionSecundarios,
+    ): EstadoMosaico {
         val limpios = canales
             .filter { it.login.isNotBlank() }
             .distinctBy { it.login }
             .take(MAX_DIRECTOS_MOSAICO)
         if (limpios.isEmpty()) {
-            return EstadoMosaico(principal = null, secundarios = emptyList())
+            return EstadoMosaico(
+                principal = null,
+                secundarios = emptyList(),
+                posicionSecundarios = posicionInicial,
+            )
         }
         val principal = RecuadroMosaico(
             canal = limpios.first(),
@@ -224,6 +267,7 @@ class GestorMosaico(
         return EstadoMosaico(
             principal = principal,
             secundarios = secundarios,
+            posicionSecundarios = posicionInicial,
         )
     }
 }

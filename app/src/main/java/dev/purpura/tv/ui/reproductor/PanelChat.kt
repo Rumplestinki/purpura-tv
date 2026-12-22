@@ -1,0 +1,448 @@
+package dev.purpura.tv.ui.reproductor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import dev.purpura.tv.R
+import dev.purpura.tv.datos.chat.MensajeChat
+import dev.purpura.tv.datos.chat.Segmento
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import kotlin.math.abs
+import kotlin.math.ceil
+
+private val FondoLadoALado = Color(0xFF0E0E10)
+private val FondoSuperpuesto = Color(0xA30A0A0D)
+private val BordeIzquierdoChat = Color.White.copy(alpha = 0.12f)
+private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
+private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
+private val ColorMensajeTexto = Color(0xFFF2F2F2)
+private val FondoBannerReconectando = Color(0xCC2A1F3D)
+
+private const val LUMINANCIA_MINIMA = 0.35f
+private const val LUMINANCIA_OBJETIVO = 0.50f
+private const val FACTOR_ALTO_EMOTE = 1.6f
+private const val FACTOR_ANCHO_EMOTE = 1.75f
+
+private val PALETA_USUARIOS = listOf(
+    Color(0xFFFF6B6B),
+    Color(0xFF4ECDC4),
+    Color(0xFFFFD166),
+    Color(0xFFA78BFA),
+    Color(0xFF34D399),
+    Color(0xFFFB923C),
+    Color(0xFF38BDF8),
+    Color(0xFFF472B6),
+)
+
+internal enum class InsigniaChat(
+    val claveInline: String,
+    val letra: String,
+    val colorFondo: Color,
+) {
+    BROADCASTER("badge_broadcaster", "B", Color(0xFFE91916)),
+    MODERADOR("badge_moderator", "M", Color(0xFF00AD03)),
+    VIP("badge_vip", "V", Color(0xFFE005B9)),
+    SUSCRIPTOR("badge_subscriber", "S", Color(0xFF9146FF)),
+}
+
+@Composable
+fun PanelChat(
+    estado: EstadoChat,
+    modo: ModoChat,
+    modifier: Modifier = Modifier,
+) {
+    if (modo == ModoChat.OCULTO) return
+
+    val dimensiones = LocalDimensionesPantalla.current
+    val fondoPanel = if (modo == ModoChat.SUPERPUESTO) FondoSuperpuesto else FondoLadoALado
+    val tamanoFuente = dimensiones.tamanoTextoChat
+
+    Row(
+        modifier = modifier
+            .width(dimensiones.anchoPanelChat)
+            .fillMaxHeight()
+            .background(fondoPanel)
+            .focusProperties { canFocus = false },
+    ) {
+        if (modo == ModoChat.LADO_A_LADO) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(BordeIzquierdoChat),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = false },
+        ) {
+            Text(
+                text = stringResource(R.string.chat_titulo),
+                style = MaterialTheme.typography.titleSmall,
+                color = ColorCabeceraChat,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+
+            if (estado is EstadoChat.Reconectando) {
+                val textoReconectando = if (estado.enMs > 0L) {
+                    val segundos = ceil(estado.enMs / 1_000.0).toInt().coerceAtLeast(1)
+                    stringResource(R.string.chat_reconectando_segundos, segundos)
+                } else {
+                    stringResource(R.string.chat_reconectando)
+                }
+                Text(
+                    text = textoReconectando,
+                    fontSize = tamanoFuente * 0.85f,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FondoBannerReconectando)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+
+            when (estado) {
+                EstadoChat.Conectando -> {
+                    EstadoVacioChat(
+                        texto = stringResource(R.string.chat_conectando),
+                        tamanoFuente = tamanoFuente,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
+
+                is EstadoChat.Conectado -> {
+                    if (estado.mensajes.isEmpty()) {
+                        EstadoVacioChat(
+                            texto = stringResource(R.string.chat_sin_mensajes),
+                            tamanoFuente = tamanoFuente,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    } else {
+                        ListaMensajesChat(
+                            mensajes = estado.mensajes,
+                            tamanoFuente = tamanoFuente,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
+                }
+
+                is EstadoChat.Reconectando -> {
+                    if (estado.mensajes.isEmpty()) {
+                        EstadoVacioChat(
+                            texto = stringResource(R.string.chat_reconectando),
+                            tamanoFuente = tamanoFuente,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    } else {
+                        ListaMensajesChat(
+                            mensajes = estado.mensajes,
+                            tamanoFuente = tamanoFuente,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstadoVacioChat(
+    texto: String,
+    tamanoFuente: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = texto,
+            fontSize = tamanoFuente,
+            color = ColorEstadoChat,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ListaMensajesChat(
+    mensajes: List<MensajeChat>,
+    tamanoFuente: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val mensajesInvertidos = remember(mensajes) { mensajes.asReversed() }
+    val ultimoId = mensajes.lastOrNull()?.id
+
+    LaunchedEffect(ultimoId) {
+        if (ultimoId != null) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        reverseLayout = true,
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+        modifier = modifier.focusProperties { canFocus = false },
+    ) {
+        items(
+            items = mensajesInvertidos,
+            key = { it.id },
+        ) { mensaje ->
+            FilaMensajeChat(
+                mensaje = mensaje,
+                tamanoFuente = tamanoFuente,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilaMensajeChat(
+    mensaje: MensajeChat,
+    tamanoFuente: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val contenido = remember(mensaje, tamanoFuente) {
+        construirContenidoMensaje(mensaje, tamanoFuente)
+    }
+
+    Text(
+        text = contenido.texto,
+        inlineContent = contenido.inlineContent,
+        fontSize = tamanoFuente,
+        lineHeight = tamanoFuente * 1.45f,
+        color = ColorMensajeTexto,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+private data class ContenidoMensajeRender(
+    val texto: AnnotatedString,
+    val inlineContent: Map<String, InlineTextContent>,
+)
+
+private fun construirContenidoMensaje(
+    mensaje: MensajeChat,
+    tamanoFuente: TextUnit,
+): ContenidoMensajeRender {
+    val colorUsuario = colorUsuarioLegible(mensaje.colorUsuario, mensaje.usuario)
+    val insignias = filtrarInsigniasSoportadas(mensaje.insignias)
+    val inlineMap = LinkedHashMap<String, InlineTextContent>()
+
+    for (insignia in insignias) {
+        inlineMap[insignia.claveInline] = crearInlineInsignia(insignia, tamanoFuente)
+    }
+
+    val texto = buildAnnotatedString {
+        for (insignia in insignias) {
+            appendInlineContent(insignia.claveInline, "[${insignia.letra}]")
+            append(" ")
+        }
+
+        if (mensaje.esAccion) {
+            withStyle(
+                SpanStyle(
+                    color = colorUsuario,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                ),
+            ) {
+                append(mensaje.usuario)
+            }
+            append(" ")
+            withStyle(
+                SpanStyle(
+                    color = colorUsuario,
+                    fontStyle = FontStyle.Italic,
+                ),
+            ) {
+                agregarSegmentos(mensaje.segmentos, tamanoFuente, inlineMap)
+            }
+        } else {
+            withStyle(
+                SpanStyle(
+                    color = colorUsuario,
+                    fontWeight = FontWeight.Bold,
+                ),
+            ) {
+                append(mensaje.usuario)
+            }
+            withStyle(SpanStyle(color = ColorMensajeTexto)) {
+                append(": ")
+                agregarSegmentos(mensaje.segmentos, tamanoFuente, inlineMap)
+            }
+        }
+    }
+
+    return ContenidoMensajeRender(
+        texto = texto,
+        inlineContent = inlineMap,
+    )
+}
+
+private fun AnnotatedString.Builder.agregarSegmentos(
+    segmentos: List<Segmento>,
+    tamanoFuente: TextUnit,
+    inlineMap: MutableMap<String, InlineTextContent>,
+) {
+    for (segmento in segmentos) {
+        when (segmento) {
+            is Segmento.Texto -> append(segmento.texto)
+            is Segmento.Emote -> {
+                val clave = "emote_${segmento.url}"
+                if (!inlineMap.containsKey(clave)) {
+                    inlineMap[clave] = crearInlineEmote(segmento, tamanoFuente)
+                }
+                appendInlineContent(clave, segmento.nombre)
+            }
+        }
+    }
+}
+
+private fun crearInlineInsignia(
+    insignia: InsigniaChat,
+    tamanoFuente: TextUnit,
+): InlineTextContent = InlineTextContent(
+    placeholder = Placeholder(
+        width = 1.15.em,
+        height = 1.15.em,
+        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+    ),
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(insignia.colorFondo, RoundedCornerShape(3.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = insignia.letra,
+            fontSize = tamanoFuente * 0.68f,
+            lineHeight = tamanoFuente * 0.72f,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun crearInlineEmote(
+    emote: Segmento.Emote,
+    tamanoFuente: TextUnit,
+): InlineTextContent = InlineTextContent(
+    placeholder = Placeholder(
+        width = tamanoFuente * FACTOR_ANCHO_EMOTE,
+        height = tamanoFuente * FACTOR_ALTO_EMOTE,
+        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+    ),
+) {
+    AsyncImage(
+        model = emote.url,
+        contentDescription = emote.nombre,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+internal fun filtrarInsigniasSoportadas(insignias: List<String>): List<InsigniaChat> {
+    if (insignias.isEmpty()) return emptyList()
+    val resultado = ArrayList<InsigniaChat>(4)
+    for (cruda in insignias) {
+        val nombre = cruda.substringBefore('/').lowercase()
+        val insignia = when (nombre) {
+            "broadcaster" -> InsigniaChat.BROADCASTER
+            "moderator" -> InsigniaChat.MODERADOR
+            "vip" -> InsigniaChat.VIP
+            "subscriber", "founder" -> InsigniaChat.SUSCRIPTOR
+            else -> null
+        }
+        if (insignia != null && insignia !in resultado) {
+            resultado.add(insignia)
+        }
+    }
+    return resultado
+}
+
+internal fun colorUsuarioLegible(colorArgb: Int?, nombreUsuario: String): Color {
+    if (colorArgb == null) {
+        val indice = abs(nombreUsuario.lowercase().hashCode()) % PALETA_USUARIOS.size
+        return PALETA_USUARIOS[indice]
+    }
+    val r = ((colorArgb shr 16) and 0xFF) / 255f
+    val g = ((colorArgb shr 8) and 0xFF) / 255f
+    val b = (colorArgb and 0xFF) / 255f
+    val luminancia = 0.2126f * r + 0.7152f * g + 0.0722f * b
+    if (luminancia >= LUMINANCIA_MINIMA) {
+        return Color(red = r, green = g, blue = b, alpha = 1f)
+    }
+    val factor = ((LUMINANCIA_OBJETIVO - luminancia) / (1f - luminancia)).coerceIn(0f, 1f)
+    return Color(
+        red = r + (1f - r) * factor,
+        green = g + (1f - g) * factor,
+        blue = b + (1f - b) * factor,
+        alpha = 1f,
+    )
+}

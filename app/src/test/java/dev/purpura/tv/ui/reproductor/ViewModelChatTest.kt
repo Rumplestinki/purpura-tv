@@ -1,0 +1,189 @@
+package dev.purpura.tv.ui.reproductor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import dev.purpura.tv.datos.chat.EventoChat
+import dev.purpura.tv.datos.chat.MensajeChat
+import dev.purpura.tv.datos.chat.Segmento
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelChatTest {
+
+    private val dispatcherPrueba = StandardTestDispatcher()
+
+    @Before
+    fun preparar() {
+        Dispatchers.setMain(dispatcherPrueba)
+    }
+
+    @After
+    fun limpiar() {
+        Dispatchers.resetMain()
+    }
+
+    private fun mensajePrueba(id: String, usuario: String = "usuario", texto: String = "hola") =
+        MensajeChat(
+            id = id,
+            usuario = usuario,
+            colorUsuario = null,
+            insignias = emptyList(),
+            segmentos = listOf(Segmento.Texto(texto)),
+            esAccion = false,
+        )
+
+    @Test
+    fun limitaMensajesVisiblesA150DescartandoLosMasViejos() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 256)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        advanceUntilIdle()
+
+        flujo.emit(EventoChat.Conectado)
+        for (i in 1..175) {
+            flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m$i", texto = "msg $i")))
+        }
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(ViewModelChat.MAX_MENSAJES_VISIBLES, estado.mensajes.size)
+        assertEquals("m26", estado.mensajes.first().id)
+        assertEquals("m175", estado.mensajes.last().id)
+    }
+
+    @Test
+    fun aplicaBorradoPorIdYPorUsuarioYLimpiezaTotal() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 32)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        advanceUntilIdle()
+
+        flujo.emit(EventoChat.Conectado)
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "1", usuario = "Ana")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "2", usuario = "BotSpam")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "3", usuario = "Luis")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "4", usuario = "botspam")))
+        advanceUntilIdle()
+
+        // Borrado por id (CLEARMSG)
+        flujo.emit(EventoChat.Borrado(idMensaje = "1", usuario = "Ana"))
+        advanceUntilIdle()
+        val trasId = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("2", "3", "4"), trasId.mensajes.map { it.id })
+
+        // Borrado por usuario (CLEARCHAT usuario, sin distinguir mayúsculas)
+        flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "botspam"))
+        advanceUntilIdle()
+        val trasUsuario = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("3"), trasUsuario.mensajes.map { it.id })
+
+        // Borrado total (CLEARCHAT sin usuario)
+        flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = null))
+        advanceUntilIdle()
+        val trasTotal = viewModel.estado.value as EstadoChat.Conectado
+        assertTrue(trasTotal.mensajes.isEmpty())
+    }
+
+    @Test
+    fun desconectadoPasaAReconectandoConservandoLosMensajes() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        advanceUntilIdle()
+
+        val msg = mensajePrueba(id = "m1", usuario = "Espectador")
+        flujo.emit(EventoChat.Conectado)
+        flujo.emit(EventoChat.Mensaje(msg))
+        flujo.emit(EventoChat.Desconectado(reintentoEnMs = 4_000L))
+        advanceUntilIdle()
+
+        val reconectando = viewModel.estado.value as EstadoChat.Reconectando
+        assertEquals(4_000L, reconectando.enMs)
+        assertEquals(listOf(msg), reconectando.mensajes)
+
+        // Al iniciar nuevo intento no pierde los mensajes previos
+        flujo.emit(EventoChat.Conectando)
+        advanceUntilIdle()
+        val intentando = viewModel.estado.value as EstadoChat.Reconectando
+        assertEquals(listOf(msg), intentando.mensajes)
+
+        // Al reconectar vuelve a Conectado conservando los mensajes
+        flujo.emit(EventoChat.Conectado)
+        advanceUntilIdle()
+        val conectado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf(msg), conectado.mensajes)
+    }
+
+    @Test
+    fun cancelarColeccionAlLimpiarElViewModel() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>()
+        var flujoCancelado = false
+        val store = ViewModelStore()
+        val owner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                ViewModelChat(
+                    fuenteEventos = {
+                        flujo.onCompletion { causa ->
+                            if (causa != null) {
+                                flujoCancelado = true
+                            }
+                        }
+                    },
+                ) as T
+        }
+
+        val viewModel = ViewModelProvider(owner, factory)[ViewModelChat::class.java]
+        viewModel.conectar("canal")
+        advanceUntilIdle()
+
+        store.clear()
+        advanceUntilIdle()
+
+        assertTrue("El flujo del chat debe cancelarse al limpiar el ViewModel", flujoCancelado)
+    }
+
+    @Test
+    fun ciclarModoSigueOrdenYGuardaEnPreferencias() {
+        var guardado: ModoChat = ModoChat.LADO_A_LADO
+        val preferencias = object : PreferenciasModoChat {
+            override fun leer(): ModoChat = guardado
+            override fun guardar(modo: ModoChat) {
+                guardado = modo
+            }
+        }
+        val viewModel = ViewModelChat(
+            fuenteEventos = { MutableSharedFlow() },
+            preferenciasModo = preferencias,
+        )
+
+        assertEquals(ModoChat.LADO_A_LADO, viewModel.modo.value)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.ciclarModo())
+        assertEquals(ModoChat.SUPERPUESTO, guardado)
+        assertEquals(ModoChat.OCULTO, viewModel.ciclarModo())
+        assertEquals(ModoChat.OCULTO, guardado)
+        assertEquals(ModoChat.LADO_A_LADO, viewModel.ciclarModo())
+        assertEquals(ModoChat.LADO_A_LADO, guardado)
+    }
+}

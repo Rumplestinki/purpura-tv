@@ -65,8 +65,11 @@ fun CapaControles(
     onAbrirListaCalidad: () -> Unit,
     onSeleccionarCalidad: (OpcionCalidad) -> Unit,
     modifier: Modifier = Modifier,
+    modoChat: ModoChat = ModoChat.LADO_A_LADO,
+    onCiclarModoChat: () -> Unit = {},
 ) {
     val focoBotonCalidad = remember { FocusRequester() }
+    val focoBotonChat = remember { FocusRequester() }
     val focoOpcionActual = remember { FocusRequester() }
     val indiceSeleccionado = remember(opciones, calidadSeleccionada) {
         opciones.indexOf(calidadSeleccionada).takeIf { it >= 0 } ?: 0
@@ -135,13 +138,17 @@ fun CapaControles(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                var botonEnfocado by remember { mutableStateOf(false) }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                var botonCalidadEnfocado by remember { mutableStateOf(false) }
+                var botonChatEnfocado by remember { mutableStateOf(false) }
                 val colorFoco = MaterialTheme.colorScheme.primary
                 Button(
                     onClick = onAbrirListaCalidad,
                     colors = ButtonDefaults.colors(
-                        containerColor = if (botonEnfocado) colorFoco else FondoBotonInactivo,
+                        containerColor = if (botonCalidadEnfocado) colorFoco else FondoBotonInactivo,
                         contentColor = Color.White,
                         focusedContainerColor = colorFoco,
                         focusedContentColor = Color.White,
@@ -150,13 +157,46 @@ fun CapaControles(
                         .focusRequester(focoBotonCalidad)
                         .focusProperties {
                             canFocus = !listaCalidadAbierta
+                            right = focoBotonChat
+                            left = FocusRequester.Cancel
+                            up = FocusRequester.Cancel
+                            down = FocusRequester.Cancel
                         }
-                        .onFocusChanged { botonEnfocado = it.isFocused },
+                        .onFocusChanged { botonCalidadEnfocado = it.isFocused },
                 ) {
                     Text(
                         text = stringResource(
                             R.string.calidad_boton,
                             etiquetaOpcion(calidadSeleccionada),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Button(
+                    onClick = onCiclarModoChat,
+                    colors = ButtonDefaults.colors(
+                        containerColor = if (botonChatEnfocado) colorFoco else FondoBotonInactivo,
+                        contentColor = Color.White,
+                        focusedContainerColor = colorFoco,
+                        focusedContentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .focusRequester(focoBotonChat)
+                        .focusProperties {
+                            canFocus = !listaCalidadAbierta
+                            left = focoBotonCalidad
+                            right = FocusRequester.Cancel
+                            up = FocusRequester.Cancel
+                            down = FocusRequester.Cancel
+                        }
+                        .onFocusChanged { botonChatEnfocado = it.isFocused },
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.chat_boton,
+                            etiquetaModoChat(modoChat),
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -246,4 +286,11 @@ private fun etiquetaOpcion(opcion: OpcionCalidad): String = when (opcion) {
     OpcionCalidad.Auto -> stringResource(R.string.calidad_auto)
     is OpcionCalidad.Fija -> opcion.etiqueta
     OpcionCalidad.SoloAudio -> stringResource(R.string.calidad_solo_audio)
+}
+
+@Composable
+private fun etiquetaModoChat(modo: ModoChat): String = when (modo) {
+    ModoChat.LADO_A_LADO -> stringResource(R.string.chat_modo_lado_a_lado)
+    ModoChat.SUPERPUESTO -> stringResource(R.string.chat_modo_superpuesto)
+    ModoChat.OCULTO -> stringResource(R.string.chat_modo_oculto)
 }

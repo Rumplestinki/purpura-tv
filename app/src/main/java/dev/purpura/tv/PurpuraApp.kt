@@ -8,7 +8,11 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import dev.purpura.tv.datos.auth.AlmacenTokensKeystore
 import dev.purpura.tv.datos.auth.ClienteDeviceCode
+import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.chat.ClienteChatTwitch
+import dev.purpura.tv.datos.chat.CredencialesChat
+import dev.purpura.tv.datos.chat.ProveedorEmotes
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
 import dev.purpura.tv.player.ClienteHttp
@@ -28,6 +32,12 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var repositorioDirectos: RepositorioDirectos
+        private set
+
+    lateinit var proveedorEmotes: ProveedorEmotes
+        private set
+
+    lateinit var clienteChatTwitch: ClienteChatTwitch
         private set
 
     override fun onCreate() {
@@ -54,6 +64,26 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             clienteHelix = clienteHelix,
             mensajeErrorGenerico = getString(R.string.siguiendo_error_generico),
             mensajeLimiteExcedido = getString(R.string.siguiendo_error_limite),
+        )
+        proveedorEmotes = ProveedorEmotes(
+            cliente = ClienteHttp.instancia,
+        )
+        clienteChatTwitch = ClienteChatTwitch(
+            cliente = ClienteHttp.instancia,
+            credenciales = {
+                val estadoActual = gestorSesion.estado.value
+                if (estadoActual is EstadoSesion.Conectado) {
+                    val token = gestorSesion.tokenVigente()
+                    if (!token.isNullOrBlank()) {
+                        CredencialesChat(login = estadoActual.login, accessToken = token)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            },
+            emotes = proveedorEmotes,
         )
         scopeApp.launch {
             gestorSesion.restaurar()

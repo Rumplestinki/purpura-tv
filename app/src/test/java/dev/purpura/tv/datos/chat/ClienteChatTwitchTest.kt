@@ -377,4 +377,72 @@ class ClienteChatTwitchTest {
         assertTrue("El WebSocket debe cerrarse al cancelar el Flow", socketCerradoEnServidor.await(5, TimeUnit.SECONDS))
         assertEquals(1, servidorIrc.requestCount)
     }
+
+    @Test
+    fun noticeAutenticacionFallidaCambiaASiguienteConexionAnonima() = runTest(timeout = 10.seconds) {
+        val recibidosPrimera = CopyOnWriteArrayList<String>()
+        val recibidosSegunda = CopyOnWriteArrayList<String>()
+        val segundaLista = CountDownLatch(3)
+
+        // 1. Primera conexión: recibe credenciales y responde con NOTICE de autenticación fallida
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        recibidosPrimera.add(text)
+                        if (text.startsWith("JOIN ")) {
+                            webSocket.send(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+                        }
+                    }
+                })
+                .build(),
+        )
+        // 2. Segunda conexión: debe entrar en modo anónimo (sin PASS y con justinfan)
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        recibidosSegunda.add(text)
+                        segundaLista.countDown()
+                    }
+                })
+                .build(),
+        )
+
+        var llamadasCredenciales = 0
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = {
+                llamadasCredenciales++
+                CredencialesChat(login = "UsuarioExp", accessToken = "token-invalido")
+            },
+            emotes = crearProveedorEmotes(),
+            urlIrc = urlWsIrc(),
+            generadorAnonimo = { 54321 },
+        )
+
+        val eventos = cliente.mensajes("canal").take(4).toList()
+
+        assertEquals(
+            listOf(
+                EventoChat.Conectando,
+                EventoChat.Conectado,
+                EventoChat.Conectando,
+                EventoChat.Conectado,
+            ),
+            eventos,
+        )
+        assertTrue("La segunda conexión debe completar el handshake anónimo", segundaLista.await(5, TimeUnit.SECONDS))
+        assertEquals(1, llamadasCredenciales)
+        assertTrue(recibidosPrimera.contains("PASS oauth:token-invalido"))
+        assertEquals(
+            listOf(
+                "CAP REQ :twitch.tv/tags twitch.tv/commands",
+                "NICK justinfan54321",
+                "JOIN #canal",
+            ),
+            recibidosSegunda.toList(),
+        )
+        assertTrue(recibidosSegunda.none { it.startsWith("PASS") })
+    }
 }

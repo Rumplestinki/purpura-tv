@@ -48,19 +48,26 @@ class ClienteChatTwitch(
 
         var indiceBackoff = 0
         var ultimoRoomIdCargado: String? = null
+        var forzarAnonimo = false
 
         while (currentCoroutineContext().isActive) {
             send(EventoChat.Conectando)
 
             var errorCredenciales = false
-            val credencialesActuales = try {
-                credenciales()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                errorCredenciales = true
+            val credencialesActuales = if (forzarAnonimo) {
                 null
+            } else {
+                try {
+                    credenciales()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    errorCredenciales = true
+                    null
+                }
             }
+
+            var reintentarComoAnonimo = false
 
             if (!errorCredenciales) {
                 val eventosSocket = Channel<EventoSocket>(Channel.UNLIMITED)
@@ -160,8 +167,18 @@ class ClienteChatTwitch(
                                             solicitarCierreNormal = true
                                             break@bucleSocket
                                         }
+                                        is MensajeIrc.Notice -> {
+                                            if (!forzarAnonimo &&
+                                                credencialesActuales != null &&
+                                                esFalloAutenticacion(mensaje)
+                                            ) {
+                                                forzarAnonimo = true
+                                                reintentarComoAnonimo = true
+                                                solicitarCierreNormal = true
+                                                break@bucleSocket
+                                            }
+                                        }
                                         is MensajeIrc.Ping,
-                                        is MensajeIrc.Notice,
                                         is MensajeIrc.Otro,
                                         null,
                                         -> Unit
@@ -180,6 +197,10 @@ class ClienteChatTwitch(
 
             if (!currentCoroutineContext().isActive) break
 
+            if (reintentarComoAnonimo) {
+                continue
+            }
+
             val esperaMs = BACKOFF_REINTENTO_MS[indiceBackoff.coerceAtMost(BACKOFF_REINTENTO_MS.lastIndex)]
             if (indiceBackoff < BACKOFF_REINTENTO_MS.lastIndex) {
                 indiceBackoff++
@@ -187,6 +208,14 @@ class ClienteChatTwitch(
             send(EventoChat.Desconectado(reintentoEnMs = esperaMs))
             esperarReintento(esperaMs)
         }
+    }
+
+    private fun esFalloAutenticacion(notice: MensajeIrc.Notice): Boolean {
+        if (notice.canal != null) return false
+        val texto = notice.texto.lowercase()
+        return texto.contains("login authentication failed") ||
+            texto.contains("improperly formatted auth") ||
+            texto.contains("login unsuccessful")
     }
 
     private fun enviarHandshake(

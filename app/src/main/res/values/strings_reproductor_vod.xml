@@ -9,4 +9,10 @@
     <string name="reproductor_estado_reproduciendo">Reproduciendo</string>
     <string name="reproductor_ayuda_controles_vod">◀ -10 s · OK Pausa/Reanudar · +10 s ▶</string>
     <string name="reproductor_barra_progreso_descripcion">Progreso de reproducción: %1$s de %2$s</string>
+    <string name="velocidad_boton">Velocidad: %1$s</string>
+    <string name="velocidad_1x">1x</string>
+    <string name="velocidad_1_25x">1,25x</string>
+    <string name="velocidad_1_5x">1,5x</string>
+    <string name="velocidad_1_75x">1,75x</string>
+    <string name="velocidad_2x">2x</string>
 </resources>

@@ -64,6 +64,7 @@ import dev.purpura.tv.R
 import dev.purpura.tv.player.EstadoAvisoCanal
 import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
+import dev.purpura.tv.player.VelocidadVideo
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
@@ -109,6 +110,8 @@ fun PantallaReproductor(
     viewModelEscribir: ViewModelEscribirChat? = null,
     onPanelEscribirAbierto: (Boolean) -> Unit = {},
     onOcultarCapa: () -> Unit = {},
+    velocidad: VelocidadVideo = VelocidadVideo.X1,
+    onCiclarVelocidad: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val app = contexto.applicationContext as? PurpuraApp
@@ -445,6 +448,11 @@ fun PantallaReproductor(
                                 onAlternarPausa = onAlternarPausa,
                                 onAvanzar = onAvanzar,
                                 onRetroceder = onRetroceder,
+                                velocidad = velocidad,
+                                onCiclarVelocidad = {
+                                    onCiclarVelocidad()
+                                    onActividadTecla()
+                                },
                                 modoChat = modoChat,
                                 onCiclarModoChat = {
                                     vmChat?.ciclarModo()

@@ -89,6 +89,9 @@ class ReproductorActivity : ComponentActivity() {
     private var listaCalidadAbierta by mutableStateOf(false)
     private var opcionesDeCalidad by mutableStateOf(opcionesCalidad(emptyList()))
     private var calidadSeleccionada by mutableStateOf<OpcionCalidad>(OpcionCalidad.Auto)
+
+    // Vive en la actividad (no en el player) para sobrevivir al ExoPlayer nuevo de onStart.
+    private var velocidadVideo by mutableStateOf(VelocidadVideo.X1)
     private var posicionActualMs by mutableLongStateOf(0L)
     private var duracionMs by mutableLongStateOf(0L)
     private var reproduciendoAhora by mutableStateOf(true)
@@ -220,6 +223,8 @@ class ReproductorActivity : ComponentActivity() {
                     onOcultarCapa = ::ocultarCapa,
                     onReintentar = ::iniciarResolucion,
                     onCerrar = ::finish,
+                    velocidad = velocidadVideo,
+                    onCiclarVelocidad = ::ciclarVelocidad,
                 )
             }
         }
@@ -271,6 +276,7 @@ class ReproductorActivity : ComponentActivity() {
         super.onStart()
         val player = ExoPlayer.Builder(this).build().apply {
             addListener(listenerReproductor)
+            setPlaybackSpeed(velocidadVideo.factor)
         }
         reproductorActivo = player
         iniciarResolucion()
@@ -360,6 +366,10 @@ class ReproductorActivity : ComponentActivity() {
 
     private fun aplicarIntent(intent: Intent?) {
         val origen = extraerOrigen(intent)
+        if (origen != origenActual) {
+            velocidadVideo = VelocidadVideo.X1
+            reproductorActivo?.setPlaybackSpeed(VelocidadVideo.X1.factor)
+        }
         origenActual = origen
         reproduccionVodIniciada = false
         ocultarAvisoContinuar()
@@ -566,6 +576,12 @@ class ReproductorActivity : ComponentActivity() {
         calidadSeleccionada = opcion
         estadoCapa.alElegirCalidad()
         sincronizarEstadoCapa()
+    }
+
+    private fun ciclarVelocidad() {
+        if (!origenActual.permiteControlTiempo) return
+        velocidadVideo = velocidadVideo.siguiente()
+        reproductorActivo?.setPlaybackSpeed(velocidadVideo.factor)
     }
 
     private fun alternarPausa() {

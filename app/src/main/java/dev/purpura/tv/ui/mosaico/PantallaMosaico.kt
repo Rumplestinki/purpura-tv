@@ -343,6 +343,7 @@ fun PantallaMosaico(
                     ChatMosaico(
                         login = canalChat.login,
                         nombreCanal = canalChat.nombreVisible,
+                        cubierto = panelAgregarAbierto,
                     )
                 }
             }

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
@@ -59,6 +60,22 @@ import kotlinx.coroutines.launch
 
 private val FondoPanelAgregar = Color(0xFF121212)
 private val BordePanelAgregar = Color(0x28FFFFFF)
+
+private val MargenTarjetaAgregar = 12.dp
+private val RadioTarjetaAgregar = 16.dp
+private val AnchoTecladoFlotante = 420.dp
+private val SeparacionTeclado = 16.dp
+private val AnchoMinimoPanelAgregar = 220.dp
+
+/**
+ * Ancho de la tarjeta: el de hoy, sin pasar de que quede al menos [SeparacionTeclado] entre el
+ * teclado flotante centrado y la tarjeta (que además tiene su margen derecho), y nunca menos de 220 dp.
+ */
+internal fun anchoPanelAgregar(anchoPanelChat: Dp, anchoPantalla: Dp): Dp {
+    val deHoy = anchoPanelChat.coerceAtMost(anchoPantalla * 0.48f)
+    val tope = anchoPantalla / 2f - AnchoTecladoFlotante / 2f - SeparacionTeclado - MargenTarjetaAgregar
+    return deHoy.coerceAtMost(tope).coerceAtLeast(AnchoMinimoPanelAgregar)
+}
 private val FondoAvisoLimite = Color(0x29FFB74D)
 private val BordeAvisoLimite = Color(0x66FFB74D)
 private val ColorIconoAviso = Color(0xFFFFCA6B)
@@ -332,8 +349,11 @@ private fun ContenidoPanelAgregarMosaico(
         }
     }
 
-    val anchoPanel = dimensiones.anchoPanelChat.coerceAtMost(dimensiones.anchoPantalla * 0.48f)
-    val formaPanel = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+    val anchoPanel = anchoPanelAgregar(
+        anchoPanelChat = dimensiones.anchoPanelChat,
+        anchoPantalla = dimensiones.anchoPantalla,
+    )
+    val formaPanel = RoundedCornerShape(RadioTarjetaAgregar)
     val rellenoHorizontal = (dimensiones.paddingPanel * 0.65f).coerceIn(12.dp, 20.dp)
     val rellenoVertical = (dimensiones.paddingPanel * 0.65f).coerceIn(12.dp, 20.dp)
 
@@ -346,6 +366,7 @@ private fun ContenidoPanelAgregarMosaico(
     ) {
         Surface(
             modifier = Modifier
+                .padding(top = MargenTarjetaAgregar, bottom = MargenTarjetaAgregar, end = MargenTarjetaAgregar)
                 .width(anchoPanel)
                 .fillMaxHeight(),
             shape = formaPanel,
@@ -474,7 +495,7 @@ private fun AvisoMaximoMosaico(
             text = stringResource(R.string.mosaico_agregar_aviso_max, maxRecomendado),
             style = MaterialTheme.typography.bodySmall.escalar(dimensiones.escalaTitulos),
             color = Color.White.copy(alpha = 0.9f),
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }

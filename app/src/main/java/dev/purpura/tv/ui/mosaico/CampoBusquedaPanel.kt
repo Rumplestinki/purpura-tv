@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,9 @@ import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val BordeCampoReposo = Color(0xFF2D2D38)
+
+/** Pide al teclado flotante de Google que se quede en el centro de la pantalla. */
+private const val IME_TECLADO_CENTRADO = "horizontalAlignment=center"
 
 @Composable
 internal fun CampoBusquedaPanel(
@@ -228,7 +232,10 @@ internal fun CampoBusquedaPanel(
                 fontWeight = FontWeight.Normal,
             ),
             cursorBrush = SolidColor(AcentoPurpura),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Search,
+                platformImeOptions = PlatformImeOptions(privateImeOptions = IME_TECLADO_CENTRADO),
+            ),
             keyboardActions = KeyboardActions(onSearch = { onConfirmarTeclado() }),
             decorationBox = { innerTextField ->
                 Row(

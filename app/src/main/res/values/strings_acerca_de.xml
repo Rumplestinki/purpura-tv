@@ -10,7 +10,7 @@
     <string name="acerca_de_sin_publicar">Todavía no hay versiones publicadas</string>
     <string name="acerca_de_error">No se pudo comprobar. Revisa tu conexión</string>
     <string name="acerca_de_avisar_titulo">Avisar cuando haya una versión nueva</string>
-    <string name="acerca_de_avisar_descripcion">Comprueba una vez al día, al abrir la app, si hay una versión nueva.</string>
+    <string name="acerca_de_avisar_descripcion">Al abrir la app comprueba si hay una versión nueva, como mucho una vez por hora.</string>
     <string name="acerca_de_menu_aviso">Hay una versión nueva</string>
     <string name="nav_ajustes_con_aviso">Ajustes, hay una versión nueva</string>
     <string name="acerca_de_actualizar">Actualizar a %1$s</string>

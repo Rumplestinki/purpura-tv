@@ -255,23 +255,20 @@ private fun ContenidoExplorar(
 
     LaunchedEffect(idCategoriaParaRestaurarFoco) {
         val idObjetivo = idCategoriaParaRestaurarFoco ?: return@LaunchedEffect
-        val indiceObjetivo = estado.categorias.indexOfFirst { it.id == idObjetivo }
-        if (indiceObjetivo < 0) {
+        val destinoFoco = resolverDestinoFocoCategoria(estado.categorias, idObjetivo)
+        if (destinoFoco == null) {
             onFocoRestaurado()
             return@LaunchedEffect
         }
         if (!focoEnMenu) {
-            val estaVisible = gridState.layoutInfo.visibleItemsInfo.any { it.key == idObjetivo }
-            if (!estaVisible) {
-                gridState.scrollToItem(indiceObjetivo + 1)
-            }
             withFrameNanos { }
-            val destino = focosActivos[idObjetivo]
-            val ok = destino != null && runCatching { destino.requestFocus() }.isSuccess
-            if (!ok) {
+            val visible = gridState.layoutInfo.visibleItemsInfo.any { it.key == destinoFoco.id }
+            if (!visible || focosActivos[destinoFoco.id] == null) {
+                val indiceEnGrid = if (destinoFoco.indice == 0) 0 else destinoFoco.indice + 1
+                gridState.scrollToItem(indiceEnGrid)
                 withFrameNanos { }
-                runCatching { (focosActivos[idObjetivo] ?: focoInicial).requestFocus() }
             }
+            (focosActivos[destinoFoco.id] ?: focoInicial).requestFocus()
         }
         onFocoRestaurado()
     }
@@ -456,6 +453,25 @@ fun TarjetaCategoria(
             )
         }
     }
+}
+
+internal data class DestinoFocoCategoria(
+    val id: String,
+    val indice: Int,
+)
+
+internal fun resolverDestinoFocoCategoria(
+    categorias: List<Categoria>,
+    idCategoriaObjetivo: String?,
+): DestinoFocoCategoria? {
+    if (categorias.isEmpty()) return null
+    if (idCategoriaObjetivo != null) {
+        val indice = categorias.indexOfFirst { it.id == idCategoriaObjetivo }
+        if (indice >= 0) {
+            return DestinoFocoCategoria(id = categorias[indice].id, indice = indice)
+        }
+    }
+    return DestinoFocoCategoria(id = categorias.first().id, indice = 0)
 }
 
 internal fun obtenerInicialCategoria(nombre: String): String =

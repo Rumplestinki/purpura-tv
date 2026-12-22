@@ -20,9 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -103,6 +104,11 @@ fun AppPurpura(
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
     val focoContenidoInicial = remember { FocusRequester() }
+    val restaurarFocoContenido: () -> Unit = {
+        if (!focoGrupoContenido.restoreFocusedChild()) {
+            focoContenidoInicial.requestFocus()
+        }
+    }
     val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
     var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
@@ -110,7 +116,7 @@ fun AppPurpura(
         if (!ventanaEnfocada) return@LaunchedEffect
         if (ultimaSolicitudFocoAplicada == solicitudFocoContenido) return@LaunchedEffect
         withFrameNanos { }
-        if (runCatching { focoContenidoInicial.requestFocus() }.isFailure) {
+        if (!runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
             runCatching { focoContenidoInicial.requestFocus() }
         }
@@ -123,7 +129,7 @@ fun AppPurpura(
             val cambioDestino = destinoActual != estadoNavegacion.destinoActual
             destinoActual = estadoNavegacion.destinoActual
             if (estabaEnMenu && !cambioDestino) {
-                focoGrupoContenido.requestFocus()
+                restaurarFocoContenido()
             } else {
                 seleccionMosaicoAbierta = false
                 enfocarBotonMosaicoSiguiendo = false
@@ -179,7 +185,16 @@ fun AppPurpura(
                         .fillMaxSize()
                         .padding(start = dimensiones.anchoMenuCerrado)
                         .focusRequester(focoGrupoContenido)
-                        .focusRestorer(focoContenidoInicial)
+                        .focusProperties {
+                            onExit = {
+                                focoGrupoContenido.saveFocusedChild()
+                            }
+                            onEnter = {
+                                if (requestedFocusDirection == FocusDirection.Right) {
+                                    restaurarFocoContenido()
+                                }
+                            }
+                        }
                         .focusGroup(),
                 ) {
                     when (destinoActual) {

@@ -148,8 +148,8 @@ class ExplorarViewModel internal constructor(
         trabajoCategoriaDirectos?.cancel()
         trabajoPaginacionDirectos?.cancel()
         cursorDirectos = null
-        _categoriaSeleccionada.value = null
         _idCategoriaParaRestaurarFoco.value = ultimaCategoriaAbiertaId
+        _categoriaSeleccionada.value = null
     }
 
     fun consumirRestauracionFoco() {

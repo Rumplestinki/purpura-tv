@@ -180,6 +180,53 @@ class ExplorarViewModelTest {
     }
 
     @Test
+    fun cerrarCategoriaPublicaIdDeFocoAntesDeLimpiarSeleccionYCambiarDestinoLoBorra() = runTest(testDispatcher) {
+        val estadoSesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        val primera = categoria("1", "Just Chatting")
+        val segunda = categoria("2", "League of Legends")
+        val viewModel = ExplorarViewModel(
+            estadoSesion = estadoSesion,
+            cargarCategorias = {
+                ResultadoExplorar.Ok(PaginaCategorias(listOf(primera, segunda), null))
+            },
+            cargarDirectosCategoria = { _, _ ->
+                ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+            },
+        )
+
+        runCurrent()
+        viewModel.abrirCategoria(segunda)
+        runCurrent()
+
+        var idAlCerrarSeleccion: String? = null
+        val colector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.categoriaSeleccionada.collect { seleccionada ->
+                if (seleccionada == null) {
+                    idAlCerrarSeleccion = viewModel.idCategoriaParaRestaurarFoco.value
+                }
+            }
+        }
+
+        viewModel.cerrarCategoria()
+
+        assertNull(viewModel.categoriaSeleccionada.value)
+        assertEquals("2", viewModel.idCategoriaParaRestaurarFoco.value)
+        assertEquals("2", idAlCerrarSeleccion)
+
+        viewModel.limpiarSeleccionAlCambiarDestino()
+        assertNull(viewModel.idCategoriaParaRestaurarFoco.value)
+        assertNull(viewModel.categoriaSeleccionada.value)
+
+        // Tras cambiar de destino, un cierre posterior no recupera la categoría anterior
+        viewModel.cerrarCategoria()
+        assertNull(viewModel.idCategoriaParaRestaurarFoco.value)
+
+        colector.cancel()
+    }
+
+    @Test
     fun sinSesionEmiteEstadoSinSesionSinConsultar() = runTest(testDispatcher) {
         val estadoSesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinSesion())
         var llamadas = 0

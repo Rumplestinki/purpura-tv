@@ -166,16 +166,20 @@ fun PantallaReproductor(
         )
     }
 
-    BackHandler(enabled = panelAbierto) {
-        // Primero el teclado; después el panel, sin salir del video.
-        if (tecladoVisible) teclado?.hide() else vmEscribir?.cerrar()
-    }
-
+    // Un solo BackHandler: el último registrado gana, así que el orden va dentro.
     BackHandler {
-        if (estado is EstadoReproductor.Reproduciendo && onAtrasCapa()) {
-            return@BackHandler
+        when (
+            decidirAtras(
+                panelAbierto = panelAbierto,
+                tecladoVisible = tecladoVisible,
+                reproduciendo = estado is EstadoReproductor.Reproduciendo,
+            )
+        ) {
+            AccionAtras.OCULTAR_TECLADO -> teclado?.hide()
+            AccionAtras.CERRAR_PANEL -> vmEscribir?.cerrar()
+            AccionAtras.INTENTAR_CAPA -> if (!onAtrasCapa()) onCerrar()
+            AccionAtras.CERRAR_REPRODUCTOR -> onCerrar()
         }
-        onCerrar()
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
@@ -373,11 +377,11 @@ fun PantallaReproductor(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(end = paddingFinVideo)
+                                    .imePadding()
                                     .padding(
                                         horizontal = dimensiones.margenHorizontal,
                                         vertical = dimensiones.margenVertical,
-                                    )
-                                    .imePadding(),
+                                    ),
                             )
                         }
 
@@ -516,6 +520,20 @@ fun PantallaReproductor(
             )
         }
     }
+}
+
+internal enum class AccionAtras { OCULTAR_TECLADO, CERRAR_PANEL, INTENTAR_CAPA, CERRAR_REPRODUCTOR }
+
+/** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */
+internal fun decidirAtras(
+    panelAbierto: Boolean,
+    tecladoVisible: Boolean,
+    reproduciendo: Boolean,
+): AccionAtras = when {
+    panelAbierto && tecladoVisible -> AccionAtras.OCULTAR_TECLADO
+    panelAbierto -> AccionAtras.CERRAR_PANEL
+    reproduciendo -> AccionAtras.INTENTAR_CAPA
+    else -> AccionAtras.CERRAR_REPRODUCTOR
 }
 
 internal suspend fun mantenerChatMientrasIniciado(

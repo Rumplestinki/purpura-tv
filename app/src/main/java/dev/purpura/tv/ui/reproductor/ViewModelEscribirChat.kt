@@ -24,6 +24,7 @@ sealed interface AvisoEscribirChat {
     data class Motivo(val texto: String) : AvisoEscribirChat
     data object SinSesion : AvisoEscribirChat
     data object DemasiadosMensajes : AvisoEscribirChat
+    data object ErrorInesperado : AvisoEscribirChat
 }
 
 data class EstadoPanelEscribir(
@@ -132,12 +133,12 @@ class ViewModelEscribirChat(
         val generacion = generacionCanal
         interno.update { it.copy(enviando = true, aviso = null) }
         viewModelScope.launch {
-            val resultado = try {
+            val resultado: ResultadoEnvio? = try {
                 enviar(actual.canal, actual.texto)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                ResultadoEnvio.Error("")
+                null
             } finally {
                 envioEnCurso.set(false)
             }
@@ -145,16 +146,24 @@ class ViewModelEscribirChat(
         }
     }
 
-    private fun aplicar(resultado: ResultadoEnvio) {
+    private fun aplicar(resultado: ResultadoEnvio?) {
         when (resultado) {
+            null -> interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.ErrorInesperado) }
+
             ResultadoEnvio.Enviado ->
                 interno.update { it.copy(abierto = false, texto = "", enviando = false, aviso = null) }
 
             is ResultadoEnvio.Rechazado ->
                 interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.Motivo(resultado.motivo)) }
 
-            is ResultadoEnvio.Error ->
-                interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.Motivo(resultado.mensaje)) }
+            is ResultadoEnvio.Error -> {
+                val aviso = if (resultado.mensaje.isBlank()) {
+                    AvisoEscribirChat.ErrorInesperado
+                } else {
+                    AvisoEscribirChat.Motivo(resultado.mensaje)
+                }
+                interno.update { it.copy(enviando = false, aviso = aviso) }
+            }
 
             ResultadoEnvio.DemasiadosMensajes ->
                 interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.DemasiadosMensajes) }

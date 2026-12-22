@@ -31,6 +31,7 @@
     <string name="enviar_chat_placeholder">Escribe un mensaje</string>
     <string name="enviar_chat_contador">%1$d/%2$d</string>
     <string name="enviar_chat_aviso_sin_sesion">Inicia sesión en Ajustes para escribir en el chat.</string>
+    <string name="enviar_chat_aviso_inesperado">No se pudo enviar el mensaje. Inténtalo de nuevo.</string>
     <string name="enviar_chat_aviso_demasiados">Estás enviando mensajes muy rápido. Espera un momento.</string>
     <string name="enviar_chat_permiso_titulo">Para escribir en el chat tienes que autorizar este permiso en Twitch</string>
     <string name="enviar_chat_permiso_codigo">Código: %1$s</string>

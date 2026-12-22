@@ -249,6 +249,32 @@ class ViewModelEscribirChatTest {
     }
 
     @Test
+    fun unaExcepcionInesperadaDejaUnAvisoPropioYElTexto() {
+        respuesta = { throw IllegalStateException("fallo") }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+
+        vm.enviar()
+
+        assertEquals(AvisoEscribirChat.ErrorInesperado, vm.estado.value.aviso)
+        assertEquals("hola", vm.estado.value.texto)
+        assertFalse(vm.estado.value.enviando)
+    }
+
+    @Test
+    fun unErrorConMensajeEnBlancoTambienUsaElAvisoPropio() {
+        respuesta = { ResultadoEnvio.Error("") }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+
+        vm.enviar()
+
+        assertEquals(AvisoEscribirChat.ErrorInesperado, vm.estado.value.aviso)
+    }
+
+    @Test
     fun unTextoVacioOSoloEspaciosNoSeEnvia() {
         val vm = crear()
         vm.abrir()

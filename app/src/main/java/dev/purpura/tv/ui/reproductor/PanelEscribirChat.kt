@@ -52,6 +52,7 @@ import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val TAMANO_QR_PANEL = 132.dp
+private const val MAX_LINEAS_CAMPO = 3
 
 /**
  * Panel inferior para escribir en el chat: campo + contador + «Enviar», o el QR para conceder
@@ -118,12 +119,26 @@ private fun ContenidoTexto(
         teclado?.hide()
         onEnviar()
     }
-    val puedeEnviar = estado.texto.isNotBlank() && !estado.enviando
+    // El botón sigue habilitado mientras se envía (el ViewModel ignora la segunda pulsación):
+    // deshabilitarlo le quitaría el foco al mando.
+    val puedeEnviar = estado.texto.isNotBlank()
+
+    // Al terminar un envío sin éxito el foco vuelve al campo, sin abrir el teclado.
+    var estabaEnviando by remember { mutableStateOf(false) }
+    LaunchedEffect(estado.enviando) {
+        if (!estado.enviando && estabaEnviando) {
+            withFrameNanos { }
+            runCatching { focoCampo.requestFocus() }
+            teclado?.hide()
+        }
+        estabaEnviando = estado.enviando
+    }
 
     BasicTextField(
         value = estado.texto,
         onValueChange = onCambioTexto,
-        enabled = !estado.enviando,
+        readOnly = estado.enviando,
+        maxLines = MAX_LINEAS_CAMPO,
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(focoCampo)
@@ -135,11 +150,20 @@ private fun ContenidoTexto(
             }
             .onFocusChanged { campoEnfocado = it.isFocused }
             .onPreviewKeyEvent { evento ->
-                if (evento.type == KeyEventType.KeyDown && evento.key == Key.DirectionCenter) {
-                    teclado?.show()
-                    true
-                } else {
-                    false
+                if (evento.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (evento.key) {
+                    Key.DirectionCenter -> {
+                        teclado?.show()
+                        true
+                    }
+
+                    // Un Enter físico enviaría un salto de línea que no sirve de nada.
+                    Key.Enter, Key.NumPadEnter -> {
+                        enviar()
+                        true
+                    }
+
+                    else -> false
                 }
             },
         textStyle = estiloTexto,
@@ -216,6 +240,7 @@ private fun AvisoDelPanel(estado: EstadoPanelEscribir) {
         is AvisoEscribirChat.Motivo -> aviso.texto
         AvisoEscribirChat.SinSesion -> stringResource(R.string.enviar_chat_aviso_sin_sesion)
         AvisoEscribirChat.DemasiadosMensajes -> stringResource(R.string.enviar_chat_aviso_demasiados)
+        AvisoEscribirChat.ErrorInesperado -> stringResource(R.string.enviar_chat_aviso_inesperado)
         null -> return
     }
     Text(

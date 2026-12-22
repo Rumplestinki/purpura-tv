@@ -13,6 +13,10 @@
     <string name="reproductor_error_decodificador">Error al decodificar el vídeo</string>
     <string name="reproductor_error_formato">Formato de transmisión no compatible</string>
     <string name="reproductor_error_generico">No se pudo reproducir el directo</string>
+    <string name="reproductor_boton_pausa">Pausa</string>
+    <string name="reproductor_boton_reanudar">Reanudar</string>
+    <string name="reproductor_boton_silenciar">Silenciar</string>
+    <string name="reproductor_boton_activar_sonido">Activar sonido</string>
     <string name="calidad_auto">Auto</string>
     <string name="calidad_solo_audio">Solo audio</string>
     <string name="calidad_boton">Calidad: %1$s</string>

@@ -1,5 +1,7 @@
 package dev.purpura.tv.ui.reproductor
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,16 +11,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,11 +54,9 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.DenseListItem
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.RadioButton
 import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.OpcionCalidad
@@ -74,11 +74,34 @@ private val ScrimInferior = Brush.verticalGradient(
     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
 )
 
-private val FondoPanelCalidad = Color(0xEB121212)
 private val FondoBotonInactivo = Color(0xCC1E1E1E)
 private val FondoBarraProgreso = Color(0xCC16161E)
 private val FondoPistaProgreso = Color(0x55FFFFFF)
 internal val UMBRAL_FILA_COMPACTA_DP = 800.dp
+
+internal enum class BotonControlId {
+    PAUSA,
+    SILENCIAR,
+    CALIDAD,
+    VELOCIDAD,
+    CHAT,
+    ESCRIBIR,
+}
+
+internal enum class ListaControlesAbierta {
+    NINGUNA,
+    CALIDAD,
+    CHAT,
+}
+
+internal enum class DestinoFocoControles {
+    BARRA_PROGRESO,
+    BOTON_PAUSA,
+    BOTON_CALIDAD,
+    BOTON_CHAT,
+    LISTA_CALIDAD,
+    LISTA_CHAT,
+}
 
 internal fun calcularAnchoDisponibleControles(
     anchoPantalla: Dp,
@@ -100,6 +123,76 @@ internal fun decidirFilaCompacta(
     margenHorizontal = margenHorizontal,
 ) < UMBRAL_FILA_COMPACTA_DP
 
+internal fun construirBotonesControl(
+    tieneOpcionesCalidad: Boolean,
+    permiteControlTiempo: Boolean,
+    mostrarChat: Boolean,
+    mostrarEscribir: Boolean,
+): List<BotonControlId> = buildList {
+    add(BotonControlId.PAUSA)
+    add(BotonControlId.SILENCIAR)
+    if (tieneOpcionesCalidad) add(BotonControlId.CALIDAD)
+    if (permiteControlTiempo) add(BotonControlId.VELOCIDAD)
+    if (mostrarChat) {
+        add(BotonControlId.CHAT)
+        if (mostrarEscribir) add(BotonControlId.ESCRIBIR)
+    }
+}
+
+internal fun mostrarSoloIcono(id: BotonControlId, filaCompacta: Boolean): Boolean =
+    filaCompacta && (id == BotonControlId.PAUSA || id == BotonControlId.SILENCIAR)
+
+internal fun decidirDestinoFocoControles(
+    listaAbierta: ListaControlesAbierta,
+    listaAnterior: ListaControlesAbierta,
+    permiteControlTiempo: Boolean,
+    tieneOpcionesCalidad: Boolean,
+    mostrarChat: Boolean,
+): DestinoFocoControles = when (listaAbierta) {
+    ListaControlesAbierta.CALIDAD -> if (tieneOpcionesCalidad) {
+        DestinoFocoControles.LISTA_CALIDAD
+    } else {
+        DestinoFocoControles.BOTON_PAUSA
+    }
+
+    ListaControlesAbierta.CHAT -> if (mostrarChat) {
+        DestinoFocoControles.LISTA_CHAT
+    } else {
+        DestinoFocoControles.BOTON_PAUSA
+    }
+
+    ListaControlesAbierta.NINGUNA -> when {
+        listaAnterior == ListaControlesAbierta.CALIDAD && tieneOpcionesCalidad ->
+            DestinoFocoControles.BOTON_CALIDAD
+
+        listaAnterior == ListaControlesAbierta.CHAT && mostrarChat ->
+            DestinoFocoControles.BOTON_CHAT
+
+        permiteControlTiempo -> DestinoFocoControles.BARRA_PROGRESO
+        else -> DestinoFocoControles.BOTON_PAUSA
+    }
+}
+
+@StringRes
+internal fun etiquetaResBotonPausa(reproduciendo: Boolean): Int =
+    if (reproduciendo) R.string.reproductor_boton_pausa else R.string.reproductor_boton_reanudar
+
+@DrawableRes
+internal fun iconoResBotonPausa(reproduciendo: Boolean): Int =
+    if (reproduciendo) R.drawable.ic_control_pausa else R.drawable.ic_control_reanudar
+
+@StringRes
+internal fun etiquetaResBotonSilenciar(silenciado: Boolean): Int =
+    if (silenciado) {
+        R.string.reproductor_boton_activar_sonido
+    } else {
+        R.string.reproductor_boton_silenciar
+    }
+
+@DrawableRes
+internal fun iconoResBotonSilenciar(silenciado: Boolean): Int =
+    if (silenciado) R.drawable.ic_control_silenciado else R.drawable.ic_control_volumen
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CapaControles(
@@ -118,6 +211,10 @@ fun CapaControles(
     onAlternarPausa: () -> Unit = {},
     onAvanzar: () -> Unit = {},
     onRetroceder: () -> Unit = {},
+    silenciado: Boolean = false,
+    onAlternarSilencio: () -> Unit = {},
+    listaChatAbierta: Boolean = false,
+    onAbrirListaChat: () -> Unit = {},
     modoChat: ModoChat = ModoChat.LADO_A_LADO,
     onCiclarModoChat: () -> Unit = {},
     anchoChat: AnchoChat = AnchoChat.MEDIANO,
@@ -131,50 +228,64 @@ fun CapaControles(
     anchoReservadoFin: Dp = 0.dp,
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
+    val focoBotonPausa = remember { FocusRequester() }
+    val focoBotonSilenciar = remember { FocusRequester() }
     val focoBotonCalidad = remember { FocusRequester() }
     val focoBotonVelocidad = remember { FocusRequester() }
     val focoBotonChat = remember { FocusRequester() }
     val focoBotonEscribir = remember { FocusRequester() }
-    val focoBotonAncho = remember { FocusRequester() }
-    val focoBotonLetra = remember { FocusRequester() }
-    val focoOpcionActual = remember { FocusRequester() }
-    var listaEstabaAbierta by remember { mutableStateOf(false) }
-    var focoEnTamanoChat by remember { mutableStateOf(false) }
-    val mostrarTamanoChat = mostrarChat && modoChat != ModoChat.OCULTO
+    val focoOpcionCalidadActual = remember { FocusRequester() }
+    val focoAjusteChatModo = remember { FocusRequester() }
+
+    val listaAbierta = when {
+        listaCalidadAbierta && opciones.isNotEmpty() -> ListaControlesAbierta.CALIDAD
+        listaChatAbierta && mostrarChat -> ListaControlesAbierta.CHAT
+        else -> ListaControlesAbierta.NINGUNA
+    }
+    val hayListaAbierta = listaAbierta != ListaControlesAbierta.NINGUNA
+    var listaAnterior by remember { mutableStateOf(ListaControlesAbierta.NINGUNA) }
+    var focoEnEscribir by remember { mutableStateOf(false) }
+
     val indiceSeleccionado = remember(opciones, calidadSeleccionada) {
         opciones.indexOf(calidadSeleccionada).takeIf { it >= 0 } ?: 0
     }
 
-    LaunchedEffect(listaCalidadAbierta) {
+    LaunchedEffect(listaAbierta) {
         withFrameNanos { }
-        if (listaCalidadAbierta) {
-            listaEstabaAbierta = true
-            focoEnTamanoChat = false
-            if (opciones.isNotEmpty()) {
-                runCatching { focoOpcionActual.requestFocus() }
-            }
-        } else {
-            val destino = when {
-                listaEstabaAbierta && opciones.isNotEmpty() -> focoBotonCalidad
-                permiteControlTiempo -> focoBarraProgreso
-                opciones.isNotEmpty() -> focoBotonCalidad
-                mostrarChat -> focoBotonChat
-                else -> focoBarraProgreso
-            }
-            listaEstabaAbierta = false
-            runCatching { destino.requestFocus() }
+        val destino = decidirDestinoFocoControles(
+            listaAbierta = listaAbierta,
+            listaAnterior = listaAnterior,
+            permiteControlTiempo = permiteControlTiempo,
+            tieneOpcionesCalidad = opciones.isNotEmpty(),
+            mostrarChat = mostrarChat,
+        )
+        listaAnterior = listaAbierta
+        if (hayListaAbierta) {
+            focoEnEscribir = false
+        }
+        val requester = when (destino) {
+            DestinoFocoControles.BARRA_PROGRESO -> focoBarraProgreso
+            DestinoFocoControles.BOTON_PAUSA -> focoBotonPausa
+            DestinoFocoControles.BOTON_CALIDAD -> focoBotonCalidad
+            DestinoFocoControles.BOTON_CHAT -> focoBotonChat
+            DestinoFocoControles.LISTA_CALIDAD -> focoOpcionCalidadActual
+            DestinoFocoControles.LISTA_CHAT -> focoAjusteChatModo
+        }
+        runCatching { requester.requestFocus() }
+    }
+
+    LaunchedEffect(listaAbierta, modoChat) {
+        if (listaAbierta == ListaControlesAbierta.CHAT && modoChat == ModoChat.OCULTO) {
+            withFrameNanos { }
+            runCatching { focoAjusteChatModo.requestFocus() }
         }
     }
 
-    LaunchedEffect(mostrarTamanoChat) {
-        if (!mostrarTamanoChat && focoEnTamanoChat && !listaCalidadAbierta) {
-            focoEnTamanoChat = false
+    LaunchedEffect(mostrarEscribir) {
+        if (!mostrarEscribir && focoEnEscribir && !hayListaAbierta) {
+            focoEnEscribir = false
             withFrameNanos { }
-            val destino = when {
-                mostrarChat -> focoBotonChat
-                opciones.isNotEmpty() -> focoBotonCalidad
-                else -> focoBarraProgreso
-            }
+            val destino = if (mostrarChat) focoBotonChat else focoBotonPausa
             runCatching { destino.requestFocus() }
         }
     }
@@ -232,14 +343,26 @@ fun CapaControles(
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (listaCalidadAbierta) {
-                ListaOpcionesCalidad(
+            when (listaAbierta) {
+                ListaControlesAbierta.CALIDAD -> ListaOpcionesCalidad(
                     opciones = opciones,
                     calidadSeleccionada = calidadSeleccionada,
                     indiceSeleccionado = indiceSeleccionado,
-                    focoOpcionActual = focoOpcionActual,
+                    focoOpcionActual = focoOpcionCalidadActual,
                     onSeleccionarCalidad = onSeleccionarCalidad,
                 )
+
+                ListaControlesAbierta.CHAT -> ListaAjustesChat(
+                    modoChat = modoChat,
+                    anchoChat = anchoChat,
+                    letraChat = letraChat,
+                    focoAjusteModo = focoAjusteChatModo,
+                    onCiclarModoChat = onCiclarModoChat,
+                    onCiclarAnchoChat = onCiclarAnchoChat,
+                    onCiclarLetraChat = onCiclarLetraChat,
+                )
+
+                ListaControlesAbierta.NINGUNA -> Unit
             }
 
             if (permiteControlTiempo) {
@@ -247,9 +370,9 @@ fun CapaControles(
                     posicionMs = posicionMs,
                     duracionMs = duracionMs,
                     reproduciendo = reproduciendo,
-                    habilitadoFoco = !listaCalidadAbierta,
+                    habilitadoFoco = !hayListaAbierta,
                     focoBarra = focoBarraProgreso,
-                    focoAbajo = if (opciones.isNotEmpty()) focoBotonCalidad else focoBotonVelocidad,
+                    focoAbajo = focoBotonPausa,
                     onAlternarPausa = onAlternarPausa,
                     onAvanzar = onAvanzar,
                     onRetroceder = onRetroceder,
@@ -262,117 +385,135 @@ fun CapaControles(
                 margenHorizontal = dimensiones.margenHorizontal,
             )
             val espaciadoBotones = if (filaCompacta) 8.dp else 12.dp
+            val botonesVisibles = construirBotonesControl(
+                tieneOpcionesCalidad = opciones.isNotEmpty(),
+                permiteControlTiempo = permiteControlTiempo,
+                mostrarChat = mostrarChat,
+                mostrarEscribir = mostrarEscribir,
+            )
+
+            fun requesterDe(id: BotonControlId): FocusRequester = when (id) {
+                BotonControlId.PAUSA -> focoBotonPausa
+                BotonControlId.SILENCIAR -> focoBotonSilenciar
+                BotonControlId.CALIDAD -> focoBotonCalidad
+                BotonControlId.VELOCIDAD -> focoBotonVelocidad
+                BotonControlId.CHAT -> focoBotonChat
+                BotonControlId.ESCRIBIR -> focoBotonEscribir
+            }
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(espaciadoBotones),
                 verticalArrangement = Arrangement.spacedBy(espaciadoBotones),
             ) {
-                if (opciones.isNotEmpty()) {
-                    BotonControlReproductor(
-                        texto = stringResource(
-                            R.string.calidad_boton,
-                            etiquetaOpcion(calidadSeleccionada),
-                        ),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonCalidad,
-                        focoIzquierda = FocusRequester.Cancel,
-                        focoDerecha = when {
-                            permiteControlTiempo -> focoBotonVelocidad
-                            mostrarChat -> focoBotonChat
-                            else -> FocusRequester.Cancel
-                        },
-                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
-                        onEnfocado = { focoEnTamanoChat = false },
-                        onClick = onAbrirListaCalidad,
-                    )
-                }
+                botonesVisibles.forEachIndexed { indice, id ->
+                    val focoIzquierda = if (indice > 0) {
+                        requesterDe(botonesVisibles[indice - 1])
+                    } else {
+                        FocusRequester.Cancel
+                    }
+                    val focoDerecha = if (indice < botonesVisibles.lastIndex) {
+                        requesterDe(botonesVisibles[indice + 1])
+                    } else {
+                        FocusRequester.Cancel
+                    }
+                    val focoArriba = if (permiteControlTiempo) {
+                        focoBarraProgreso
+                    } else {
+                        FocusRequester.Cancel
+                    }
+                    val soloIcono = mostrarSoloIcono(id, filaCompacta)
 
-                if (permiteControlTiempo) {
-                    BotonControlReproductor(
-                        texto = stringResource(
-                            R.string.velocidad_boton,
-                            stringResource(velocidad.etiquetaRes),
-                        ),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonVelocidad,
-                        focoIzquierda = if (opciones.isNotEmpty()) focoBotonCalidad else FocusRequester.Cancel,
-                        focoDerecha = if (mostrarChat) focoBotonChat else FocusRequester.Cancel,
-                        focoArriba = focoBarraProgreso,
-                        onEnfocado = { focoEnTamanoChat = false },
-                        onClick = onCiclarVelocidad,
-                    )
-                }
+                    when (id) {
+                        BotonControlId.PAUSA -> BotonControlReproductor(
+                            texto = stringResource(etiquetaResBotonPausa(reproduciendo)),
+                            iconoRes = iconoResBotonPausa(reproduciendo),
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonPausa,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = false },
+                            onClick = onAlternarPausa,
+                        )
 
-                if (mostrarChat) {
-                    BotonControlReproductor(
-                        texto = stringResource(
-                            R.string.chat_boton,
-                            etiquetaModoChat(modoChat, compacto = filaCompacta),
-                        ),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonChat,
-                        focoIzquierda = when {
-                            permiteControlTiempo -> focoBotonVelocidad
-                            opciones.isNotEmpty() -> focoBotonCalidad
-                            else -> FocusRequester.Cancel
-                        },
-                        focoDerecha = when {
-                            mostrarEscribir -> focoBotonEscribir
-                            mostrarTamanoChat -> focoBotonAncho
-                            else -> FocusRequester.Cancel
-                        },
-                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
-                        onEnfocado = { focoEnTamanoChat = false },
-                        onClick = onCiclarModoChat,
-                    )
-                }
+                        BotonControlId.SILENCIAR -> BotonControlReproductor(
+                            texto = stringResource(etiquetaResBotonSilenciar(silenciado)),
+                            iconoRes = iconoResBotonSilenciar(silenciado),
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonSilenciar,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = false },
+                            onClick = onAlternarSilencio,
+                        )
 
-                if (mostrarChat && mostrarEscribir) {
-                    BotonControlReproductor(
-                        texto = stringResource(R.string.enviar_chat_boton),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonEscribir,
-                        focoIzquierda = focoBotonChat,
-                        focoDerecha = if (mostrarTamanoChat) focoBotonAncho else FocusRequester.Cancel,
-                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
-                        onEnfocado = { focoEnTamanoChat = false },
-                        onClick = onEscribir,
-                    )
-                }
+                        BotonControlId.CALIDAD -> BotonControlReproductor(
+                            texto = stringResource(
+                                R.string.calidad_boton,
+                                etiquetaOpcionCalidad(calidadSeleccionada),
+                            ),
+                            iconoRes = R.drawable.ic_control_calidad,
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonCalidad,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = false },
+                            onClick = onAbrirListaCalidad,
+                        )
 
-                if (mostrarTamanoChat) {
-                    BotonControlReproductor(
-                        texto = stringResource(
-                            R.string.chat_ancho_boton,
-                            etiquetaAnchoChat(anchoChat, compacto = filaCompacta),
-                        ),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonAncho,
-                        focoIzquierda = if (mostrarEscribir) focoBotonEscribir else focoBotonChat,
-                        focoDerecha = focoBotonLetra,
-                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
-                        onEnfocado = { focoEnTamanoChat = true },
-                        onClick = onCiclarAnchoChat,
-                    )
+                        BotonControlId.VELOCIDAD -> BotonControlReproductor(
+                            texto = stringResource(
+                                R.string.velocidad_boton,
+                                stringResource(velocidad.etiquetaRes),
+                            ),
+                            iconoRes = R.drawable.ic_control_velocidad,
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonVelocidad,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = false },
+                            onClick = onCiclarVelocidad,
+                        )
 
-                    BotonControlReproductor(
-                        texto = stringResource(
-                            R.string.chat_letra_boton,
-                            etiquetaLetraChat(letraChat, compacto = filaCompacta),
-                        ),
-                        compacto = filaCompacta,
-                        habilitadoFoco = !listaCalidadAbierta,
-                        focusRequester = focoBotonLetra,
-                        focoIzquierda = focoBotonAncho,
-                        focoDerecha = FocusRequester.Cancel,
-                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
-                        onEnfocado = { focoEnTamanoChat = true },
-                        onClick = onCiclarLetraChat,
-                    )
+                        BotonControlId.CHAT -> BotonControlReproductor(
+                            texto = stringResource(R.string.chat_titulo),
+                            iconoRes = R.drawable.ic_control_chat,
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonChat,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = false },
+                            onClick = onAbrirListaChat,
+                        )
+
+                        BotonControlId.ESCRIBIR -> BotonControlReproductor(
+                            texto = stringResource(R.string.enviar_chat_boton),
+                            iconoRes = R.drawable.ic_control_escribir,
+                            soloIcono = soloIcono,
+                            compacto = filaCompacta,
+                            habilitadoFoco = !hayListaAbierta,
+                            focusRequester = focoBotonEscribir,
+                            focoIzquierda = focoIzquierda,
+                            focoDerecha = focoDerecha,
+                            focoArriba = focoArriba,
+                            onEnfocado = { focoEnEscribir = true },
+                            onClick = onEscribir,
+                        )
+                    }
                 }
             }
         }
@@ -512,90 +653,10 @@ private fun BarraProgresoVod(
 }
 
 @Composable
-private fun ListaOpcionesCalidad(
-    opciones: List<OpcionCalidad>,
-    calidadSeleccionada: OpcionCalidad,
-    indiceSeleccionado: Int,
-    focoOpcionActual: FocusRequester,
-    onSeleccionarCalidad: (OpcionCalidad) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Surface(
-        modifier = modifier
-            .widthIn(
-                min = dimensiones.anchoMinSelectorCalidad,
-                max = dimensiones.anchoMaxSelectorCalidad,
-            )
-            .heightIn(max = dimensiones.altoMaxSelectorCalidad),
-        shape = RoundedCornerShape(12.dp),
-        colors = SurfaceDefaults.colors(containerColor = FondoPanelCalidad),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(vertical = 12.dp, horizontal = 8.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.calidad_titulo_lista),
-                style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-
-            opciones.forEachIndexed { indice, opcion ->
-                val esActual = opcion == calidadSeleccionada
-                val esObjetivoFoco = indice == indiceSeleccionado
-                DenseListItem(
-                    selected = esActual,
-                    onClick = { onSeleccionarCalidad(opcion) },
-                    modifier = Modifier
-                        .then(
-                            if (esObjetivoFoco) {
-                                Modifier.focusRequester(focoOpcionActual)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .focusProperties {
-                            left = FocusRequester.Cancel
-                            right = FocusRequester.Cancel
-                            if (indice == 0) up = FocusRequester.Cancel
-                            if (indice == opciones.lastIndex) down = FocusRequester.Cancel
-                        },
-                    headlineContent = {
-                        Text(
-                            text = etiquetaOpcion(opcion),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingContent = {
-                        RadioButton(
-                            selected = esActual,
-                            onClick = null,
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun etiquetaOpcion(opcion: OpcionCalidad): String = when (opcion) {
-    OpcionCalidad.Auto -> stringResource(R.string.calidad_auto)
-    is OpcionCalidad.Fija -> opcion.etiqueta
-    is OpcionCalidad.Directa -> opcion.etiqueta
-    OpcionCalidad.SoloAudio -> stringResource(R.string.calidad_solo_audio)
-}
-
-@Composable
 private fun BotonControlReproductor(
     texto: String,
+    @DrawableRes iconoRes: Int,
+    soloIcono: Boolean,
     compacto: Boolean,
     habilitadoFoco: Boolean,
     focusRequester: FocusRequester,
@@ -608,16 +669,17 @@ private fun BotonControlReproductor(
     val colorFoco = MaterialTheme.colorScheme.primary
     val colorTextoFoco = MaterialTheme.colorScheme.onPrimary
     var enfocado by remember { mutableStateOf(false) }
-    val relleno = if (compacto) {
-        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-    } else {
-        ButtonDefaults.ContentPadding
+    val relleno = when {
+        soloIcono -> PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        compacto -> PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        else -> ButtonDefaults.ContentPadding
     }
     val estiloTexto = if (compacto) {
         MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
     } else {
         MaterialTheme.typography.labelLarge
     }
+    val tamanoIcono = if (compacto) 18.dp else 20.dp
 
     Button(
         onClick = onClick,
@@ -644,40 +706,19 @@ private fun BotonControlReproductor(
                 }
             },
     ) {
-        Text(
-            text = texto,
-            style = estiloTexto,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Icon(
+            painter = painterResource(iconoRes),
+            contentDescription = if (soloIcono) texto else null,
+            modifier = Modifier.size(tamanoIcono),
         )
+        if (!soloIcono) {
+            Spacer(modifier = Modifier.width(if (compacto) 6.dp else 8.dp))
+            Text(
+                text = texto,
+                style = estiloTexto,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
-}
-
-@Composable
-private fun etiquetaModoChat(modo: ModoChat, compacto: Boolean): String = when (modo) {
-    ModoChat.LADO_A_LADO -> stringResource(
-        if (compacto) R.string.chat_modo_lado_a_lado_corto else R.string.chat_modo_lado_a_lado,
-    )
-    ModoChat.SUPERPUESTO -> stringResource(
-        if (compacto) R.string.chat_modo_superpuesto_corto else R.string.chat_modo_superpuesto,
-    )
-    ModoChat.OCULTO -> stringResource(R.string.chat_modo_oculto)
-}
-
-@Composable
-private fun etiquetaAnchoChat(ancho: AnchoChat, compacto: Boolean): String = when (ancho) {
-    AnchoChat.CHICO -> stringResource(R.string.chat_ancho_chico)
-    AnchoChat.MEDIANO -> stringResource(
-        if (compacto) R.string.chat_ancho_mediano_corto else R.string.chat_ancho_mediano,
-    )
-    AnchoChat.GRANDE -> stringResource(R.string.chat_ancho_grande)
-}
-
-@Composable
-private fun etiquetaLetraChat(letra: LetraChat, compacto: Boolean): String = when (letra) {
-    LetraChat.CHICA -> stringResource(R.string.chat_letra_chica)
-    LetraChat.MEDIANA -> stringResource(
-        if (compacto) R.string.chat_letra_mediana_corto else R.string.chat_letra_mediana,
-    )
-    LetraChat.GRANDE -> stringResource(R.string.chat_letra_grande)
 }

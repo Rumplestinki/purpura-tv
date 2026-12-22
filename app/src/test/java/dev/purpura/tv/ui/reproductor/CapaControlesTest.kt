@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.reproductor
 
 import androidx.compose.ui.unit.dp
+import dev.purpura.tv.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -161,6 +162,190 @@ class CapaControlesTest {
                 modoChat = ModoChat.LADO_A_LADO,
                 anchoPanelChat = 300.dp,
             ),
+        )
+    }
+
+    @Test
+    fun ordenBotonesEnDirectoYSinVelocidadNiBotonesSueltosDeChat() {
+        assertEquals(
+            listOf(
+                BotonControlId.PAUSA,
+                BotonControlId.SILENCIAR,
+                BotonControlId.CALIDAD,
+                BotonControlId.CHAT,
+                BotonControlId.ESCRIBIR,
+            ),
+            construirBotonesControl(
+                tieneOpcionesCalidad = true,
+                permiteControlTiempo = false,
+                mostrarChat = true,
+                mostrarEscribir = true,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                BotonControlId.PAUSA,
+                BotonControlId.SILENCIAR,
+                BotonControlId.CALIDAD,
+                BotonControlId.CHAT,
+            ),
+            construirBotonesControl(
+                tieneOpcionesCalidad = true,
+                permiteControlTiempo = false,
+                mostrarChat = true,
+                mostrarEscribir = false,
+            ),
+        )
+    }
+
+    @Test
+    fun ordenBotonesEnVodIncluyeVelocidadSinChat() {
+        assertEquals(
+            listOf(
+                BotonControlId.PAUSA,
+                BotonControlId.SILENCIAR,
+                BotonControlId.CALIDAD,
+                BotonControlId.VELOCIDAD,
+            ),
+            construirBotonesControl(
+                tieneOpcionesCalidad = true,
+                permiteControlTiempo = true,
+                mostrarChat = false,
+                mostrarEscribir = false,
+            ),
+        )
+    }
+
+    @Test
+    fun ordenCompletoDeBotonesRespetaEspecificacion() {
+        assertEquals(
+            listOf(
+                BotonControlId.PAUSA,
+                BotonControlId.SILENCIAR,
+                BotonControlId.CALIDAD,
+                BotonControlId.VELOCIDAD,
+                BotonControlId.CHAT,
+                BotonControlId.ESCRIBIR,
+            ),
+            construirBotonesControl(
+                tieneOpcionesCalidad = true,
+                permiteControlTiempo = true,
+                mostrarChat = true,
+                mostrarEscribir = true,
+            ),
+        )
+    }
+
+    @Test
+    fun enModoCompactoSoloPausaYSilenciarSonSoloIcono() {
+        assertTrue(mostrarSoloIcono(BotonControlId.PAUSA, filaCompacta = true))
+        assertTrue(mostrarSoloIcono(BotonControlId.SILENCIAR, filaCompacta = true))
+        assertFalse(mostrarSoloIcono(BotonControlId.CALIDAD, filaCompacta = true))
+        assertFalse(mostrarSoloIcono(BotonControlId.VELOCIDAD, filaCompacta = true))
+        assertFalse(mostrarSoloIcono(BotonControlId.CHAT, filaCompacta = true))
+        assertFalse(mostrarSoloIcono(BotonControlId.ESCRIBIR, filaCompacta = true))
+
+        BotonControlId.entries.forEach { id ->
+            assertFalse(mostrarSoloIcono(id, filaCompacta = false))
+        }
+    }
+
+    @Test
+    fun focoInicialEnDirectoEsPausaYEnVodEsBarraProgreso() {
+        assertEquals(
+            DestinoFocoControles.BOTON_PAUSA,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.NINGUNA,
+                listaAnterior = ListaControlesAbierta.NINGUNA,
+                permiteControlTiempo = false,
+                tieneOpcionesCalidad = true,
+                mostrarChat = true,
+            ),
+        )
+
+        assertEquals(
+            DestinoFocoControles.BARRA_PROGRESO,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.NINGUNA,
+                listaAnterior = ListaControlesAbierta.NINGUNA,
+                permiteControlTiempo = true,
+                tieneOpcionesCalidad = true,
+                mostrarChat = false,
+            ),
+        )
+    }
+
+    @Test
+    fun focoAlAbrirYCerrarListasVuelveAlBotonQueLasAbrio() {
+        assertEquals(
+            DestinoFocoControles.LISTA_CALIDAD,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.CALIDAD,
+                listaAnterior = ListaControlesAbierta.NINGUNA,
+                permiteControlTiempo = false,
+                tieneOpcionesCalidad = true,
+                mostrarChat = true,
+            ),
+        )
+        assertEquals(
+            DestinoFocoControles.BOTON_CALIDAD,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.NINGUNA,
+                listaAnterior = ListaControlesAbierta.CALIDAD,
+                permiteControlTiempo = true,
+                tieneOpcionesCalidad = true,
+                mostrarChat = false,
+            ),
+        )
+        assertEquals(
+            DestinoFocoControles.LISTA_CHAT,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.CHAT,
+                listaAnterior = ListaControlesAbierta.NINGUNA,
+                permiteControlTiempo = false,
+                tieneOpcionesCalidad = true,
+                mostrarChat = true,
+            ),
+        )
+        assertEquals(
+            DestinoFocoControles.BOTON_CHAT,
+            decidirDestinoFocoControles(
+                listaAbierta = ListaControlesAbierta.NINGUNA,
+                listaAnterior = ListaControlesAbierta.CHAT,
+                permiteControlTiempo = false,
+                tieneOpcionesCalidad = true,
+                mostrarChat = true,
+            ),
+        )
+    }
+
+    @Test
+    fun etiquetasEIconosDePausaYSilenciarReflejanElEstado() {
+        assertEquals(R.string.reproductor_boton_pausa, etiquetaResBotonPausa(reproduciendo = true))
+        assertEquals(R.string.reproductor_boton_reanudar, etiquetaResBotonPausa(reproduciendo = false))
+        assertEquals(R.drawable.ic_control_pausa, iconoResBotonPausa(reproduciendo = true))
+        assertEquals(R.drawable.ic_control_reanudar, iconoResBotonPausa(reproduciendo = false))
+
+        assertEquals(R.string.reproductor_boton_silenciar, etiquetaResBotonSilenciar(silenciado = false))
+        assertEquals(R.string.reproductor_boton_activar_sonido, etiquetaResBotonSilenciar(silenciado = true))
+        assertEquals(R.drawable.ic_control_volumen, iconoResBotonSilenciar(silenciado = false))
+        assertEquals(R.drawable.ic_control_silenciado, iconoResBotonSilenciar(silenciado = true))
+    }
+
+    @Test
+    fun listaAjustesChatOcultoMuestraSoloModoYVisibleMuestraModoAnchoLetra() {
+        assertEquals(
+            listOf(AjusteChat.MODO),
+            construirAjustesChat(ModoChat.OCULTO),
+        )
+        assertEquals(
+            listOf(AjusteChat.MODO, AjusteChat.ANCHO, AjusteChat.LETRA),
+            construirAjustesChat(ModoChat.LADO_A_LADO),
+        )
+        assertEquals(
+            listOf(AjusteChat.MODO, AjusteChat.ANCHO, AjusteChat.LETRA),
+            construirAjustesChat(ModoChat.SUPERPUESTO),
         )
     }
 }

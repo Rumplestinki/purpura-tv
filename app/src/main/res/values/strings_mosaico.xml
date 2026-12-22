@@ -18,6 +18,13 @@
     <string name="mosaico_error_reproduccion">No se pudo reproducir</string>
     <string name="mosaico_aviso_degradacion">Este dispositivo no puede reproducir tantos directos; quitamos uno</string>
     <string name="mosaico_ayuda_secundario">OK: Principal · Menú / Mantener OK: Calidad</string>
+    <string name="mosaico_menu_titulo">Opciones del mosaico</string>
+    <string name="mosaico_opcion_posicion">Posición: %1$s</string>
+    <string name="mosaico_opcion_posicion_ayuda">OK para cambiar · Atrás para cerrar</string>
+    <string name="mosaico_posicion_derecha">Derecha</string>
+    <string name="mosaico_posicion_abajo">Abajo</string>
+    <string name="mosaico_posicion_izquierda">Izquierda</string>
+    <string name="mosaico_posicion_arriba">Arriba</string>
     <string name="mosaico_descripcion_recuadro_principal">%1$s, principal, con audio</string>
     <string name="mosaico_descripcion_recuadro_secundario">%1$s, secundario, en silencio, calidad %2$s</string>
 </resources>

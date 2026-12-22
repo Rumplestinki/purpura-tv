@@ -39,9 +39,19 @@ enum class CalidadSecundario(val altoMaximo: Int?, val etiqueta: String) {
         fun siguienteEscalonInferior(
             actual: CalidadSecundario,
             disponibles: List<CalidadSecundario>,
+            alturaActualVideo: Int? = null,
         ): CalidadSecundario? {
             val ordenDescenso = when (actual) {
-                AUTO -> listOf(P720, P480, P360)
+                AUTO -> {
+                    val altura = alturaActualVideo?.takeIf { it > 0 }
+                    when {
+                        altura == null -> listOf(P480, P360)
+                        altura > 720 -> listOf(P720, P480, P360)
+                        altura > 480 -> listOf(P480, P360)
+                        altura > 360 -> listOf(P360)
+                        else -> emptyList()
+                    }
+                }
                 P720 -> listOf(P480, P360)
                 P480 -> listOf(P360)
                 P360 -> emptyList()
@@ -90,10 +100,26 @@ data class RecuadroMosaico(
         }
 }
 
+enum class PosicionSecundarios {
+    Derecha,
+    Abajo,
+    Izquierda,
+    Arriba;
+
+    fun siguiente(): PosicionSecundarios = when (this) {
+        Derecha -> Abajo
+        Abajo -> Izquierda
+        Izquierda -> Arriba
+        Arriba -> Derecha
+    }
+}
+
 @Immutable
 data class EstadoMosaico(
     val principal: RecuadroMosaico?,
     val secundarios: List<RecuadroMosaico>,
+    val posicionSecundarios: PosicionSecundarios = PosicionSecundarios.Derecha,
+    val menuPrincipalAbierto: Boolean = false,
     val selectorCalidadLogin: String? = null,
     val avisoDegradacion: String? = null,
 ) {

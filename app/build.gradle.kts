@@ -44,11 +44,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Firma local para instalar encima con `adb install -r`; una publicación
+            // real necesitará su propia clave.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

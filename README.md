@@ -32,3 +32,13 @@ Con las variables de entorno apuntando a `E:\` (`JAVA_HOME`, `ANDROID_HOME` y `G
 ```
 
 El script ejecuta `.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain --quiet`, guarda la salida completa en `build\verificar.log` y genera el APK de depuración en `app\build\outputs\apk\debug\`.
+
+## Versión rápida para la TV
+La compilación de depuración va lenta en la TV box. Para probar con la app optimizada (R8 y recursos reducidos):
+
+```powershell
+.\verificar.ps1 -Rapida
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+Imprime `OK` y la ruta y tamaño del APK. Está firmada con la clave local de depuración, por lo que se instala encima de la versión actual conservando la sesión; **no sirve para publicar**.

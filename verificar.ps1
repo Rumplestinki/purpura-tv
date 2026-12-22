@@ -1,3 +1,5 @@
+param([switch]$Rapida)
+
 $ErrorActionPreference = 'Continue'
 
 if (-not $env:GRADLE_USER_HOME -or ($env:GRADLE_USER_HOME -notmatch '^[Ee]:\\')) {
@@ -17,9 +19,11 @@ if (-not (Test-Path $buildDir)) {
 }
 $logPath = Join-Path $buildDir 'verificar.log'
 
+$tareas = if ($Rapida) { 'assembleRelease' } else { 'assembleDebug lintDebug testDebugUnitTest' }
+
 Push-Location $repoRoot
 try {
-    & cmd.exe /c '.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain --quiet > build\verificar.log 2>&1'
+    & cmd.exe /c ".\gradlew.bat $tareas --console=plain --quiet > build\verificar.log 2>&1"
     $exitCode = $LASTEXITCODE
 } finally {
     Pop-Location
@@ -27,6 +31,12 @@ try {
 
 if ($exitCode -eq 0) {
     Write-Output 'OK'
+    if ($Rapida) {
+        $apk = Get-ChildItem -Path (Join-Path $repoRoot 'app\build\outputs\apk\release') -Filter '*.apk' | Select-Object -First 1
+        if ($apk) {
+            Write-Output ("{0} ({1:N1} MB)" -f $apk.FullName, ($apk.Length / 1MB))
+        }
+    }
     exit 0
 }
 

@@ -21,6 +21,9 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GestorSesionAmpliacionTest {
@@ -29,6 +32,8 @@ class GestorSesionAmpliacionTest {
     private val colas = ConcurrentHashMap<String, ConcurrentLinkedQueue<MockResponse>>()
     private val validaciones = ConcurrentHashMap<String, MockResponse>()
     private val enEspera = CompletableDeferred<Unit>()
+    private var tokenRecibido: CountDownLatch? = null
+    private var tokenLiberado: CountDownLatch? = null
 
     @Before
     fun preparar() {
@@ -39,6 +44,10 @@ class GestorSesionAmpliacionTest {
                 if (ruta == "/oauth2/validate") {
                     val token = request.headers["Authorization"]?.removePrefix("OAuth ")
                     return validaciones[token] ?: MockResponse(code = 401, body = "{}")
+                }
+                if (ruta == "/oauth2/token") {
+                    tokenRecibido?.countDown()
+                    tokenLiberado?.await(10, TimeUnit.SECONDS)
                 }
                 return colas[ruta]?.poll() ?: MockResponse(code = 500, body = "{}")
             }
@@ -367,6 +376,82 @@ class GestorSesionAmpliacionTest {
         for (secreto in listOf(ACCESS_VIEJO, REFRESH_VIEJO, ACCESS_NUEVO, REFRESH_NUEVO)) {
             assertFalse(textos.contains(secreto))
         }
+    }
+
+    /** Lanza [renovar] y, con el refresco en vuelo, ejecuta [mientras]; luego responde al refresco. */
+    private suspend fun TestScope.conRefrescoEnVuelo(
+        respuesta: MockResponse,
+        renovar: suspend () -> String?,
+        mientras: () -> Unit,
+    ): String? {
+        tokenRecibido = CountDownLatch(1)
+        tokenLiberado = CountDownLatch(1)
+        colas.getOrPut("/oauth2/token") { ConcurrentLinkedQueue() }.add(respuesta)
+        var resultado: String? = "sin-resultado"
+        val trabajo = launch(UnconfinedTestDispatcher(testScheduler)) { resultado = renovar() }
+        assertTrue(tokenRecibido!!.await(10, TimeUnit.SECONDS))
+        mientras()
+        tokenLiberado!!.countDown()
+        trabajo.join()
+        return resultado
+    }
+
+    private val refrescoOk get() = MockResponse(code = 200, body = tokenNuevo())
+    private val refrescoInvalido
+        get() = MockResponse(code = 400, body = """{"status":400,"message":"Invalid refresh token"}""")
+
+    @Test
+    fun tokenVigenteNoGuardaTokensRenovadosSiSeCerroSesionMientras() = runTest {
+        val almacen = AlmacenTokensMemoria(tokensViejos())
+        val gestor = crearGestor(almacen)
+
+        val resultado = conRefrescoEnVuelo(refrescoOk, { gestor.tokenVigente() }) { gestor.cerrarSesion() }
+
+        assertNull(resultado)
+        assertNull(almacen.leer())
+    }
+
+    @Test
+    fun renovarTokenNoGuardaTokensRenovadosSiSeCerroSesionMientras() = runTest {
+        val almacen = AlmacenTokensMemoria(tokensViejos())
+        val gestor = crearGestor(almacen)
+
+        val resultado = conRefrescoEnVuelo(refrescoOk, { gestor.renovarToken(ACCESS_VIEJO) }) {
+            gestor.cerrarSesion()
+        }
+
+        assertNull(resultado)
+        assertNull(almacen.leer())
+    }
+
+    @Test
+    fun tokenVigenteConRefreshInvalidoNoBorraUnaSesionRecienIniciada() = runTest {
+        val almacen = AlmacenTokensMemoria(tokensViejos())
+        val gestor = crearGestor(almacen)
+        val sesionNueva = Tokens("access-sesion-nueva", "refresh-sesion-nueva", 14400, SCOPES_VIEJOS)
+
+        val resultado = conRefrescoEnVuelo(refrescoInvalido, { gestor.tokenVigente() }) {
+            gestor.cerrarSesion()
+            almacen.guardar(sesionNueva)
+        }
+
+        assertNull(resultado)
+        assertEquals(sesionNueva, almacen.leer())
+    }
+
+    @Test
+    fun renovarTokenConRefreshInvalidoNoBorraUnaSesionRecienIniciada() = runTest {
+        val almacen = AlmacenTokensMemoria(tokensViejos())
+        val gestor = crearGestor(almacen)
+        val sesionNueva = Tokens("access-sesion-nueva", "refresh-sesion-nueva", 14400, SCOPES_VIEJOS)
+
+        val resultado = conRefrescoEnVuelo(refrescoInvalido, { gestor.renovarToken(ACCESS_VIEJO) }) {
+            gestor.cerrarSesion()
+            almacen.guardar(sesionNueva)
+        }
+
+        assertNull(resultado)
+        assertEquals(sesionNueva, almacen.leer())
     }
 
     private companion object {

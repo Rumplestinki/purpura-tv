@@ -187,8 +187,7 @@ class GestorSesion(
             }
 
             ResultadoAutorizacion.SesionInvalida -> {
-                limpiarTokensLocales()
-                _estado.value = EstadoSesion.SinSesion()
+                invalidarSiSesionVigente(generacion)
                 null
             }
 
@@ -197,6 +196,7 @@ class GestorSesion(
     }
 
     suspend fun tokenVigente(): String? = mutexToken.withLock {
+        val generacion = synchronized(bloqueoSesion) { generacionSesion }
         val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return@withLock null
         if (tokens.access.isNotBlank() &&
             expiraAccesoEnMs > 0L &&
@@ -217,9 +217,9 @@ class GestorSesion(
                         when (val refresco = cliente.refrescar(tokens.refresh)) {
                             is ResultadoAutorizacion.Autorizado -> {
                                 val guardado = withContext(dispatcherIo) {
-                                    almacen.guardar(refresco.tokens)
+                                    guardarSiSesionVigente(refresco.tokens, generacion, null)
                                 }
-                                if (guardado) {
+                                if (guardado == ResultadoGuardado.Guardado) {
                                     registrarExpiracion(refresco.tokens.expiraEnSeg)
                                     fijarPermisoDeRefresco(refresco.tokens)
                                     return@withLock refresco.tokens.access
@@ -227,8 +227,7 @@ class GestorSesion(
                             }
 
                             ResultadoAutorizacion.SesionInvalida -> {
-                                limpiarTokensLocales()
-                                _estado.value = EstadoSesion.SinSesion()
+                                invalidarSiSesionVigente(generacion)
                                 return@withLock null
                             }
 
@@ -254,16 +253,17 @@ class GestorSesion(
 
         when (val refresco = cliente.refrescar(tokens.refresh)) {
             is ResultadoAutorizacion.Autorizado -> {
-                val guardado = withContext(dispatcherIo) { almacen.guardar(refresco.tokens) }
-                if (!guardado) return@withLock null
+                val guardado = withContext(dispatcherIo) {
+                    guardarSiSesionVigente(refresco.tokens, generacion, null)
+                }
+                if (guardado != ResultadoGuardado.Guardado) return@withLock null
                 registrarExpiracion(refresco.tokens.expiraEnSeg)
                 fijarPermisoDeRefresco(refresco.tokens)
                 refresco.tokens.access
             }
 
             ResultadoAutorizacion.SesionInvalida -> {
-                limpiarTokensLocales()
-                _estado.value = EstadoSesion.SinSesion()
+                invalidarSiSesionVigente(generacion)
                 null
             }
 
@@ -430,6 +430,19 @@ class GestorSesion(
 
             is ResultadoValidacion.Error -> {
                 _estado.value = EstadoSesion.Error(validacion.mensaje)
+            }
+        }
+    }
+
+    // Solo borra si la sesión no cambió desde [generacion]: no pisa una sesión recién iniciada.
+    private suspend fun invalidarSiSesionVigente(generacion: Long) {
+        withContext(dispatcherIo) {
+            synchronized(bloqueoSesion) {
+                if (generacion != generacionSesion) return@synchronized
+                generacionSesion++
+                expiraAccesoEnMs = 0L
+                almacen.borrar()
+                _estado.value = EstadoSesion.SinSesion()
             }
         }
     }

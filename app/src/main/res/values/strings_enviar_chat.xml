@@ -16,5 +16,13 @@
     <string name="enviar_chat_motivo_silenciado">Estás silenciado temporalmente en este canal.</string>
     <string name="enviar_chat_motivo_canal_suspendido">El canal está suspendido.</string>
     <string name="enviar_chat_motivo_email_sin_verificar">Verifica tu correo en Twitch para poder escribir.</string>
-    <string name="enviar_chat_motivo_automod">El filtro del canal ha retenido tu mensaje.</string>
+    <string name="enviar_chat_motivo_automod">El filtro del canal ha rechazado tu mensaje.</string>
+    <string name="enviar_chat_motivo_automod_retenido">Tu mensaje está retenido: un moderador tiene que revisarlo antes de que se vea.</string>
+    <string name="enviar_chat_motivo_aviso">Un moderador te ha avisado: acepta el aviso en Twitch antes de escribir.</string>
+    <string name="enviar_chat_motivo_cuenta_verificada">Este canal exige una cuenta verificada.</string>
+    <string name="enviar_chat_motivo_telefono_verificado">Este canal exige un teléfono verificado.</string>
+    <string name="enviar_chat_motivo_ajustes_canal">Los ajustes del canal no permiten tu mensaje.</string>
+    <string name="enviar_chat_motivo_caracteres">El mensaje tiene caracteres que Twitch no admite.</string>
+    <string name="enviar_chat_motivo_correo_vetado">Este canal ha vetado tu correo electrónico.</string>
+    <string name="enviar_chat_motivo_telefono_vetado">Este canal ha vetado tu teléfono.</string>
 </resources>

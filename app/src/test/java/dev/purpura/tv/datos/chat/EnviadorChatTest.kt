@@ -8,6 +8,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -287,6 +288,42 @@ class EnviadorChatTest {
         assertFalse(texto.contains("tok-secreto"))
     }
 
+    private fun respuestaCortada() =
+        MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+
+    @Test
+    fun siLaConexionSeCortaTrasLeerElPostNoSeReenviaConConexionNueva() = runBlocking {
+        respuestasEnvio.add(respuestaCortada())
+
+        val resultado = crear().enviar("canal", "hola")
+
+        assertTrue(resultado is ResultadoEnvio.Error)
+        assertEquals(1, peticionesEnvio.get())
+    }
+
+    @Test
+    fun siLaConexionYaUsadaSeCortaTrasLeerElPostNoSeReenvia() = runBlocking {
+        val enviador = crear()
+        assertEquals(ResultadoEnvio.Enviado, enviador.enviar("canal", "uno"))
+        respuestasEnvio.add(respuestaCortada())
+
+        val resultado = enviador.enviar("canal", "dos")
+
+        assertTrue(resultado is ResultadoEnvio.Error)
+        assertEquals(2, peticionesEnvio.get())
+        assertEquals(1, peticionesUsuarios.get())
+    }
+
+    @Test
+    fun losCodigosDocumentadosDeDropReasonSeTraducen() = runBlocking {
+        for (codigo in listOf("user_banned", "automod_held", "slow_mode")) {
+            respuestasEnvio.add(
+                MockResponse(code = 200, body = """{"data":[{"is_sent":false,"drop_reason":{"code":"$codigo"}}]}"""),
+            )
+            assertEquals(ResultadoEnvio.Rechazado("m-$codigo"), crear().enviar("canal", "hola"))
+        }
+    }
+
     private companion object {
         val TEXTOS = TextosEnvio(
             textoVacio = "vacio",
@@ -295,7 +332,12 @@ class EnviadorChatTest {
             prohibido = "prohibido",
             errorRed = "red",
             errorServidor = "servidor",
-            motivos = mapOf("msg_duplicate" to "duplicado"),
+            motivos = mapOf(
+                "msg_duplicate" to "duplicado",
+                "user_banned" to "m-user_banned",
+                "automod_held" to "m-automod_held",
+                "slow_mode" to "m-slow_mode",
+            ),
         )
     }
 }

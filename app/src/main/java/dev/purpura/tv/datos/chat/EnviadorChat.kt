@@ -16,7 +16,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -71,6 +73,23 @@ class TextosEnvio(
                     "msg_channel_suspended" to texto(R.string.enviar_chat_motivo_canal_suspendido),
                     "msg_verified_email" to texto(R.string.enviar_chat_motivo_email_sin_verificar),
                     "msg_rejected" to automod,
+                    // Códigos documentados de drop_reason; los msg_* de arriba quedan de respaldo.
+                    "user_banned" to texto(R.string.enviar_chat_motivo_baneado),
+                    "user_warned" to texto(R.string.enviar_chat_motivo_aviso),
+                    "user_timed_out" to texto(R.string.enviar_chat_motivo_silenciado),
+                    "emote_only_mode" to texto(R.string.enviar_chat_motivo_solo_emotes),
+                    "slow_mode" to texto(R.string.enviar_chat_motivo_modo_lento),
+                    "followers_only_mode" to soloSeguidores,
+                    "subs_only_mode" to texto(R.string.enviar_chat_motivo_solo_suscriptores),
+                    "unique_mode" to texto(R.string.enviar_chat_motivo_mensaje_unico),
+                    "verified_account" to texto(R.string.enviar_chat_motivo_cuenta_verificada),
+                    "verified_phone_number" to texto(R.string.enviar_chat_motivo_telefono_verificado),
+                    "channel_settings" to texto(R.string.enviar_chat_motivo_ajustes_canal),
+                    "automod_held" to texto(R.string.enviar_chat_motivo_automod_retenido),
+                    "msg_bad_characters" to texto(R.string.enviar_chat_motivo_caracteres),
+                    "banned_email_alias" to texto(R.string.enviar_chat_motivo_correo_vetado),
+                    "banned_phone_alias" to texto(R.string.enviar_chat_motivo_telefono_vetado),
+                    "channel_suspended" to texto(R.string.enviar_chat_motivo_canal_suspendido),
                     "msg_rejected_mandatory" to automod,
                 ),
             )
@@ -172,8 +191,9 @@ class EnviadorChat(
         idRemitente: String,
         mensaje: String,
     ): Paso<ResultadoEnvio> {
-        val cuerpo = json.encodeToString(CuerpoEnvioDto(idCanal, idRemitente, mensaje))
-            .toRequestBody(JSON_MEDIA_TYPE)
+        val cuerpo = cuerpoUnicoIntento(
+            json.encodeToString(CuerpoEnvioDto(idCanal, idRemitente, mensaje)).toRequestBody(JSON_MEDIA_TYPE),
+        )
         val url = baseHelix.newBuilder().addPathSegments("chat/messages").build()
         val peticion = peticionBase(url, accessToken).post(cuerpo).build()
         val respuesta = ejecutar(peticion) ?: return Paso.Fin(ResultadoEnvio.Error(textos.errorRed))
@@ -195,6 +215,17 @@ class EnviadorChat(
         if (dato.isSent) return ResultadoEnvio.Enviado
         val codigo = dato.dropReason?.code?.trim()?.lowercase(Locale.ROOT)
         return ResultadoEnvio.Rechazado(textos.motivos[codigo] ?: textos.motivoGenerico)
+    }
+
+    /**
+     * OkHttp reenvía solo un POST repetible si la conexión se corta, y el mensaje podría salir
+     * dos veces. Con isOneShot solo reintenta si todavía no se envió nada.
+     */
+    private fun cuerpoUnicoIntento(base: RequestBody): RequestBody = object : RequestBody() {
+        override fun contentType() = base.contentType()
+        override fun contentLength() = base.contentLength()
+        override fun writeTo(sink: BufferedSink) = base.writeTo(sink)
+        override fun isOneShot() = true
     }
 
     private fun peticionBase(url: HttpUrl, accessToken: String): Request.Builder =

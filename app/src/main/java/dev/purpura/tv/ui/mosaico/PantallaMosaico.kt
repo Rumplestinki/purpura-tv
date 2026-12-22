@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -32,6 +34,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +69,9 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val FondoEtiqueta = Color(0xBD000000)
 private val FondoAvisoDegradacion = Color(0xEB1A1426)
@@ -362,7 +368,7 @@ private fun ContenedorMosaico(
 
         layout(anchoTotal, altoTotal) {
             colocables.forEach { (placeable, rect) ->
-                placeable.placeRelative(rect.x, rect.y)
+                placeable.place(rect.x, rect.y)
             }
         }
     }
@@ -440,6 +446,25 @@ private fun RecuadroVideoMosaico(
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val tiempoPulsacionLargaMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val scope = rememberCoroutineScope()
+    val onClickActual by rememberUpdatedState(onClick)
+    val onAbrirMenuActual by rememberUpdatedState(onAbrirMenu)
+    var pulsacionOkActiva by remember { mutableStateOf(false) }
+    var trabajoPulsacionLarga by remember { mutableStateOf<Job?>(null) }
+
+    fun cancelarPulsacionOk() {
+        trabajoPulsacionLarga?.cancel()
+        trabajoPulsacionLarga = null
+        pulsacionOkActiva = false
+    }
+
+    LaunchedEffect(habilitadoFoco) {
+        if (!habilitadoFoco) {
+            cancelarPulsacionOk()
+        }
+    }
+
     val forma = RoundedCornerShape(8.dp)
     val etiquetaCalidad = etiquetaCalidadSecundario(recuadro.calidadEfectiva)
     val descripcion = if (recuadro.esPrincipal) {
@@ -454,7 +479,7 @@ private fun RecuadroVideoMosaico(
 
     Surface(
         onClick = onClick,
-        onLongClick = onAbrirMenu,
+        onLongClick = null,
         modifier = modifier
             .fillMaxSize()
             .focusRequester(focusRequester)
@@ -466,16 +491,53 @@ private fun RecuadroVideoMosaico(
                 down = vecinosFoco.abajo
             }
             .onFocusChanged { estadoFoco ->
+                if (!estadoFoco.isFocused) {
+                    cancelarPulsacionOk()
+                }
                 onFocoCambiado(estadoFoco.isFocused)
             }
             .onPreviewKeyEvent { evento ->
-                if (onAbrirMenu != null && evento.key == Key.Menu) {
-                    if (evento.type == KeyEventType.KeyUp) {
-                        onAbrirMenu()
+                when {
+                    onAbrirMenuActual != null && evento.key == Key.Menu -> {
+                        if (evento.type == KeyEventType.KeyUp) {
+                            onAbrirMenuActual?.invoke()
+                        }
+                        true
                     }
-                    true
-                } else {
-                    false
+
+                    esTeclaConfirmacionMosaico(evento.key) -> {
+                        when (evento.type) {
+                            KeyEventType.KeyDown -> {
+                                if (evento.nativeKeyEvent.repeatCount == 0 && !pulsacionOkActiva) {
+                                    pulsacionOkActiva = true
+                                    if (onAbrirMenuActual != null) {
+                                        trabajoPulsacionLarga?.cancel()
+                                        trabajoPulsacionLarga = scope.launch {
+                                            delay(tiempoPulsacionLargaMs)
+                                            if (pulsacionOkActiva) {
+                                                pulsacionOkActiva = false
+                                                onAbrirMenuActual?.invoke()
+                                            }
+                                        }
+                                    }
+                                }
+                                true
+                            }
+
+                            KeyEventType.KeyUp -> {
+                                val eraPulsacionCorta = pulsacionOkActiva
+                                cancelarPulsacionOk()
+                                if (eraPulsacionCorta) {
+                                    onClickActual()
+                                }
+                                true
+                            }
+
+                            else -> false
+                        }
+                    }
+
+                    else -> false
                 }
             }
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
@@ -616,3 +678,6 @@ private fun RecuadroVideoMosaico(
         }
     }
 }
+
+private fun esTeclaConfirmacionMosaico(key: Key): Boolean =
+    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter

@@ -315,9 +315,18 @@ class MosaicoActivity : ComponentActivity() {
         trabajosBuffering.remove(login)?.cancel()
     }
 
+    @OptIn(UnstableApi::class)
+    private fun alturaActualVideo(player: ExoPlayer?): Int? {
+        if (player == null) return null
+        val alturaFormato = player.videoFormat?.height?.takeIf { it > 0 }
+        if (alturaFormato != null) return alturaFormato
+        return player.videoSize.height.takeIf { it > 0 }
+    }
+
     private fun ejecutarDegradacionSecundario(login: String) {
         cancelarTemporizadorBuffering(login)
-        when (val resultado = gestor.manejarFalloSecundario(login)) {
+        val alturaActual = alturaActualVideo(playersPorLogin[login])
+        when (val resultado = gestor.manejarFalloSecundario(login, alturaActual)) {
             ResultadoDegradacion.Ignorado -> Unit
 
             is ResultadoDegradacion.CalidadReducida -> {

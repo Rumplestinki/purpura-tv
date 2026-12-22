@@ -43,6 +43,7 @@ import dev.purpura.tv.player.mosaico.PosicionSecundarios
 import dev.purpura.tv.player.mosaico.RecuadroMosaico
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
 
 private val FondoPanelMenu = Color(0xF0121212)
 private val BordePanelMenu = Color(0x28FFFFFF)
@@ -65,7 +66,8 @@ internal fun MenuMosaicoPrincipal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.38f)),
+            .background(Color.Black.copy(alpha = 0.38f))
+            .ignorarOkHastaNuevaPulsacion(),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -157,7 +159,8 @@ internal fun SelectorCalidadSecundario(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f)),
+            .background(Color.Black.copy(alpha = 0.62f))
+            .ignorarOkHastaNuevaPulsacion(recuadro.login),
         contentAlignment = Alignment.Center,
     ) {
         Surface(

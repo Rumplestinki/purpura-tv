@@ -157,7 +157,10 @@ class GestorMosaico(
         actualizarEstadoRecuadro(login, EstadoRecuadro.Desconectado)
     }
 
-    fun manejarFalloSecundario(login: String): ResultadoDegradacion {
+    fun manejarFalloSecundario(
+        login: String,
+        alturaActualVideo: Int? = null,
+    ): ResultadoDegradacion {
         var resultado: ResultadoDegradacion = ResultadoDegradacion.Ignorado
         _estado.update { actual ->
             if (actual.principal?.login == login) {
@@ -175,6 +178,7 @@ class GestorMosaico(
             val siguienteCalidad = CalidadSecundario.siguienteEscalonInferior(
                 actual = calidadActual,
                 disponibles = secundario.calidadesDisponibles,
+                alturaActualVideo = alturaActualVideo,
             )
 
             if (siguienteCalidad != null) {

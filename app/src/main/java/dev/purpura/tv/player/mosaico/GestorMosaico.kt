@@ -9,12 +9,39 @@ import kotlinx.coroutines.flow.update
 class GestorMosaico(
     canalesIniciales: List<CanalMosaico>,
     posicionInicial: PosicionSecundarios = PosicionSecundarios.Derecha,
+    calidadInicialSecundarios: CalidadSecundario = CalidadSecundario.POR_DEFECTO,
     private val mensajeAvisoDegradacion: String = MENSAJE_AVISO_DEGRADACION,
+    private val crearAvisoBajadaCalidad: (String) -> String = { nombre ->
+        String.format(FORMATO_AVISO_BAJADA_CALIDAD, nombre)
+    },
 ) {
+    private var calidadInicialAplicada: Boolean =
+        calidadInicialSecundarios != CalidadSecundario.POR_DEFECTO
+
     private val _estado = MutableStateFlow(
-        construirEstadoInicial(canalesIniciales, posicionInicial),
+        construirEstadoInicial(canalesIniciales, posicionInicial, calidadInicialSecundarios),
     )
     val estado: StateFlow<EstadoMosaico> = _estado.asStateFlow()
+
+    fun aplicarCalidadInicialRecomendada(calidadInicial: CalidadSecundario) {
+        if (calidadInicialAplicada) return
+        calidadInicialAplicada = true
+        _estado.update { actual ->
+            val principalActualizado = actual.principal?.copy(calidadSecundario = calidadInicial)
+            val secundariosActualizados = actual.secundarios.map { secundario ->
+                val calidadAjustada = if (calidadInicial in secundario.calidadesDisponibles) {
+                    calidadInicial
+                } else {
+                    secundario.calidadSecundario
+                }
+                secundario.copy(calidadSecundario = calidadAjustada)
+            }
+            actual.copy(
+                principal = principalActualizado,
+                secundarios = secundariosActualizados,
+            )
+        }
+    }
 
     fun siguientePosicion(): PosicionSecundarios {
         var nueva = _estado.value.posicionSecundarios
@@ -110,6 +137,7 @@ class GestorMosaico(
                 this[indice] = secundario.copy(calidadSecundario = calidad)
             }
             aplicada = true
+            calidadInicialAplicada = true
             actual.copy(
                 secundarios = actualizados,
                 selectorCalidadLogin = null,
@@ -157,9 +185,40 @@ class GestorMosaico(
         actualizarEstadoRecuadro(login, EstadoRecuadro.Desconectado)
     }
 
+    fun degradarPorTirones(
+        alturasActualesPorLogin: Map<String, Int> = emptyMap(),
+    ): ResultadoDegradacion {
+        val estadoActual = _estado.value
+        val candidatosActivos = estadoActual.secundarios.filter { recuadro ->
+            recuadro.estado != EstadoRecuadro.Desconectado &&
+                recuadro.estado != EstadoRecuadro.Error
+        }
+        if (candidatosActivos.isEmpty()) return ResultadoDegradacion.Ignorado
+
+        val reducibles = candidatosActivos.filter { recuadro ->
+            CalidadSecundario.siguienteEscalonInferior(
+                actual = recuadro.calidadEfectiva,
+                disponibles = recuadro.calidadesDisponibles,
+                alturaActualVideo = alturasActualesPorLogin[recuadro.login],
+            ) != null
+        }
+
+        val grupoObjetivo = reducibles.ifEmpty { candidatosActivos }
+        val objetivo = grupoObjetivo.maxByOrNull { recuadro ->
+            resolucionEfectivaSecundario(recuadro, alturasActualesPorLogin)
+        } ?: return ResultadoDegradacion.Ignorado
+
+        return manejarFalloSecundario(
+            login = objetivo.login,
+            alturaActualVideo = alturasActualesPorLogin[objetivo.login],
+            marcarBuffering = false,
+        )
+    }
+
     fun manejarFalloSecundario(
         login: String,
         alturaActualVideo: Int? = null,
+        marcarBuffering: Boolean = true,
     ): ResultadoDegradacion {
         var resultado: ResultadoDegradacion = ResultadoDegradacion.Ignorado
         _estado.update { actual ->
@@ -182,17 +241,27 @@ class GestorMosaico(
             )
 
             if (siguienteCalidad != null) {
+                val nuevoEstado = if (marcarBuffering && secundario.estado != EstadoRecuadro.Reproduciendo) {
+                    EstadoRecuadro.Buffering
+                } else {
+                    secundario.estado
+                }
+                val aviso = crearAvisoBajadaCalidad(secundario.nombreVisible)
                 val actualizados = actual.secundarios.toMutableList().apply {
                     this[indice] = secundario.copy(
                         calidadSecundario = siguienteCalidad,
-                        estado = EstadoRecuadro.Buffering,
+                        estado = nuevoEstado,
                     )
                 }
                 resultado = ResultadoDegradacion.CalidadReducida(
                     login = login,
                     nuevaCalidad = siguienteCalidad,
+                    aviso = aviso,
                 )
-                actual.copy(secundarios = actualizados)
+                actual.copy(
+                    secundarios = actualizados,
+                    avisoDegradacion = aviso,
+                )
             } else {
                 val restantes = actual.secundarios.filterNot { it.login == login }
                 val nuevoSelector = if (actual.selectorCalidadLogin == login) {
@@ -241,9 +310,21 @@ class GestorMosaico(
         return actual.copy(secundarios = actualizados)
     }
 
+    private fun resolucionEfectivaSecundario(
+        recuadro: RecuadroMosaico,
+        alturasActualesPorLogin: Map<String, Int>,
+    ): Int {
+        val alturaReal = alturasActualesPorLogin[recuadro.login]?.takeIf { it > 0 }
+        return when (val calidad = recuadro.calidadEfectiva) {
+            CalidadSecundario.AUTO -> alturaReal ?: 1080
+            else -> calidad.altoMaximo ?: alturaReal ?: 480
+        }
+    }
+
     private fun construirEstadoInicial(
         canales: List<CanalMosaico>,
         posicionInicial: PosicionSecundarios,
+        calidadInicialSecundarios: CalidadSecundario,
     ): EstadoMosaico {
         val limpios = canales
             .filter { it.login.isNotBlank() }
@@ -259,13 +340,13 @@ class GestorMosaico(
         val principal = RecuadroMosaico(
             canal = limpios.first(),
             esPrincipal = true,
-            calidadSecundario = CalidadSecundario.POR_DEFECTO,
+            calidadSecundario = calidadInicialSecundarios,
         )
         val secundarios = limpios.drop(1).map { canal ->
             RecuadroMosaico(
                 canal = canal,
                 esPrincipal = false,
-                calidadSecundario = CalidadSecundario.POR_DEFECTO,
+                calidadSecundario = calidadInicialSecundarios,
             )
         }
         return EstadoMosaico(

@@ -19,9 +19,46 @@ class PreferenciasMosaico(
             .apply()
     }
 
+    fun leerMaxEstable(): Int? {
+        if (!preferencias.contains(CLAVE_MAX_ESTABLE)) return null
+        val valor = preferencias.getInt(CLAVE_MAX_ESTABLE, -1)
+        return valor.takeIf { it in MIN_DIRECTOS_MOSAICO..MAX_DIRECTOS_MOSAICO }
+    }
+
+    fun registrarFalloConDirectos(cantidadAntesDeQuitar: Int): Int {
+        val objetivo = (cantidadAntesDeQuitar - 1)
+            .coerceIn(MIN_DIRECTOS_MOSAICO, MAX_DIRECTOS_MOSAICO)
+        val actual = leerMaxEstable()
+        val nuevoMax = actual?.let { minOf(it, objetivo) } ?: objetivo
+        guardarMaxEstable(nuevoMax)
+        return nuevoMax
+    }
+
+    fun registrarEstabilidadConDirectos(cantidadEstable: Int): Int? {
+        if (cantidadEstable < MIN_DIRECTOS_MOSAICO) return leerMaxEstable()
+        val candidato = cantidadEstable.coerceIn(MIN_DIRECTOS_MOSAICO, MAX_DIRECTOS_MOSAICO)
+        val actual = leerMaxEstable()
+        if (actual != null && actual >= candidato) return actual
+        guardarMaxEstable(candidato)
+        return candidato
+    }
+
+    fun limpiarMaxEstable() {
+        preferencias.edit()
+            .remove(CLAVE_MAX_ESTABLE)
+            .apply()
+    }
+
+    private fun guardarMaxEstable(maxEstable: Int) {
+        preferencias.edit()
+            .putInt(CLAVE_MAX_ESTABLE, maxEstable.coerceIn(MIN_DIRECTOS_MOSAICO, MAX_DIRECTOS_MOSAICO))
+            .apply()
+    }
+
     companion object {
         const val NOMBRE_ARCHIVO = "purpura_mosaico"
         const val CLAVE_POSICION = "mosaico_posicion"
+        const val CLAVE_MAX_ESTABLE = "mosaico_max_estable"
 
         fun codificarPosicion(posicion: PosicionSecundarios): String = when (posicion) {
             PosicionSecundarios.Derecha -> "derecha"

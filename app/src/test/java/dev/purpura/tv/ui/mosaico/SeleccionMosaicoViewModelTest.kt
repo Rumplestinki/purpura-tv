@@ -97,4 +97,36 @@ class SeleccionMosaicoViewModelTest {
         assertEquals("canal_1", vm.estado.value.loginPrincipal)
         assertFalse(vm.estado.value.puedeVerMosaico)
     }
+
+    @Test
+    fun recomendacionMenorACuatroMuestraAvisoPeroNoBloqueaMarcarMas() {
+        val directos = (1..4).map(::directo)
+        val vm = SeleccionMosaicoViewModel(directos)
+
+        // Con 4 recomendados no sale aviso
+        assertEquals(4, vm.estado.value.maxRecomendado)
+        assertFalse(vm.estado.value.mostrarAvisoCapacidad)
+        assertFalse(vm.estado.value.superaRecomendacion)
+
+        // Con 2 recomendados muestra aviso informativo
+        vm.actualizarMaxRecomendado(2)
+        assertEquals(2, vm.estado.value.maxRecomendado)
+        assertTrue(vm.estado.value.mostrarAvisoCapacidad)
+        assertFalse(vm.estado.value.superaRecomendacion)
+
+        vm.alternarSeleccion("canal_1")
+        vm.alternarSeleccion("canal_2")
+        assertFalse(vm.estado.value.superaRecomendacion)
+
+        // Al marcar un tercero (más que 2), cambia el aviso pero NO bloquea la selección
+        vm.alternarSeleccion("canal_3")
+        assertEquals(3, vm.estado.value.cantidadSeleccionados)
+        assertTrue(vm.estado.value.superaRecomendacion)
+        assertTrue(vm.estado.value.puedeVerMosaico)
+
+        // Puede llegar a 4 igualmente
+        vm.alternarSeleccion("canal_4")
+        assertEquals(4, vm.estado.value.cantidadSeleccionados)
+        assertTrue(vm.estado.value.superaRecomendacion)
+    }
 }

@@ -3,6 +3,8 @@
     <string name="mosaico_boton">Mosaico</string>
     <string name="mosaico_seleccion_titulo">Mosaico</string>
     <string name="mosaico_seleccion_subtitulo">Elige entre 2 y 4 directos. El primero será el principal.</string>
+    <string name="mosaico_aviso_capacidad">Este aparato aguanta bien hasta %1$d directos</string>
+    <string name="mosaico_aviso_supera_capacidad">Con más de %1$d puede trabarse; bajaremos la calidad si hace falta</string>
     <string name="mosaico_contador_seleccion">%1$d/%2$d</string>
     <string name="mosaico_ver_boton">Ver mosaico</string>
     <string name="mosaico_insignia_principal">Principal</string>
@@ -17,6 +19,7 @@
     <string name="mosaico_cargando">Cargando…</string>
     <string name="mosaico_error_reproduccion">No se pudo reproducir</string>
     <string name="mosaico_aviso_degradacion">Este dispositivo no puede reproducir tantos directos; quitamos uno</string>
+    <string name="mosaico_aviso_bajada_calidad">Bajamos la calidad de %1$s para que no se trabe</string>
     <string name="mosaico_ayuda_secundario">OK: Principal · Menú / Mantener OK: Calidad</string>
     <string name="mosaico_menu_titulo">Opciones del mosaico</string>
     <string name="mosaico_opcion_posicion">Posición: %1$s</string>

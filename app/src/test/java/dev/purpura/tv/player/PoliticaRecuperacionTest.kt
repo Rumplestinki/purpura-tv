@@ -74,14 +74,40 @@ class PoliticaRecuperacionTest {
 
     @Test
     fun redYTimeoutSiguenSecuenciaCompletaHastaAgotarse() {
+        assertEquals(14, RETRASOS_RECUPERACION_RED_MS.size)
+        assertEquals(308_000L, RETRASOS_RECUPERACION_RED_MS.sum())
+
         val politicaDirecto = PoliticaRecuperacion(ahoraMs = { 0L })
-        val codigosRed = listOf(2000, 2001, 2004, CODIGO_ERROR_TIEMPO_AGOTADO, 2008, 2999)
+        val codigosRed = listOf(
+            2000,
+            2001,
+            2004,
+            CODIGO_ERROR_TIEMPO_AGOTADO,
+            2008,
+            2999,
+            2001,
+            2002,
+            2003,
+            2004,
+            2005,
+            2006,
+            CODIGO_ERROR_TIEMPO_AGOTADO,
+            2999,
+        )
         val esperadasDirecto = listOf(
             AccionRecuperacion.MismaUrl(esperaMs = 1_000L, volverAlDirecto = true),
             AccionRecuperacion.NuevaUrl(esperaMs = 2_000L),
             AccionRecuperacion.NuevaUrl(esperaMs = 5_000L),
             AccionRecuperacion.NuevaUrl(esperaMs = 10_000L),
             AccionRecuperacion.NuevaUrl(esperaMs = 20_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
+            AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
             AccionRecuperacion.NuevaUrl(esperaMs = 30_000L),
         )
 
@@ -179,10 +205,9 @@ class PoliticaRecuperacionTest {
     @Test
     fun clipNuncaPideUrlNuevaNiConHttpCaducadoNiDesdeElSegundoIntento() {
         val politica = PoliticaRecuperacion(ahoraMs = { 0L })
-        val httpPorIntento = listOf(403, 404, 410, 500, null, 403)
-        val retrasosEsperados = listOf(1_000L, 2_000L, 5_000L, 10_000L, 20_000L, 30_000L)
+        val httpPorIntento = listOf(403, 404, 410, 500, null, 403, 404, 410, 500, null, 403, 404, 410, 500)
 
-        httpPorIntento.zip(retrasosEsperados).forEach { (codigoHttp, espera) ->
+        httpPorIntento.zip(RETRASOS_RECUPERACION_RED_MS).forEach { (codigoHttp, espera) ->
             assertEquals(
                 AccionRecuperacion.MismaUrl(esperaMs = espera, volverAlDirecto = false),
                 politica.decidirAnteError(
@@ -265,15 +290,14 @@ class PoliticaRecuperacionTest {
         runCurrent()
         assertEquals(2, controlador.intentosRed)
 
-        // Completa los 10 s restantes hasta cumplir 30 s seguidos reproduciendo -> reinicia a cero.
+        // Completa los 10 s restantes hasta cumplir 30 s seguidos reproduciendo: el siguiente fallo
+        // reinicia a cero antes de contar y vuelve a empezar en el intento 1 (1 s con misma URL).
         advanceTimeBy(10_000L)
         runCurrent()
-        assertEquals(0, controlador.intentosRed)
-        assertEquals(0, controlador.atrasosDirecto)
-
-        // Un fallo posterior vuelve a empezar en el intento 1 (1 s con misma URL).
         mismasUrls.clear()
         assertTrue(controlador.manejarError(codigoError = 2001))
+        assertEquals(1, controlador.intentosRed)
+        assertEquals(0, controlador.atrasosDirecto)
         advanceTimeBy(1_000L)
         runCurrent()
         assertEquals(listOf(true), mismasUrls)
@@ -303,9 +327,24 @@ class PoliticaRecuperacionTest {
             politica = PoliticaRecuperacion(ahoraMs = { testScheduler.currentTime }),
         )
 
-        // HTTP 403 dispara resolución desde el primer intento y encadena 1, 2, 5, 10, 20 y 30 s.
+        // HTTP 403 dispara resolución desde el primer intento y encadena los 14 intentos (308 s).
         assertTrue(controladorAgotado.manejarError(codigoError = 2004, codigoHttp = 403))
-        val acumuladoEsperado = listOf(1_000L, 3_000L, 8_000L, 18_000L, 38_000L, 68_000L)
+        val acumuladoEsperado = listOf(
+            1_000L,
+            3_000L,
+            8_000L,
+            18_000L,
+            38_000L,
+            68_000L,
+            98_000L,
+            128_000L,
+            158_000L,
+            188_000L,
+            218_000L,
+            248_000L,
+            278_000L,
+            308_000L,
+        )
         for (espera in RETRASOS_RECUPERACION_RED_MS) {
             advanceTimeBy(espera)
             runCurrent()
@@ -419,7 +458,7 @@ class PoliticaRecuperacionTest {
     }
 
     @Test
-    fun cancelarDetieneEsperaYTemporizadorDeEstabilidad() = runTest {
+    fun cancelarDetieneEsperaYReiniciaContadores() = runTest {
         val origen = OrigenStream.Directo("canal_x")
         var reintentos = 0
         val controlador = ControladorRecuperacion(

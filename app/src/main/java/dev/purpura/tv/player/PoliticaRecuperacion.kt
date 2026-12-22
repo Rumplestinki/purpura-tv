@@ -24,13 +24,21 @@ val RANGO_ERROR_RED: IntRange = 2000..2999
 /** Códigos HTTP que suelen indicar URL firmada caducada o revocada. */
 val CODIGOS_HTTP_URL_CADUCADA: Set<Int> = setOf(403, 404, 410)
 
-/** Esperas progresivas ante fallos de red antes de rendirse. */
+/** Esperas progresivas ante fallos de red antes de rendirse (14 intentos, 308 s en total). */
 val RETRASOS_RECUPERACION_RED_MS: List<Long> = listOf(
     1_000L,
     2_000L,
     5_000L,
     10_000L,
     20_000L,
+    30_000L,
+    30_000L,
+    30_000L,
+    30_000L,
+    30_000L,
+    30_000L,
+    30_000L,
+    30_000L,
     30_000L,
 )
 
@@ -94,9 +102,6 @@ class PoliticaRecuperacion(
 
     private var inicioReproduccionEstableMs: Long? = null
 
-    val tieneContadoresActivos: Boolean
-        get() = intentosRed > 0 || atrasosDirecto > 0
-
     fun alCambiarReproduciendo(reproduciendo: Boolean) {
         if (reproduciendo) {
             if (inicioReproduccionEstableMs == null) {
@@ -112,17 +117,10 @@ class PoliticaRecuperacion(
     fun actualizarEstabilidad(): Boolean {
         val inicio = inicioReproduccionEstableMs ?: return false
         if (ahoraMs() - inicio >= tiempoEstabilidadMs) {
-            confirmarEstabilidad()
+            reiniciar()
             return true
         }
         return false
-    }
-
-    /** Confirma la estabilidad cuando un temporizador externo completó la ventana continua. */
-    fun confirmarEstabilidad() {
-        intentosRed = 0
-        atrasosDirecto = 0
-        inicioReproduccionEstableMs = null
     }
 
     fun decidirAnteError(
@@ -191,8 +189,8 @@ class PoliticaRecuperacion(
 }
 
 /**
- * Coordina las esperas de recuperación, la renovación de URL y el temporizador de estabilidad de
- * 30 s, comprobando siempre que el origen siga siendo el actual antes de tocar el reproductor.
+ * Coordina las esperas de recuperación y la renovación de URL, comprobando siempre que el origen
+ * siga siendo el actual antes de tocar el reproductor.
  */
 class ControladorRecuperacion(
     private val scope: CoroutineScope,
@@ -202,14 +200,12 @@ class ControladorRecuperacion(
     private val onNuevaUrlDisponible: (origen: OrigenStream, resultado: ResultadoStream.Disponible) -> Unit,
     private val onErrorTerminal: (origen: OrigenStream, resultado: ResultadoTerminalRecuperacion) -> Unit,
     private val politica: PoliticaRecuperacion = PoliticaRecuperacion(),
-    private val tiempoEstabilidadMs: Long = TIEMPO_ESTABILIDAD_RECUPERACION_MS,
     private val esperar: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val _reconectando = MutableStateFlow(false)
     val reconectando: StateFlow<Boolean> = _reconectando.asStateFlow()
 
     private var trabajoReintento: Job? = null
-    private var trabajoEstabilidad: Job? = null
     private var generacion: Long = 0L
 
     val intentosRed: Int
@@ -227,7 +223,6 @@ class ControladorRecuperacion(
         if (trabajoReintento?.isActive == true) {
             return true
         }
-        cancelarEstabilidad()
         val origen = origenActual()
         val accion = politica.decidirAnteError(
             codigoError = codigoError,
@@ -266,40 +261,19 @@ class ControladorRecuperacion(
         }
     }
 
-    /** Arranca o cancela el temporizador de 30 s continuos de reproducción real. */
+    /** Registra la reproducción real para la ventana de estabilidad de 30 s. */
     fun alCambiarReproduciendo(reproduciendo: Boolean) {
         politica.alCambiarReproduciendo(reproduciendo)
-        if (reproduciendo) {
-            if (trabajoReintento?.isActive != true) {
-                _reconectando.value = false
-            }
-            if (politica.tieneContadoresActivos && trabajoEstabilidad?.isActive != true) {
-                val origen = origenActual()
-                val generacionEsperada = generacion
-                trabajoEstabilidad = scope.launch {
-                    val esteTrabajo = coroutineContext[Job]
-                    try {
-                        esperar(tiempoEstabilidadMs)
-                        if (!sigueVigente(origen, generacionEsperada)) return@launch
-                        politica.confirmarEstabilidad()
-                    } finally {
-                        if (trabajoEstabilidad === esteTrabajo) {
-                            trabajoEstabilidad = null
-                        }
-                    }
-                }
-            }
-        } else {
-            cancelarEstabilidad()
+        if (reproduciendo && trabajoReintento?.isActive != true) {
+            _reconectando.value = false
         }
     }
 
-    /** Cancela esperas, estabilidad y contadores (al salir, cambiar de contenido, cerrar o reintentar). */
+    /** Cancela esperas y reinicia contadores (al salir, cambiar de contenido, cerrar o reintentar). */
     fun cancelar() {
         generacion += 1L
         trabajoReintento?.cancel()
         trabajoReintento = null
-        cancelarEstabilidad()
         politica.reiniciar()
         _reconectando.value = false
     }
@@ -416,15 +390,9 @@ class ControladorRecuperacion(
     ) {
         if (!sigueVigente(origen, generacionEsperada)) return
         trabajoReintento = null
-        cancelarEstabilidad()
         politica.reiniciar()
         _reconectando.value = false
         onErrorTerminal(origen, resultado)
-    }
-
-    private fun cancelarEstabilidad() {
-        trabajoEstabilidad?.cancel()
-        trabajoEstabilidad = null
     }
 
     private fun sigueVigente(origenEsperado: OrigenStream, generacionEsperada: Long): Boolean =

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mosaico_agregar_titulo">Agregar directo</string>
+    <string name="mosaico_agregar_buscar_placeholder">Buscar canal</string>
+    <string name="mosaico_agregar_aviso_max">Con más de %1$d puede trabarse; bajaremos la calidad si hace falta</string>
+    <string name="mosaico_agregar_cargando">Cargando canales…</string>
+    <string name="mosaico_agregar_nadie_en_vivo">Ninguno de tus canales está en vivo. Prueba a buscar uno</string>
+    <string name="mosaico_agregar_sin_resultados">No se encontraron canales en vivo</string>
+    <string name="mosaico_agregar_sin_sesion">Inicia sesión con tu cuenta de Twitch para agregar directos</string>
+    <string name="mosaico_agregar_sesion_caducada">Tu sesión ha caducado. Vuelve a iniciar sesión en Ajustes</string>
+    <string name="mosaico_agregar_reintentar">Reintentar</string>
+    <string name="mosaico_agregar_espectadores">%1$s espectadores</string>
+</resources>

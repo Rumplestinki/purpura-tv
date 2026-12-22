@@ -32,6 +32,7 @@ internal interface FuenteBusquedaHelix {
         accessToken: String,
         consulta: String,
         cursor: String? = null,
+        soloEnVivo: Boolean = false,
     ): ResultadoHelix<PaginaCanalesBusqueda>
 
     suspend fun buscarCategorias(
@@ -65,10 +66,12 @@ class RepositorioBusqueda internal constructor(
                 accessToken: String,
                 consulta: String,
                 cursor: String?,
+                soloEnVivo: Boolean,
             ): ResultadoHelix<PaginaCanalesBusqueda> = clienteHelix.buscarCanales(
                 accessToken = accessToken,
                 consulta = consulta,
                 cursor = cursor,
+                soloEnVivo = soloEnVivo,
             )
 
             override suspend fun buscarCategorias(
@@ -164,6 +167,48 @@ class RepositorioBusqueda internal constructor(
             ResultadoBusqueda.Error(mensajeLimiteExcedido)
         } else {
             ResultadoBusqueda.Error(mensajeError)
+        }
+    }
+
+    suspend fun buscarCanalesEnVivo(consulta: String): ResultadoBusqueda {
+        if (proveedorSesion.estadoActual !is EstadoSesion.Conectado) {
+            return ResultadoBusqueda.SinSesion
+        }
+
+        val consultaLimpia = consulta.trim()
+        val tokenInicial = proveedorSesion.tokenVigente()
+        if (tokenInicial.isNullOrBlank()) {
+            return ResultadoBusqueda.SesionCaducada
+        }
+
+        var resCanales = fuenteHelix.buscarCanales(
+            accessToken = tokenInicial,
+            consulta = consultaLimpia,
+            soloEnVivo = true,
+        )
+
+        if (resCanales is ResultadoHelix.NoAutorizado) {
+            val tokenRenovado = proveedorSesion.tokenVigente()
+            if (tokenRenovado.isNullOrBlank()) {
+                return ResultadoBusqueda.SesionCaducada
+            }
+            resCanales = fuenteHelix.buscarCanales(
+                accessToken = tokenRenovado,
+                consulta = consultaLimpia,
+                soloEnVivo = true,
+            )
+        }
+
+        return when (val resultado = resCanales) {
+            is ResultadoHelix.Ok -> ResultadoBusqueda.Ok(
+                canales = resultado.datos.canales
+                    .distinctBy { it.login.lowercase() }
+                    .sortedByDescending { it.enVivo },
+                categorias = emptyList(),
+            )
+            ResultadoHelix.NoAutorizado -> ResultadoBusqueda.SesionCaducada
+            is ResultadoHelix.LimiteExcedido -> ResultadoBusqueda.Error(mensajeLimiteExcedido)
+            is ResultadoHelix.Error -> ResultadoBusqueda.Error(mensajeError)
         }
     }
 

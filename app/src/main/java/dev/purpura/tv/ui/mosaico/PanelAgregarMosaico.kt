@@ -307,8 +307,8 @@ private fun ContenidoPanelAgregarMosaico(
     }
 
     BackHandler {
-        when {
-            tecladoVisible || editandoCampo -> {
+        when (accionAtrasPanelAgregar(tecladoVisible = tecladoVisible, consulta = consulta)) {
+            AccionAtrasPanelAgregar.CerrarTeclado -> {
                 keyboardController?.hide()
                 volverFocoACampoAlSalirEdicion = true
                 campoEnfocadoEnEdicionActual = false
@@ -316,13 +316,19 @@ private fun ContenidoPanelAgregarMosaico(
                 solicitudFocoCampo++
             }
 
-            consulta.isNotEmpty() -> {
+            AccionAtrasPanelAgregar.LimpiarConsulta -> {
+                if (editandoCampo) {
+                    keyboardController?.hide()
+                    volverFocoACampoAlSalirEdicion = true
+                    campoEnfocadoEnEdicionActual = false
+                    editandoCampo = false
+                }
                 loginEnfocado = null
                 onLimpiarConsulta()
                 solicitudFocoCampo++
             }
 
-            else -> onCerrar()
+            AccionAtrasPanelAgregar.CerrarPanel -> onCerrar()
         }
     }
 
@@ -478,3 +484,18 @@ internal fun debeSalirDeEdicionAlPerderFoco(
     editando: Boolean,
     tuvoFocoEnEdicion: Boolean,
 ): Boolean = editando && tuvoFocoEnEdicion
+
+internal enum class AccionAtrasPanelAgregar {
+    CerrarTeclado,
+    LimpiarConsulta,
+    CerrarPanel,
+}
+
+internal fun accionAtrasPanelAgregar(
+    tecladoVisible: Boolean,
+    consulta: String,
+): AccionAtrasPanelAgregar = when {
+    tecladoVisible -> AccionAtrasPanelAgregar.CerrarTeclado
+    consulta.isNotEmpty() -> AccionAtrasPanelAgregar.LimpiarConsulta
+    else -> AccionAtrasPanelAgregar.CerrarPanel
+}

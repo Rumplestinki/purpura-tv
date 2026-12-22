@@ -109,6 +109,10 @@ internal fun ContenidoListaAgregarMosaico(
                 mensaje = stringResource(R.string.mosaico_agregar_sin_resultados),
             )
 
+            EstadoAgregarMosaico.YaEnMosaico -> EstadoMensajePanel(
+                mensaje = stringResource(R.string.mosaico_agregar_ya_en_mosaico),
+            )
+
             EstadoAgregarMosaico.SinSesion -> EstadoMensajePanel(
                 mensaje = stringResource(R.string.mosaico_agregar_sin_sesion),
             )

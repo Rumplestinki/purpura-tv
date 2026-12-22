@@ -66,6 +66,7 @@ class RepositorioBusquedaTest {
         assertEquals(listOf("516575"), resultado.categorias.map { it.id })
         assertEquals(1, helix.llamadasCanales)
         assertEquals(1, helix.llamadasCategorias)
+        assertEquals(listOf(false), helix.soloEnVivoRecibidos)
     }
 
     @Test
@@ -247,6 +248,122 @@ class RepositorioBusquedaTest {
         assertEquals(ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_LIMITE_EXCEDIDO), res2)
     }
 
+    @Test
+    fun buscarCanalesEnVivoSoloPideCanalesConLiveOnlyYSinCategorias() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        )
+        val helix = HelixBusquedaFalso(
+            respuestaCanales = { _, consulta, _ ->
+                assertEquals("minecraft", consulta)
+                ResultadoHelix.Ok(
+                    PaginaCanalesBusqueda(
+                        canales = listOf(
+                            canal("1", "spreen", enVivo = true),
+                            canal("2", "SPREEN", enVivo = true),
+                            canal("3", "elrichmc", enVivo = true),
+                        ),
+                        cursorSiguiente = null,
+                    ),
+                )
+            },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        val repo = RepositorioBusqueda(proveedorSesion = proveedor, fuenteHelix = helix)
+
+        val resultado = repo.buscarCanalesEnVivo("  minecraft  ") as ResultadoBusqueda.Ok
+
+        assertEquals(listOf("spreen", "elrichmc"), resultado.canales.map { it.login })
+        assertTrue(resultado.categorias.isEmpty())
+        assertEquals(1, helix.llamadasCanales)
+        assertEquals(0, helix.llamadasCategorias)
+        assertEquals(listOf(true), helix.soloEnVivoRecibidos)
+    }
+
+    @Test
+    fun buscarCanalesEnVivoRenuevaTokenUnaVezSiCaducoYDevuelveSesionCaducadaSiPersiste() = runTest {
+        val proveedorOk = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_viejo", "token_nuevo")),
+        )
+        val helixOk = HelixBusquedaFalso(
+            respuestaCanales = { token, _, _ ->
+                if (token == "token_viejo") {
+                    ResultadoHelix.NoAutorizado
+                } else {
+                    ResultadoHelix.Ok(PaginaCanalesBusqueda(listOf(canal("1", "rubius", enVivo = true)), null))
+                }
+            },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        val resOk = RepositorioBusqueda(proveedorOk, helixOk).buscarCanalesEnVivo("rubius") as ResultadoBusqueda.Ok
+
+        assertEquals(listOf("rubius"), resOk.canales.map { it.login })
+        assertTrue(resOk.categorias.isEmpty())
+        assertEquals(2, proveedorOk.solicitudesToken)
+        assertEquals(2, helixOk.llamadasCanales)
+        assertEquals(0, helixOk.llamadasCategorias)
+        assertEquals(listOf(true, true), helixOk.soloEnVivoRecibidos)
+
+        val proveedorCaducado = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_1", "token_2", "token_3")),
+        )
+        val helixCaducado = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> ResultadoHelix.NoAutorizado },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        val resCaducado = RepositorioBusqueda(proveedorCaducado, helixCaducado).buscarCanalesEnVivo("rubius")
+
+        assertEquals(ResultadoBusqueda.SesionCaducada, resCaducado)
+        assertEquals(2, proveedorCaducado.solicitudesToken)
+        assertEquals(2, helixCaducado.llamadasCanales)
+        assertEquals(0, helixCaducado.llamadasCategorias)
+    }
+
+    @Test
+    fun buscarCanalesEnVivoManejaSinSesionLimiteYErrorComoBuscar() = runTest {
+        val proveedorSinSesion = SesionFalsa(
+            estadoActual = EstadoSesion.SinSesion(),
+            tokens = ArrayDeque(listOf("no_usar")),
+        )
+        val helixSinSesion = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> error("No debe buscar sin sesión") },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        assertEquals(
+            ResultadoBusqueda.SinSesion,
+            RepositorioBusqueda(proveedorSinSesion, helixSinSesion).buscarCanalesEnVivo("ibai"),
+        )
+        assertEquals(0, proveedorSinSesion.solicitudesToken)
+        assertEquals(0, helixSinSesion.llamadasCanales)
+
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok", "token_ok")),
+        )
+        val helix429 = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> ResultadoHelix.LimiteExcedido(15L) },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        assertEquals(
+            ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_LIMITE_EXCEDIDO),
+            RepositorioBusqueda(proveedor, helix429).buscarCanalesEnVivo("test"),
+        )
+        assertEquals(0, helix429.llamadasCategorias)
+
+        val helix500 = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> ResultadoHelix.Error("500") },
+            respuestaCategorias = { _, _, _ -> error("No debe pedir categorías") },
+        )
+        assertEquals(
+            ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_ERROR_GENERICO),
+            RepositorioBusqueda(proveedor, helix500).buscarCanalesEnVivo("test"),
+        )
+        assertEquals(0, helix500.llamadasCategorias)
+    }
+
     private fun canal(id: String, login: String, enVivo: Boolean) = CanalBusqueda(
         id = id,
         login = login,
@@ -288,13 +405,16 @@ class RepositorioBusquedaTest {
             private set
         var llamadasCategorias: Int = 0
             private set
+        val soloEnVivoRecibidos: MutableList<Boolean> = mutableListOf()
 
         override suspend fun buscarCanales(
             accessToken: String,
             consulta: String,
             cursor: String?,
+            soloEnVivo: Boolean,
         ): ResultadoHelix<PaginaCanalesBusqueda> {
             llamadasCanales++
+            soloEnVivoRecibidos.add(soloEnVivo)
             return respuestaCanales(accessToken, consulta, cursor)
         }
 

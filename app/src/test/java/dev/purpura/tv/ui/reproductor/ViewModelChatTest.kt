@@ -1,5 +1,8 @@
 package dev.purpura.tv.ui.reproductor
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -11,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -185,5 +189,111 @@ class ViewModelChatTest {
         assertEquals(ModoChat.OCULTO, guardado)
         assertEquals(ModoChat.LADO_A_LADO, viewModel.ciclarModo())
         assertEquals(ModoChat.LADO_A_LADO, guardado)
+    }
+
+    @Test
+    fun mantenerChatMientrasIniciadoDesconectaEnOnStopYReconectaEnOnStartSinPerderModo() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>()
+        var conexiones = 0
+        var cancelaciones = 0
+        var modoGuardado = ModoChat.LADO_A_LADO
+        val preferencias = object : PreferenciasModoChat {
+            override fun leer(): ModoChat = modoGuardado
+            override fun guardar(modo: ModoChat) {
+                modoGuardado = modo
+            }
+        }
+        val viewModel = ViewModelChat(
+            fuenteEventos = {
+                conexiones++
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones++
+                    }
+                }
+            },
+            preferenciasModo = preferencias,
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
+        val trabajo = launch {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canal",
+                debeConectar = true,
+            )
+        }
+        advanceUntilIdle()
+        assertEquals(0, conexiones)
+
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+        assertEquals(1, conexiones)
+        assertEquals(0, cancelaciones)
+
+        // El usuario cambia el modo de chat antes de ir a segundo plano
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.ciclarModo())
+
+        // Al pulsar Inicio (onStop) se desconecta sin perder el modo elegido
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+        assertEquals(ModoChat.SUPERPUESTO, modoGuardado)
+
+        // Al volver (onStart) reconecta y conserva el modo elegido
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+        assertEquals(2, conexiones)
+        assertEquals(1, cancelaciones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+
+        // Al salir de la pantalla (cancelar el efecto) vuelve a desconectar
+        trabajo.cancel()
+        advanceUntilIdle()
+        assertEquals(2, cancelaciones)
+    }
+
+    @Test
+    fun mantenerChatMientrasIniciadoDesconectaSiNoDebeConectarSinPerderModo() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>()
+        var conexiones = 0
+        var cancelaciones = 0
+        val viewModel = ViewModelChat(
+            fuenteEventos = {
+                conexiones++
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones++
+                    }
+                }
+            },
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+        viewModel.conectar("canal")
+        viewModel.ciclarModo()
+        advanceUntilIdle()
+        assertEquals(1, conexiones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+
+        mantenerChatMientrasIniciado(
+            lifecycle = owner.lifecycle,
+            viewModelChat = viewModel,
+            canal = "canal",
+            debeConectar = false,
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, cancelaciones)
+        assertEquals(1, conexiones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
     }
 }

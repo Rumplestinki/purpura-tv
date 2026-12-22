@@ -165,12 +165,14 @@ class BuscarViewModel internal constructor(
 
             is EstadoSesion.Conectado -> {
                 val estadoActual = _estado.value
-                if (estadoActual is EstadoBusqueda.SinSesion || estadoActual is EstadoBusqueda.SesionCaducada) {
-                    if (_consulta.value.trim().length >= LONGITUD_MIN_CONSULTA) {
-                        buscarAhora()
-                    } else {
-                        _estado.value = EstadoBusqueda.Inicial
-                    }
+                val tieneConsultaValida = _consulta.value.trim().length >= LONGITUD_MIN_CONSULTA
+                val yaResuelta = estadoActual is EstadoBusqueda.Resultados ||
+                    estadoActual is EstadoBusqueda.SinResultados ||
+                    estadoActual is EstadoBusqueda.Cargando
+                if (tieneConsultaValida) {
+                    if (!yaResuelta) buscarAhora()
+                } else if (estadoActual is EstadoBusqueda.SinSesion || estadoActual is EstadoBusqueda.SesionCaducada) {
+                    _estado.value = EstadoBusqueda.Inicial
                 }
             }
 

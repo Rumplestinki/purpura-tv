@@ -210,6 +210,72 @@ class BuscarViewModelTest {
         assertEquals(EstadoBusqueda.SinSesion, viewModel.estado.value)
     }
 
+    @Test
+    fun consultaEscritaMientrasRestauraBuscaUnaVezAlConectar() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Restaurando)
+        val consultas = mutableListOf<String>()
+        val viewModel = BuscarViewModel(
+            estadoSesion = sesion,
+            buscarEnRepositorio = { consulta ->
+                consultas.add(consulta)
+                ResultadoBusqueda.Ok(listOf(canal("1", "ibai", enVivo = true)), emptyList())
+            },
+            almacenRecientes = AlmacenRecientesMemoria(),
+        )
+        runCurrent()
+
+        viewModel.actualizarConsulta("ibai")
+        advanceTimeBy(500)
+        runCurrent()
+        assertTrue(consultas.isEmpty())
+
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertEquals(listOf("ibai"), consultas)
+        assertTrue(viewModel.estado.value is EstadoBusqueda.Resultados)
+
+        // Un refresco de sesión con resultados en pantalla no repite la búsqueda.
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "101")
+        runCurrent()
+        assertEquals(listOf("ibai"), consultas)
+    }
+
+    @Test
+    fun recienteElegidoMientrasRestauraBuscaAlConectarYSinConsultaNoPide() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Restaurando)
+        val consultas = mutableListOf<String>()
+        val viewModel = BuscarViewModel(
+            estadoSesion = sesion,
+            buscarEnRepositorio = { consulta ->
+                consultas.add(consulta)
+                ResultadoBusqueda.Ok(listOf(canal("1", "ibai", enVivo = true)), emptyList())
+            },
+            almacenRecientes = AlmacenRecientesMemoria(listOf("ibai")),
+        )
+        runCurrent()
+        viewModel.seleccionarReciente("ibai")
+        runCurrent()
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertEquals(listOf("ibai"), consultas)
+
+        val sesionVacia = MutableStateFlow<EstadoSesion>(EstadoSesion.Restaurando)
+        val otras = mutableListOf<String>()
+        val vmVacio = BuscarViewModel(
+            estadoSesion = sesionVacia,
+            buscarEnRepositorio = { c ->
+                otras.add(c)
+                ResultadoBusqueda.Ok(emptyList(), emptyList())
+            },
+            almacenRecientes = AlmacenRecientesMemoria(),
+        )
+        runCurrent()
+        sesionVacia.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertTrue(otras.isEmpty())
+        assertEquals(EstadoBusqueda.Inicial, vmVacio.estado.value)
+    }
+
     private fun canal(id: String, login: String, enVivo: Boolean) = CanalBusqueda(
         id = id,
         login = login,

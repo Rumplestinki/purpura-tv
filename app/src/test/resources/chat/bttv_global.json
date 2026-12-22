@@ -1,0 +1,22 @@
+[
+  {
+    "id": "bttv-global-1",
+    "code": "PrioridadComun",
+    "imageType": "png"
+  },
+  {
+    "id": "bttv-global-2",
+    "code": "ColisionGlobal",
+    "imageType": "png"
+  },
+  {
+    "id": "bttv-global-3",
+    "code": "ColisionBttvFfzGlobal",
+    "imageType": "gif"
+  },
+  {
+    "id": "bttv-global-4",
+    "code": "SoloGlobalBttv",
+    "imageType": "png"
+  }
+]

@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.canal
 
 import dev.purpura.tv.datos.helix.Clip
+import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.PerfilCanal
 import dev.purpura.tv.datos.helix.Vod
 import java.time.Instant
@@ -12,6 +13,7 @@ enum class PestanaCanal {
     Videos,
     Clips,
     AcercaDe,
+    Proximos,
 }
 
 sealed interface EstadoListaCanal<out T> {
@@ -43,9 +45,14 @@ data class EstadoCanal(
     val pestanaActiva: PestanaCanal = PestanaCanal.Videos,
     val vods: EstadoListaCanal<Vod> = EstadoListaCanal.Cargando,
     val clips: EstadoListaCanal<Clip> = EstadoListaCanal.Cargando,
-)
+    val proximos: EstadoListaCanal<DirectoProgramado> = EstadoListaCanal.Cargando,
+) {
+    /** La pestaña «Próximos» solo existe con al menos un directo por venir. */
+    val mostrarProximos: Boolean
+        get() = proximos is EstadoListaCanal.Lista
+}
 
-private val LOCALE_ES = Locale.forLanguageTag("es")
+internal val LOCALE_ES = Locale.forLanguageTag("es")
 private val FORMATO_FECHA_CORTA = DateTimeFormatter.ofPattern("d MMM yyyy", LOCALE_ES)
 private val FORMATO_FECHA_LARGA = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", LOCALE_ES)
 

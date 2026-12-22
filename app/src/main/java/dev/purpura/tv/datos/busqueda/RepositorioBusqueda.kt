@@ -145,7 +145,10 @@ class RepositorioBusqueda internal constructor(
 
         val canalesOk = (resCanales as? ResultadoHelix.Ok)?.datos?.canales
         val categoriasOk = (resCategorias as? ResultadoHelix.Ok)?.datos?.categorias
-        if (canalesOk != null || categoriasOk != null) {
+        val algunaFallo = canalesOk == null || categoriasOk == null
+        val hayResultados = !canalesOk.isNullOrEmpty() || !categoriasOk.isNullOrEmpty()
+        // Si una petición falló y la otra vino vacía no se puede afirmar que no hay resultados.
+        if ((canalesOk != null || categoriasOk != null) && (hayResultados || !algunaFallo)) {
             val canalesOrdenados = canalesOk.orEmpty()
                 .distinctBy { it.login.lowercase() }
                 .sortedByDescending { it.enVivo }

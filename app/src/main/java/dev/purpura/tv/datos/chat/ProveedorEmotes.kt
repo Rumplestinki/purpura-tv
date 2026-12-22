@@ -11,7 +11,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import kotlin.coroutines.coroutineContext
+
+data class ResultadoCargaEmotes(
+    val huboFalloPasajero: Boolean,
+)
 
 open class ProveedorEmotes(
     private val cliente: OkHttpClient,
@@ -29,6 +34,8 @@ open class ProveedorEmotes(
         isLenient = true
         coerceInputValues = true
     }
+
+    private val bloqueoCanal = Any()
 
     @Volatile
     private var idCanalActual: String? = null
@@ -51,41 +58,80 @@ open class ProveedorEmotes(
     @Volatile
     private var globalesFfz: Map<String, Segmento.Emote> = emptyMap()
 
+    private sealed interface ResultadoDescarga {
+        data class Exito(val cuerpo: String) : ResultadoDescarga
+        data object NoEncontrado : ResultadoDescarga
+        data object FalloPasajero : ResultadoDescarga
+        data object ErrorPermanente : ResultadoDescarga
+    }
+
+    private sealed interface ResultadoFuente {
+        data class Cargado(val emotes: Map<String, Segmento.Emote>) : ResultadoFuente
+        data object SinDatos : ResultadoFuente
+        data object FalloPasajero : ResultadoFuente
+    }
+
     open suspend fun cargarGlobales() = coroutineScope {
         val tarea7Tv = async(dispatcherIo) { cargar7TvGlobal() }
         val tareaBttv = async(dispatcherIo) { cargarBttvGlobal() }
         val tareaFfz = async(dispatcherIo) { cargarFfzGlobal() }
 
-        tarea7Tv.await()?.let { globales7Tv = it }
-        tareaBttv.await()?.let { globalesBttv = it }
-        tareaFfz.await()?.let { globalesFfz = it }
+        (tarea7Tv.await() as? ResultadoFuente.Cargado)?.let { globales7Tv = it.emotes }
+        (tareaBttv.await() as? ResultadoFuente.Cargado)?.let { globalesBttv = it.emotes }
+        (tareaFfz.await() as? ResultadoFuente.Cargado)?.let { globalesFfz = it.emotes }
     }
 
-    open suspend fun cargarCanal(idCanal: String) {
+    open suspend fun cargarCanal(idCanal: String): ResultadoCargaEmotes {
         val idLimpio = idCanal.trim()
-        if (idLimpio.isEmpty()) return
+        if (idLimpio.isEmpty()) return ResultadoCargaEmotes(huboFalloPasajero = false)
 
-        if (idCanalActual != idLimpio) {
-            idCanalActual = idLimpio
-            canal7Tv = emptyMap()
-            canalBttv = emptyMap()
-            canalFfz = emptyMap()
+        synchronized(bloqueoCanal) {
+            if (idCanalActual != idLimpio) {
+                idCanalActual = idLimpio
+                canal7Tv = emptyMap()
+                canalBttv = emptyMap()
+                canalFfz = emptyMap()
+            }
         }
 
-        coroutineScope {
-            val tarea7Tv = async(dispatcherIo) { cargar7TvCanal(idLimpio) }
-            val tareaBttv = async(dispatcherIo) { cargarBttvCanal(idLimpio) }
-            val tareaFfz = async(dispatcherIo) { cargarFfzCanal(idLimpio) }
+        return coroutineScope {
+            val tarea7Tv = async(dispatcherIo) {
+                cargar7TvCanal(idLimpio).also { resultado ->
+                    if (resultado is ResultadoFuente.Cargado) {
+                        synchronized(bloqueoCanal) {
+                            if (idCanalActual == idLimpio) canal7Tv = resultado.emotes
+                        }
+                    }
+                }
+            }
+            val tareaBttv = async(dispatcherIo) {
+                cargarBttvCanal(idLimpio).also { resultado ->
+                    if (resultado is ResultadoFuente.Cargado) {
+                        synchronized(bloqueoCanal) {
+                            if (idCanalActual == idLimpio) canalBttv = resultado.emotes
+                        }
+                    }
+                }
+            }
+            val tareaFfz = async(dispatcherIo) {
+                cargarFfzCanal(idLimpio).also { resultado ->
+                    if (resultado is ResultadoFuente.Cargado) {
+                        synchronized(bloqueoCanal) {
+                            if (idCanalActual == idLimpio) canalFfz = resultado.emotes
+                        }
+                    }
+                }
+            }
 
             val resultado7Tv = tarea7Tv.await()
             val resultadoBttv = tareaBttv.await()
             val resultadoFfz = tareaFfz.await()
 
-            if (idCanalActual == idLimpio) {
-                resultado7Tv?.let { canal7Tv = it }
-                resultadoBttv?.let { canalBttv = it }
-                resultadoFfz?.let { canalFfz = it }
-            }
+            val huboFalloPasajero = resultado7Tv is ResultadoFuente.FalloPasajero ||
+                resultadoBttv is ResultadoFuente.FalloPasajero ||
+                resultadoFfz is ResultadoFuente.FalloPasajero
+
+            ResultadoCargaEmotes(huboFalloPasajero = huboFalloPasajero)
         }
     }
 
@@ -99,25 +145,25 @@ open class ProveedorEmotes(
             ?: globalesFfz[nombre]
     }
 
-    private suspend fun cargar7TvGlobal(): Map<String, Segmento.Emote>? =
+    private suspend fun cargar7TvGlobal(): ResultadoFuente =
         cargarSeguro("$base7Tv/emote-sets/global") { cuerpo ->
             val conjunto = json.decodeFromString<ConjuntoEmotes7TvDto>(cuerpo)
             mapearEmotes7Tv(conjunto.emotes)
         }
 
-    private suspend fun cargar7TvCanal(idCanal: String): Map<String, Segmento.Emote>? =
+    private suspend fun cargar7TvCanal(idCanal: String): ResultadoFuente =
         cargarSeguro("$base7Tv/users/twitch/$idCanal") { cuerpo ->
             val usuario = json.decodeFromString<Usuario7TvDto>(cuerpo)
             mapearEmotes7Tv(usuario.emoteSet?.emotes)
         }
 
-    private suspend fun cargarBttvGlobal(): Map<String, Segmento.Emote>? =
+    private suspend fun cargarBttvGlobal(): ResultadoFuente =
         cargarSeguro("$baseBttv/emotes/global") { cuerpo ->
             val lista = json.decodeFromString<List<EmoteBttvDto>>(cuerpo)
             mapearEmotesBttv(lista)
         }
 
-    private suspend fun cargarBttvCanal(idCanal: String): Map<String, Segmento.Emote>? =
+    private suspend fun cargarBttvCanal(idCanal: String): ResultadoFuente =
         cargarSeguro("$baseBttv/users/twitch/$idCanal") { cuerpo ->
             val usuario = json.decodeFromString<UsuarioBttvDto>(cuerpo)
             val mapa = LinkedHashMap<String, Segmento.Emote>()
@@ -126,7 +172,7 @@ open class ProveedorEmotes(
             mapa
         }
 
-    private suspend fun cargarFfzGlobal(): Map<String, Segmento.Emote>? =
+    private suspend fun cargarFfzGlobal(): ResultadoFuente =
         cargarSeguro("$baseFfz/set/global") { cuerpo ->
             val respuesta = json.decodeFromString<RespuestaGlobalFfzDto>(cuerpo)
             val sets = respuesta.sets.orEmpty()
@@ -139,7 +185,7 @@ open class ProveedorEmotes(
             mapearConjuntosFfz(conjuntosSeleccionados)
         }
 
-    private suspend fun cargarFfzCanal(idCanal: String): Map<String, Segmento.Emote>? =
+    private suspend fun cargarFfzCanal(idCanal: String): ResultadoFuente =
         cargarSeguro("$baseFfz/room/id/$idCanal") { cuerpo ->
             val respuesta = json.decodeFromString<RespuestaCanalFfzDto>(cuerpo)
             mapearConjuntosFfz(respuesta.sets.orEmpty().values)
@@ -148,19 +194,26 @@ open class ProveedorEmotes(
     private suspend fun cargarSeguro(
         url: String,
         parsear: (String) -> Map<String, Segmento.Emote>,
-    ): Map<String, Segmento.Emote>? = withContext(dispatcherIo) {
-        try {
-            val cuerpo = descargarTexto(url) ?: return@withContext null
-            parsear(cuerpo)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            coroutineContext.ensureActive()
-            null
+    ): ResultadoFuente = withContext(dispatcherIo) {
+        when (val descarga = descargarTexto(url)) {
+            is ResultadoDescarga.Exito -> {
+                try {
+                    ResultadoFuente.Cargado(parsear(descarga.cuerpo))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    coroutineContext.ensureActive()
+                    ResultadoFuente.SinDatos
+                }
+            }
+            ResultadoDescarga.FalloPasajero -> ResultadoFuente.FalloPasajero
+            ResultadoDescarga.NoEncontrado,
+            ResultadoDescarga.ErrorPermanente,
+            -> ResultadoFuente.SinDatos
         }
     }
 
-    private suspend fun descargarTexto(url: String): String? = withContext(dispatcherIo) {
+    private suspend fun descargarTexto(url: String): ResultadoDescarga = withContext(dispatcherIo) {
         val peticion = Request.Builder().url(url).get().build()
         val llamada = cliente.newCall(peticion)
         val handle = coroutineContext[Job]?.invokeOnCompletion { causa ->
@@ -168,14 +221,21 @@ open class ProveedorEmotes(
         }
         try {
             llamada.execute().use { respuesta ->
-                if (!respuesta.isSuccessful) return@withContext null
-                respuesta.body.string()
+                when {
+                    respuesta.isSuccessful -> ResultadoDescarga.Exito(respuesta.body.string())
+                    respuesta.code == 404 -> ResultadoDescarga.NoEncontrado
+                    respuesta.code == 429 || respuesta.code in 500..599 -> ResultadoDescarga.FalloPasajero
+                    else -> ResultadoDescarga.ErrorPermanente
+                }
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: IOException) {
+            coroutineContext.ensureActive()
+            ResultadoDescarga.FalloPasajero
         } catch (_: Exception) {
             coroutineContext.ensureActive()
-            null
+            ResultadoDescarga.ErrorPermanente
         } finally {
             handle?.dispose()
         }

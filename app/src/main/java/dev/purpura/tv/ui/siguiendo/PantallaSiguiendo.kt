@@ -51,6 +51,8 @@ import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.FilaDirectos
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
@@ -58,6 +60,10 @@ import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 import dev.purpura.tv.ui.theme.TextoSobreAcento
+
+private const val FILA_BOTON_MOSAICO = "siguiendo_boton_mosaico"
+private const val CLAVE_BOTON_MOSAICO = "boton_mosaico"
+private val CLAVES_BOTON_MOSAICO = listOf(CLAVE_BOTON_MOSAICO)
 
 @Composable
 fun PantallaSiguiendo(
@@ -254,6 +260,15 @@ private fun ContenidoSiguiendo(
     val focoRecomendados = remember { FocusRequester() }
     val focoBotonMosaico = remember { FocusRequester() }
     var contadorReanudacion by remember { mutableIntStateOf(0) }
+    val restaurador = LocalRestauradorFoco.current
+    if (enVivo.isNotEmpty()) {
+        RegistrarFilaFoco(
+            fila = FILA_BOTON_MOSAICO,
+            orden = 0,
+            claves = CLAVES_BOTON_MOSAICO,
+            foco = { focoBotonMosaico },
+        )
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observador = LifecycleEventObserver { _, evento ->
@@ -316,6 +331,9 @@ private fun ContenidoSiguiendo(
                                 val enResumen = lifecycleOwner.lifecycle.currentState.isAtLeast(
                                     Lifecycle.State.RESUMED,
                                 )
+                                if (estadoFoco.isFocused) {
+                                    restaurador?.recordar(FILA_BOTON_MOSAICO, CLAVE_BOTON_MOSAICO, 0)
+                                }
                                 if (estadoFoco.isFocused && enfocarBotonMosaico && enResumen) {
                                     onFocoMosaicoConsumido()
                                 }
@@ -344,6 +362,8 @@ private fun ContenidoSiguiendo(
                     } else {
                         null
                     },
+                    idFilaFoco = "siguiendo_en_vivo",
+                    ordenFilaFoco = 1,
                 )
             }
         }
@@ -361,6 +381,8 @@ private fun ContenidoSiguiendo(
                     } else {
                         null
                     },
+                    idFilaFoco = "siguiendo_recomendados",
+                    ordenFilaFoco = 2,
                 )
             }
         }

@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,7 +52,9 @@ import dev.purpura.tv.ui.buscar.BuscarViewModel
 import dev.purpura.tv.ui.buscar.PantallaBuscar
 import dev.purpura.tv.ui.canal.CanalActivity
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.RestauradorFoco
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
@@ -128,8 +132,14 @@ fun AppPurpura(
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
     val focoContenidoInicial = remember { FocusRequester() }
+    val restaurador = remember { RestauradorFoco() }
+    // El foco guardado solo vale en la sección y pantalla en que se guardó.
+    val seccionFoco = "$destinoActual/$seleccionMosaicoAbierta"
+    SideEffect { restaurador.seccion = seccionFoco }
+    // OK sobre la sección en la que ya estás recupera el foco; Explorar sigue reiniciándose.
+    val restaurarAlSolicitar = remember { booleanArrayOf(false) }
     val restaurarFocoContenido: () -> Unit = {
-        if (!focoGrupoContenido.restoreFocusedChild()) {
+        if (!restaurador.restaurar()) {
             focoContenidoInicial.requestFocus()
         }
     }
@@ -140,7 +150,10 @@ fun AppPurpura(
         if (!ventanaEnfocada) return@LaunchedEffect
         if (ultimaSolicitudFocoAplicada == solicitudFocoContenido) return@LaunchedEffect
         withFrameNanos { }
-        if (!runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
+        val restaurar = restaurarAlSolicitar[0]
+        restaurarAlSolicitar[0] = false
+        val restaurado = restaurar && runCatching { restaurador.restaurar() }.getOrDefault(false)
+        if (!restaurado && !runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
             runCatching { focoContenidoInicial.requestFocus() }
         }
@@ -171,10 +184,7 @@ fun AppPurpura(
         onAtras = { accion ->
             if (atrasPermitido()) {
                 when (accion) {
-                    AccionAtras.AbrirMenu -> {
-                        focoGrupoContenido.saveFocusedChild()
-                        enfocarMenu()
-                    }
+                    AccionAtras.AbrirMenu -> enfocarMenu()
                     AccionAtras.PedirSalida -> salirPendiente.value = true
                     AccionAtras.CancelarSalida -> cancelarSalida()
                 }
@@ -209,6 +219,7 @@ fun AppPurpura(
                     focoContenido = focoGrupoContenido,
                     hayActualizacion = hayActualizacion,
                     onSeleccionarDestino = { destino ->
+                        restaurarAlSolicitar[0] = destino == destinoActual && destino != Destino.Explorar
                         seleccionMosaicoAbierta = false
                         enfocarBotonMosaicoSiguiendo = false
                         if (destino == Destino.Explorar && destinoActual == Destino.Explorar) {
@@ -224,6 +235,7 @@ fun AppPurpura(
                 )
             },
         ) {
+            CompositionLocalProvider(LocalRestauradorFoco provides restaurador) {
             key(destinoActual, seleccionMosaicoAbierta) {
                 Box(
                     modifier = Modifier
@@ -231,9 +243,6 @@ fun AppPurpura(
                         .padding(start = dimensiones.anchoMenuCerrado)
                         .focusRequester(focoGrupoContenido)
                         .focusProperties {
-                            onExit = {
-                                focoGrupoContenido.saveFocusedChild()
-                            }
                             onEnter = {
                                 if (requestedFocusDirection == FocusDirection.Right) {
                                     restaurarFocoContenido()
@@ -454,6 +463,7 @@ fun AppPurpura(
                         }
                     }
                 }
+            }
             }
         }
         DialogoSalir(

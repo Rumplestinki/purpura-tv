@@ -187,6 +187,61 @@ class CanalViewModelTest {
     }
 
     @Test
+    fun paginaDeVodsFallidaSePuedeReintentarAlMoverElFoco() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        val cursoresPedidos = mutableListOf<String?>()
+        var fallar = true
+        val viewModel = CanalViewModel(
+            idCanal = "83232866",
+            estadoSesion = sesion,
+            cargarCanalEnRepositorio = {
+                ResultadoCanal.Ok(
+                    perfil = perfil(),
+                    vods = ResultadoListaCanal.Ok((1..8).map { vod("v$it") }, cursorSiguiente = "cursor_p2"),
+                    clips = ResultadoListaCanal.Ok((1..8).map { clip("c$it") }, cursorSiguiente = "cursor_c2"),
+                )
+            },
+            listarVodsEnRepositorio = { _, cursor ->
+                cursoresPedidos.add(cursor)
+                if (fallar) {
+                    ResultadoListaCanal.Error("fallo vods")
+                } else {
+                    ResultadoListaCanal.Ok(listOf(vod("v9")), cursorSiguiente = null)
+                }
+            },
+            listarClipsEnRepositorio = { _, cursor ->
+                cursoresPedidos.add("clip:$cursor")
+                if (fallar) {
+                    ResultadoListaCanal.Error("fallo clips")
+                } else {
+                    ResultadoListaCanal.Ok(listOf(clip("c9")), cursorSiguiente = null)
+                }
+            },
+        )
+        runCurrent()
+
+        viewModel.alEnfocarVod(7)
+        viewModel.alEnfocarClip(7)
+        runCurrent()
+        assertEquals(listOf<String?>("cursor_p2", "clip:cursor_c2"), cursoresPedidos)
+        assertEquals("fallo vods", (viewModel.estado.value.vods as EstadoListaCanal.Lista<Vod>).errorPaginacion)
+
+        fallar = false
+        viewModel.alEnfocarVod(6)
+        viewModel.alEnfocarClip(6)
+        runCurrent()
+
+        assertEquals(
+            listOf<String?>("cursor_p2", "clip:cursor_c2", "cursor_p2", "clip:cursor_c2"),
+            cursoresPedidos,
+        )
+        assertEquals(9, (viewModel.estado.value.vods as EstadoListaCanal.Lista<Vod>).elementos.size)
+        assertEquals(9, (viewModel.estado.value.clips as EstadoListaCanal.Lista<Clip>).elementos.size)
+    }
+
+    @Test
     fun formateoFechasManejaIsoValidoEInvalido() {
         assertTrue(formatearFechaCortaCanal("2026-03-10T18:30:00Z").contains("2026"))
         assertTrue(formatearFechaLargaCanal("2015-02-19T14:30:00Z").contains("2015"))

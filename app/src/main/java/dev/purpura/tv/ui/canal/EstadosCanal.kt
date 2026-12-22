@@ -129,6 +129,23 @@ internal fun IndicadorCargandoMasCanal() {
 }
 
 @Composable
+internal fun ErrorPaginacionCanal(mensaje: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = mensaje,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextoSecundario,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
 internal fun PantallaEstadoAccionCanal(
     mensaje: String,
     textoBoton: String,

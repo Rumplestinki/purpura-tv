@@ -174,6 +174,7 @@ class CanalViewModel internal constructor(
                     it.copy(perfil = EstadoPerfilCanal.SesionCaducada)
                 }
                 is ResultadoListaCanal.Error -> _estado.update { actual ->
+                    cursoresVodsPedidos.remove(cursor)
                     val lista = actual.vods as? EstadoListaCanal.Lista<Vod> ?: return@update actual
                     actual.copy(
                         vods = lista.copy(
@@ -226,6 +227,7 @@ class CanalViewModel internal constructor(
                     it.copy(perfil = EstadoPerfilCanal.SesionCaducada)
                 }
                 is ResultadoListaCanal.Error -> _estado.update { actual ->
+                    cursoresClipsPedidos.remove(cursor)
                     val lista = actual.clips as? EstadoListaCanal.Lista<Clip> ?: return@update actual
                     actual.copy(
                         clips = lista.copy(

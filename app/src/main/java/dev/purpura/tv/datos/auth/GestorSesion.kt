@@ -290,7 +290,7 @@ class GestorSesion(
     }
 
     companion object {
-        val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read")
+        val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read", "user:write:chat")
         const val MENSAJE_FALTA_CLIENT_ID = "Falta configurar TWITCH_CLIENT_ID"
         const val MENSAJE_CODIGO_EXPIRADO = "El código ha caducado. Inténtalo de nuevo."
         const val MENSAJE_AUTORIZACION_DENEGADA = "Autorización cancelada o denegada en Twitch."

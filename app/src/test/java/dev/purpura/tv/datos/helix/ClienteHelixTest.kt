@@ -534,8 +534,40 @@ class ClienteHelixTest {
         assertEquals("ibai", peticion.url.queryParameter("query"))
         assertEquals("20", peticion.url.queryParameter("first"))
         assertEquals("cursor-canales-1", peticion.url.queryParameter("after"))
+        assertNull(peticion.url.queryParameter("live_only"))
         assertEquals(CLIENT_ID_PRUEBA, peticion.headers["Client-Id"])
         assertEquals("Bearer $TOKEN_PRUEBA", peticion.headers["Authorization"])
+    }
+
+    @Test
+    fun buscarCanalesIncluyeLiveOnlySoloCuandoSoloEnVivoEsVerdadero() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/busqueda-canales.json")))
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/busqueda-canales.json")))
+        val cliente = crearCliente()
+
+        val resultadoSoloEnVivo = cliente.buscarCanales(
+            accessToken = TOKEN_PRUEBA,
+            consulta = "minecraft",
+            soloEnVivo = true,
+        )
+        assertTrue(resultadoSoloEnVivo is ResultadoHelix.Ok)
+
+        val peticionSoloEnVivo = servidor.takeRequest()
+        assertEquals("/helix/search/channels", peticionSoloEnVivo.url.encodedPath)
+        assertEquals("minecraft", peticionSoloEnVivo.url.queryParameter("query"))
+        assertEquals("true", peticionSoloEnVivo.url.queryParameter("live_only"))
+
+        val resultadoTodos = cliente.buscarCanales(
+            accessToken = TOKEN_PRUEBA,
+            consulta = "minecraft",
+            soloEnVivo = false,
+        )
+        assertTrue(resultadoTodos is ResultadoHelix.Ok)
+
+        val peticionTodos = servidor.takeRequest()
+        assertEquals("/helix/search/channels", peticionTodos.url.encodedPath)
+        assertEquals("minecraft", peticionTodos.url.queryParameter("query"))
+        assertNull(peticionTodos.url.queryParameter("live_only"))
     }
 
     @Test

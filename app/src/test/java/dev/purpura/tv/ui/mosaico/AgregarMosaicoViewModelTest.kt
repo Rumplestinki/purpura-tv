@@ -285,6 +285,45 @@ class AgregarMosaicoViewModelTest {
     }
 
     @Test
+    fun busquedaConTodosLosCanalesEnVivoYaEnMosaicoMuestraYaEnMosaicoYSiNoHayNingunoSinResultados() =
+        runTest(testDispatcher) {
+            val sesion = MutableStateFlow<EstadoSesion>(
+                EstadoSesion.Conectado(login = "usuario", userId = "100"),
+            )
+            val viewModel = AgregarMosaicoViewModel(
+                estadoSesion = sesion,
+                cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+                buscar = { consulta ->
+                    when (consulta) {
+                        "ibai" -> ResultadoBusqueda.Ok(
+                            canales = listOf(
+                                canalBusqueda("1", "Ibai", enVivo = true),
+                                canalBusqueda("2", "ibai_clips", enVivo = false),
+                            ),
+                            categorias = emptyList(),
+                        )
+                        else -> ResultadoBusqueda.Ok(
+                            canales = emptyList(),
+                            categorias = emptyList(),
+                        )
+                    }
+                },
+                loginsIniciales = setOf("ibai"),
+            )
+
+            runCurrent()
+            viewModel.actualizarConsulta("ibai")
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals(EstadoAgregarMosaico.YaEnMosaico, viewModel.estado.value)
+
+            viewModel.actualizarConsulta("nadie")
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals(EstadoAgregarMosaico.SinResultados, viewModel.estado.value)
+        }
+
+    @Test
     fun reintentarVuelveACargarEnSeguidosEnBusquedaYSinConexion() = runTest(testDispatcher) {
         val sesion = MutableStateFlow<EstadoSesion>(
             EstadoSesion.Conectado(login = "usuario", userId = "100"),

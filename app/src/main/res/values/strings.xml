@@ -12,4 +12,5 @@
     <string name="siguiendo_recomendados">Recomendados</string>
     <string name="siguiendo_vacio">No sigues a nadie en vivo</string>
     <string name="tarjeta_directo_descripcion">%1$s, en vivo, %2$s espectadores, %3$s, %4$s</string>
+    <string name="mosaico_agregar_ya_en_mosaico">Ese canal ya está en el mosaico</string>
 </resources>

@@ -46,6 +46,7 @@ internal sealed interface EstadoAgregarMosaico {
 
     data object NadieEnVivo : EstadoAgregarMosaico
     data object SinResultados : EstadoAgregarMosaico
+    data object YaEnMosaico : EstadoAgregarMosaico
     data object SinSesion : EstadoAgregarMosaico
     data object SesionCaducada : EstadoAgregarMosaico
     data class Error(val mensaje: String) : EstadoAgregarMosaico
@@ -241,6 +242,7 @@ internal class AgregarMosaicoViewModel(
                 if (tieneConsulta) {
                     val yaResuelta = _estado.value is EstadoAgregarMosaico.Lista ||
                         _estado.value is EstadoAgregarMosaico.SinResultados ||
+                        _estado.value is EstadoAgregarMosaico.YaEnMosaico ||
                         trabajoBusqueda?.isActive == true
                     if (!yaResuelta) {
                         buscarAhora()
@@ -374,10 +376,10 @@ internal class AgregarMosaicoViewModel(
 
     private fun publicarBusqueda(crudos: List<CanalCandidatoMosaico>) {
         val filtrados = crudos.filterNot { it.login.trim().lowercase() in loginsExcluidos }
-        _estado.value = if (filtrados.isEmpty()) {
-            EstadoAgregarMosaico.SinResultados
-        } else {
-            EstadoAgregarMosaico.Lista(canales = filtrados, esBusqueda = true)
+        _estado.value = when {
+            filtrados.isNotEmpty() -> EstadoAgregarMosaico.Lista(canales = filtrados, esBusqueda = true)
+            crudos.isNotEmpty() -> EstadoAgregarMosaico.YaEnMosaico
+            else -> EstadoAgregarMosaico.SinResultados
         }
     }
 
@@ -429,7 +431,7 @@ internal class AgregarMosaicoViewModel(
                         return AgregarMosaicoViewModel(
                             estadoSesion = app.gestorSesion.estado,
                             cargarSeguidos = app.repositorioDirectos::cargar,
-                            buscar = repositorioBusqueda::buscar,
+                            buscar = repositorioBusqueda::buscarCanalesEnVivo,
                             reintentarConexion = app.gestorSesion::reintentarConexion,
                         ) as T
                     }

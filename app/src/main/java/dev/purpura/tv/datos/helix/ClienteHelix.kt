@@ -108,6 +108,7 @@ class ClienteHelix internal constructor(
         accessToken: String,
         consulta: String,
         cursor: String? = null,
+        soloEnVivo: Boolean = false,
     ): ResultadoHelix<PaginaCanalesBusqueda> {
         validarCredenciales(accessToken)?.let { return it }
         val consultaLimpia = validarConsultaBusqueda(consulta)
@@ -117,6 +118,9 @@ class ClienteHelix internal constructor(
             .addQueryParameter("query", consultaLimpia)
             .addQueryParameter("first", LIMITE_BUSQUEDA.toString())
             .apply {
+                if (soloEnVivo) {
+                    addQueryParameter("live_only", "true")
+                }
                 if (!cursor.isNullOrBlank()) {
                     addQueryParameter("after", cursor)
                 }

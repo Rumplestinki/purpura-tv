@@ -8,8 +8,10 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -234,5 +236,78 @@ class ProveedorEmotesTest {
         proveedor.cargarCanal("99")
         assertNull(proveedor.buscar("KEKW"))
         assertNull(proveedor.buscar("LULW"))
+    }
+
+    @Test
+    fun cargarCanalInformaFalloPasajeroEn5xx429YRedPeroNoEn404() = runTest {
+        // 404 no es fallo pasajero
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf(
+                "/7tv/users/twitch/42" to 404,
+                "/bttv/users/twitch/42" to 404,
+                "/ffz/room/id/42" to 404,
+            ),
+        )
+        val proveedor = crearProveedor()
+        assertFalse(proveedor.cargarCanal("42").huboFalloPasajero)
+
+        // 5xx sí es fallo pasajero, y lo que cargó se usa igual
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf(
+                "/bttv/users/twitch/42" to 503,
+                "/ffz/room/id/42" to 404,
+            ),
+        )
+        assertTrue(proveedor.cargarCanal("42").huboFalloPasajero)
+        assertNotNull(proveedor.buscar("KEKW"))
+
+        // 429 sí es fallo pasajero
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf(
+                "/7tv/users/twitch/42" to 429,
+                "/bttv/users/twitch/42" to 404,
+                "/ffz/room/id/42" to 404,
+            ),
+        )
+        assertTrue(proveedor.cargarCanal("42").huboFalloPasajero)
+
+        // Error de red (servidor cerrado) sí es fallo pasajero
+        val servidorCaido = MockWebServer()
+        servidorCaido.start()
+        val urlCaida = servidorCaido.url("/7tv").toString()
+        servidorCaido.close()
+        val proveedorConRedCaida = ProveedorEmotes(
+            cliente = clienteHttp,
+            urlBase7Tv = urlCaida,
+            urlBaseBttv = servidor.url("/bttv").toString(),
+            urlBaseFfz = servidor.url("/ffz").toString(),
+        )
+        assertTrue(proveedorConRedCaida.cargarCanal("42").huboFalloPasajero)
+    }
+
+    @Test
+    fun reintentoFallidoNoBorraEmotesYaCargadosDelCanal() = runTest {
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf(
+                "/bttv/users/twitch/42" to 500,
+                "/ffz/room/id/42" to 404,
+            ),
+        )
+        val proveedor = crearProveedor()
+
+        assertTrue(proveedor.cargarCanal("42").huboFalloPasajero)
+        val kekwInicial = proveedor.buscar("KEKW")
+        assertNotNull(kekwInicial)
+
+        // Reintento en el que fallan todos los proveedores: KEKW debe seguir disponible
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf(
+                "/7tv/users/twitch/42" to 500,
+                "/bttv/users/twitch/42" to 500,
+                "/ffz/room/id/42" to 500,
+            ),
+        )
+        assertTrue(proveedor.cargarCanal("42").huboFalloPasajero)
+        assertEquals(kekwInicial, proveedor.buscar("KEKW"))
     }
 }

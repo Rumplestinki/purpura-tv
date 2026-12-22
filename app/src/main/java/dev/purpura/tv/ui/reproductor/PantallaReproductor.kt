@@ -42,6 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -58,6 +61,7 @@ import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
+import kotlinx.coroutines.awaitCancellation
 
 private const val RELACION_VIDEO_16_9 = 16f / 9f
 
@@ -112,13 +116,15 @@ fun PantallaReproductor(
 
     val debeConectarChat = mostrarChat && canal.isNotBlank() &&
         (estado is EstadoReproductor.Cargando || estado is EstadoReproductor.Reproduciendo)
-    LaunchedEffect(vmChat, canal, debeConectarChat) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(vmChat, canal, debeConectarChat, lifecycleOwner) {
         if (vmChat == null) return@LaunchedEffect
-        if (debeConectarChat) {
-            vmChat.conectar(canal)
-        } else {
-            vmChat.desconectar()
-        }
+        mantenerChatMientrasIniciado(
+            lifecycle = lifecycleOwner.lifecycle,
+            viewModelChat = vmChat,
+            canal = canal,
+            debeConectar = debeConectarChat,
+        )
     }
 
     BackHandler {
@@ -418,6 +424,26 @@ fun PantallaReproductor(
                     }
                 }
             }
+        }
+    }
+}
+
+internal suspend fun mantenerChatMientrasIniciado(
+    lifecycle: Lifecycle,
+    viewModelChat: ViewModelChat,
+    canal: String,
+    debeConectar: Boolean,
+) {
+    if (!debeConectar) {
+        viewModelChat.desconectar()
+        return
+    }
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        try {
+            viewModelChat.conectar(canal)
+            awaitCancellation()
+        } finally {
+            viewModelChat.desconectar()
         }
     }
 }

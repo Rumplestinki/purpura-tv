@@ -1,8 +1,10 @@
 package dev.purpura.tv.datos.chat
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -10,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -48,7 +52,61 @@ class ClienteChatTwitch(
 
         var indiceBackoff = 0
         var ultimoRoomIdCargado: String? = null
+        var ultimoRoomIdConocido: String? = null
+        var trabajoEmotesCanal: Job? = null
+        var intentoActivoEmotes: Job? = null
+        var roomIdEmotesEnCurso: String? = null
         var forzarAnonimo = false
+
+        suspend fun iniciarCargaEmotesCanal(roomId: String, esperarHastaLimite: Boolean) {
+            if (roomId == ultimoRoomIdCargado) return
+            if (intentoActivoEmotes?.isActive == true && roomIdEmotesEnCurso == roomId) return
+
+            trabajoEmotesCanal?.cancel()
+            roomIdEmotesEnCurso = roomId
+            val primerIntentoTerminado = CompletableDeferred<Unit>()
+
+            trabajoEmotesCanal = launch {
+                val trabajoActual = currentCoroutineContext()[Job]
+                intentoActivoEmotes = trabajoActual
+                val falloInicial = try {
+                    cargarEmotesCanalSeguro(roomId)
+                } finally {
+                    if (intentoActivoEmotes === trabajoActual) {
+                        intentoActivoEmotes = null
+                    }
+                    primerIntentoTerminado.complete(Unit)
+                }
+
+                if (!falloInicial) {
+                    ultimoRoomIdCargado = roomId
+                    return@launch
+                }
+
+                for (esperaMs in REINTENTOS_EMOTES_CANAL_MS) {
+                    delay(esperaMs)
+                    if (ultimoRoomIdCargado == roomId) return@launch
+                    intentoActivoEmotes = trabajoActual
+                    val falloReintento = try {
+                        cargarEmotesCanalSeguro(roomId)
+                    } finally {
+                        if (intentoActivoEmotes === trabajoActual) {
+                            intentoActivoEmotes = null
+                        }
+                    }
+                    if (!falloReintento) {
+                        ultimoRoomIdCargado = roomId
+                        return@launch
+                    }
+                }
+            }
+
+            if (esperarHastaLimite) {
+                withTimeoutOrNull(ESPERA_MAX_EMOTES_CANAL_MS) {
+                    primerIntentoTerminado.await()
+                }
+            }
+        }
 
         while (currentCoroutineContext().isActive) {
             send(EventoChat.Conectando)
@@ -125,6 +183,13 @@ class ClienteChatTwitch(
                             EventoSocket.Abierto -> {
                                 indiceBackoff = 0
                                 send(EventoChat.Conectado)
+                                val roomPendiente = ultimoRoomIdConocido
+                                if (roomPendiente != null && roomPendiente != ultimoRoomIdCargado) {
+                                    iniciarCargaEmotesCanal(
+                                        roomId = roomPendiente,
+                                        esperarHastaLimite = false,
+                                    )
+                                }
                             }
                             is EventoSocket.Lineas -> {
                                 for (linea in evento.lineas) {
@@ -150,17 +215,12 @@ class ClienteChatTwitch(
                                         }
                                         is MensajeIrc.RoomState -> {
                                             val roomId = mensaje.roomId
-                                            if (!roomId.isNullOrBlank() && roomId != ultimoRoomIdCargado) {
-                                                ultimoRoomIdCargado = roomId
-                                                launch(dispatcherIo) {
-                                                    try {
-                                                        emotes.cargarCanal(roomId)
-                                                    } catch (e: CancellationException) {
-                                                        throw e
-                                                    } catch (_: Exception) {
-                                                        // El chat sigue funcionando aunque fallen los emotes de canal
-                                                    }
-                                                }
+                                            if (!roomId.isNullOrBlank()) {
+                                                ultimoRoomIdConocido = roomId
+                                                iniciarCargaEmotesCanal(
+                                                    roomId = roomId,
+                                                    esperarHastaLimite = true,
+                                                )
                                             }
                                         }
                                         MensajeIrc.Reconnect -> {
@@ -210,6 +270,17 @@ class ClienteChatTwitch(
         }
     }
 
+    private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
+        withContext(dispatcherIo) {
+            try {
+                emotes.cargarCanal(roomId).huboFalloPasajero
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                true
+            }
+        }
+
     private fun esFalloAutenticacion(notice: MensajeIrc.Notice): Boolean {
         if (notice.canal != null) return false
         val texto = notice.texto.lowercase()
@@ -250,6 +321,11 @@ class ClienteChatTwitch(
         private const val CODIGO_CIERRE_NORMAL = 1000
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
+        internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
+        internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
+            10_000L,
+            60_000L,
+        )
         internal val BACKOFF_REINTENTO_MS = longArrayOf(
             1_000L,
             2_000L,

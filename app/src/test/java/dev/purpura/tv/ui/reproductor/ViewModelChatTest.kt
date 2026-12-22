@@ -1,5 +1,8 @@
 package dev.purpura.tv.ui.reproductor
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -11,7 +14,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -185,5 +190,179 @@ class ViewModelChatTest {
         assertEquals(ModoChat.OCULTO, guardado)
         assertEquals(ModoChat.LADO_A_LADO, viewModel.ciclarModo())
         assertEquals(ModoChat.LADO_A_LADO, guardado)
+    }
+
+    @Test
+    fun mantenerChatMientrasIniciadoDesconectaEnOnStopYReconectaEnOnStartSinPerderModo() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>()
+        var conexiones = 0
+        var cancelaciones = 0
+        var modoGuardado = ModoChat.LADO_A_LADO
+        val preferencias = object : PreferenciasModoChat {
+            override fun leer(): ModoChat = modoGuardado
+            override fun guardar(modo: ModoChat) {
+                modoGuardado = modo
+            }
+        }
+        val viewModel = ViewModelChat(
+            fuenteEventos = {
+                conexiones++
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones++
+                    }
+                }
+            },
+            preferenciasModo = preferencias,
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
+        val trabajo = launch {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canal",
+                debeConectar = true,
+            )
+        }
+        advanceUntilIdle()
+        assertEquals(0, conexiones)
+
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+        assertEquals(1, conexiones)
+        assertEquals(0, cancelaciones)
+
+        // El usuario cambia el modo de chat antes de ir a segundo plano
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.ciclarModo())
+
+        // Al pulsar Inicio (onStop) se desconecta sin perder el modo elegido
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+        assertEquals(ModoChat.SUPERPUESTO, modoGuardado)
+
+        // Al volver (onStart) reconecta y conserva el modo elegido
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+        assertEquals(2, conexiones)
+        assertEquals(1, cancelaciones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+
+        // Al salir de la pantalla (cancelar el efecto) vuelve a desconectar
+        trabajo.cancel()
+        advanceUntilIdle()
+        assertEquals(2, cancelaciones)
+    }
+
+    @Test
+    fun mantenerChatMientrasIniciadoDesconectaSiNoDebeConectarSinPerderModo() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>()
+        var conexiones = 0
+        var cancelaciones = 0
+        val viewModel = ViewModelChat(
+            fuenteEventos = {
+                conexiones++
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones++
+                    }
+                }
+            },
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+        viewModel.conectar("canal")
+        viewModel.ciclarModo()
+        advanceUntilIdle()
+        assertEquals(1, conexiones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+
+        mantenerChatMientrasIniciado(
+            lifecycle = owner.lifecycle,
+            viewModelChat = viewModel,
+            canal = "canal",
+            debeConectar = false,
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, cancelaciones)
+        assertEquals(1, conexiones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+    }
+
+    @Test
+    fun cambiarDeCanalSinCerrarPantallaMantieneConectadoAlCanalNuevo() = runTest(dispatcherPrueba) {
+        val flujos = mutableMapOf<String, MutableSharedFlow<EventoChat>>()
+        val conexiones = mutableMapOf<String, Int>()
+        val cancelaciones = mutableMapOf<String, Int>()
+        val viewModel = ViewModelChat(
+            fuenteEventos = { canal ->
+                conexiones[canal] = (conexiones[canal] ?: 0) + 1
+                val flujo = flujos.getOrPut(canal) { MutableSharedFlow(extraBufferCapacity = 8) }
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones[canal] = (cancelaciones[canal] ?: 0) + 1
+                    }
+                }
+            },
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+        val dispatcherComposicion = StandardTestDispatcher(testScheduler)
+        val trabajoA = launch(dispatcherComposicion) {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canala",
+                debeConectar = true,
+            )
+        }
+        advanceUntilIdle()
+        assertEquals(1, conexiones["canala"])
+        assertEquals(null, cancelaciones["canala"])
+
+        // Al pasar por onStop -> cambio de canal (onNewIntent) -> onStart,
+        // el efecto viejo (A) se cancela mientras el efecto nuevo (B) conecta al canal B
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones["canala"])
+
+        trabajoA.cancel()
+        val trabajoB = launch(UnconfinedTestDispatcher(testScheduler)) {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canalb",
+                debeConectar = true,
+            )
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+
+        assertEquals(1, cancelaciones["canala"])
+        assertEquals(1, conexiones["canalb"])
+        assertEquals(null, cancelaciones["canalb"])
+
+        // El canal B sigue conectado y recibe mensajes normalmente
+        flujos.getValue("canalb").emit(EventoChat.Conectado)
+        flujos.getValue("canalb").emit(EventoChat.Mensaje(mensajePrueba(id = "b1", texto = "en canal B")))
+        advanceUntilIdle()
+        val estado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("b1"), estado.mensajes.map { it.id })
+
+        trabajoB.cancel()
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones["canalb"])
     }
 }

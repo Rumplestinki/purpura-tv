@@ -73,7 +73,7 @@ internal fun decidirTeclaCampo(tecla: TeclaPanelEscribir, puedeEnviar: Boolean):
     }
 
 /**
- * Panel inferior para escribir en el chat: campo + contador + «Enviar», o el QR para conceder
+ * Panel superior para escribir en el chat: campo + contador + «Enviar», o el QR para conceder
  * el permiso de escritura. No dibuja el mensaje enviado: llega solo por el chat.
  */
 @Composable

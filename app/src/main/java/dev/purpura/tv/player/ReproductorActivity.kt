@@ -32,6 +32,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
@@ -90,6 +91,21 @@ class ReproductorActivity : ComponentActivity() {
             ahoraMs = SystemClock::elapsedRealtime,
         )
     }
+
+    private val controlRecuperacion: ControladorRecuperacion by lazy {
+        ControladorRecuperacion(
+            scope = lifecycleScope,
+            resolvedor = resolvedor,
+            origenActual = { origenActual },
+            onReintentarMismaUrl = ::aplicarRecuperacionMismaUrl,
+            onNuevaUrlDisponible = ::aplicarRecuperacionNuevaUrl,
+            onErrorTerminal = ::aplicarErrorTerminalRecuperacion,
+            politica = PoliticaRecuperacion(ahoraMs = SystemClock::elapsedRealtime),
+        )
+    }
+
+    private var pendienteReaplicarCalidad: Boolean = false
+    private var ultimoMotivoErrorRecuperacion: String = ""
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
     private var tituloMostrado by mutableStateOf("")
@@ -172,6 +188,10 @@ class ReproductorActivity : ComponentActivity() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             estadoPlayback = playbackState
             almacenandoBuffer = playbackState == Player.STATE_BUFFERING
+            if (playbackState == Player.STATE_READY) {
+                controlRecuperacion.alEstadoListo()
+                actualizarPantallaEncendida(reproduciendoAhora || controlRecuperacion.reconectando.value)
+            }
             val player = reproductorActivo
             if (player != null && origenActual.permiteControlTiempo) {
                 val duracion = player.duration
@@ -208,7 +228,8 @@ class ReproductorActivity : ComponentActivity() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             reproduciendoAhora = isPlaying
-            actualizarPantallaEncendida(isPlaying)
+            controlRecuperacion.alCambiarReproduciendo(isPlaying)
+            actualizarPantallaEncendida(isPlaying || controlRecuperacion.reconectando.value)
             if (origenActual is OrigenStream.Vod) {
                 actualizarGuardadoPeriodicoVod(isPlaying)
                 if (!isPlaying) {
@@ -237,13 +258,16 @@ class ReproductorActivity : ComponentActivity() {
                 capturarYGuardarProgresoVod(player)
             }
             cancelarGuardadoPeriodicoVod()
-            ocultarAvisoContinuar()
             almacenandoBuffer = false
             reproduciendoAhora = false
-            actualizarPantallaEncendida(false)
-            estadoCapa.ocultar()
-            sincronizarEstadoCapa()
-            estado = EstadoReproductor.Error(mapearMotivoError(error))
+
+            val motivo = mapearMotivoError(error)
+            ultimoMotivoErrorRecuperacion = motivo
+            if (controlRecuperacion.manejarError(error.errorCode, extraerCodigoHttp(error))) {
+                actualizarPantallaEncendida(true)
+                return
+            }
+            mostrarEstadoTerminal(EstadoReproductor.Error(motivo))
         }
     }
 
@@ -285,6 +309,7 @@ class ReproductorActivity : ComponentActivity() {
                 val origen = origenActual
                 val canalChat = (origen as? OrigenStream.Directo)?.login.orEmpty()
                 val avisoCanal by controlCambioCanal.aviso.collectAsState()
+                val reconectando by controlRecuperacion.reconectando.collectAsState()
                 val avisoDirecto by anfitrionAvisos.avisoVisible.collectAsState()
                 val vmChat: ViewModelChat? = if (origen.soportaChat && app != null) {
                     viewModel(
@@ -324,6 +349,7 @@ class ReproductorActivity : ComponentActivity() {
                             estado = estado,
                             player = reproductorActivo,
                             almacenandoBuffer = almacenandoBuffer,
+                            reconectando = reconectando,
                             capaVisible = capaVisible,
                             listaCalidadAbierta = listaCalidadAbierta,
                             opcionesCalidad = opcionesDeCalidad,
@@ -351,7 +377,10 @@ class ReproductorActivity : ComponentActivity() {
                             },
                             onOcultarCapa = ::ocultarCapa,
                             onReintentar = ::iniciarResolucion,
-                            onCerrar = ::finish,
+                            onCerrar = {
+                                controlRecuperacion.cancelar()
+                                finish()
+                            },
                             velocidad = velocidadVideo,
                             onCiclarVelocidad = ::ciclarVelocidad,
                             pausaDirecto = debeMostrarPausaDirecto(
@@ -478,6 +507,8 @@ class ReproductorActivity : ComponentActivity() {
         }
         trabajoResolucion?.cancel()
         trabajoResolucion = null
+        controlRecuperacion.cancelar()
+        pendienteReaplicarCalidad = false
         controlCambioCanal.cancelar()
         trabajoAutoOcultado?.cancel()
         trabajoAutoOcultado = null
@@ -511,6 +542,8 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private fun abrirIntent(nuevoIntent: Intent) {
+        controlRecuperacion.cancelar()
+        pendienteReaplicarCalidad = false
         val playerAnterior = reproductorActivo
         if (
             origenActual is OrigenStream.Vod &&
@@ -589,6 +622,9 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private fun iniciarResolucion() {
+        controlRecuperacion.cancelar()
+        pendienteReaplicarCalidad = false
+        ultimoMotivoErrorRecuperacion = ""
         trabajoResolucion?.cancel()
         trabajoResolucion = null
         trabajoProgreso?.cancel()
@@ -668,12 +704,7 @@ class ReproductorActivity : ComponentActivity() {
 
                 ResultadoStream.NoEncontrado -> {
                     almacenandoBuffer = false
-                    val mensaje = when (origen) {
-                        is OrigenStream.Clip -> getString(R.string.reproductor_error_clip_no_encontrado)
-                        is OrigenStream.Vod -> getString(R.string.reproductor_error_vod_no_encontrado)
-                        is OrigenStream.Directo -> getString(R.string.reproductor_error_generico)
-                    }
-                    estado = EstadoReproductor.Error(mensaje)
+                    estado = EstadoReproductor.Error(mensajeNoEncontrado(origen))
                     actualizarPantallaEncendida(false)
                 }
 
@@ -739,10 +770,92 @@ class ReproductorActivity : ComponentActivity() {
             val equivalente = nuevasOpciones
                 .filterIsInstance<OpcionCalidad.Fija>()
                 .firstOrNull { it.etiqueta == actual.etiqueta }
-            if (equivalente != null && equivalente != actual) {
-                calidadSeleccionada = equivalente
+            if (equivalente != null) {
+                if (equivalente != actual) {
+                    calidadSeleccionada = equivalente
+                }
+                if (pendienteReaplicarCalidad) {
+                    reproductorActivo?.let { aplicarOpcionCalidad(it, equivalente) }
+                    pendienteReaplicarCalidad = false
+                }
             }
+        } else {
+            pendienteReaplicarCalidad = false
         }
+    }
+
+    private fun aplicarRecuperacionMismaUrl(origen: OrigenStream, volverAlDirecto: Boolean) {
+        if (origen != origenActual) return
+        val player = reproductorActivo ?: return
+        val seguirReproduciendo = player.playWhenReady
+        if (volverAlDirecto) {
+            player.seekToDefaultPosition()
+        }
+        player.playWhenReady = seguirReproduciendo
+        player.prepare()
+    }
+
+    private fun aplicarRecuperacionNuevaUrl(
+        origen: OrigenStream,
+        resultado: ResultadoStream.Disponible,
+    ) {
+        if (origen != origenActual) return
+        val player = reproductorActivo ?: return
+        val seguirReproduciendo = player.playWhenReady
+        val posicionVod = if (origen is OrigenStream.Vod) {
+            val actual = player.currentPosition.coerceAtLeast(0L)
+            if (reproduccionVodIniciada && actual > 0L) actual else posicionReanudacionVodMs
+        } else {
+            0L
+        }
+        formatoActual = resultado.formato
+        pendienteReaplicarCalidad = calidadSeleccionada is OpcionCalidad.Fija
+        estado = EstadoReproductor.Reproduciendo(resultado.urlMaestra)
+        reproducirUrl(
+            url = resultado.urlMaestra,
+            formato = resultado.formato,
+            posicionInicialMs = posicionVod,
+            reproducirAlPreparar = seguirReproduciendo,
+        )
+        player.setPlaybackSpeed(velocidadVideo.factor)
+    }
+
+    private fun aplicarErrorTerminalRecuperacion(
+        origen: OrigenStream,
+        resultado: ResultadoTerminalRecuperacion,
+    ) {
+        if (origen != origenActual) return
+        val nuevoEstado = when (resultado) {
+            ResultadoTerminalRecuperacion.Desconectado -> EstadoReproductor.Desconectado
+            ResultadoTerminalRecuperacion.Restringido ->
+                EstadoReproductor.Error(getString(R.string.reproductor_error_vod_restringido))
+
+            ResultadoTerminalRecuperacion.NoEncontrado ->
+                EstadoReproductor.Error(mensajeNoEncontrado(origen))
+
+            ResultadoTerminalRecuperacion.Error -> EstadoReproductor.Error(
+                ultimoMotivoErrorRecuperacion.ifBlank { getString(R.string.reproductor_error_red) },
+            )
+        }
+        mostrarEstadoTerminal(nuevoEstado)
+    }
+
+    private fun mensajeNoEncontrado(origen: OrigenStream): String = when (origen) {
+        is OrigenStream.Clip -> getString(R.string.reproductor_error_clip_no_encontrado)
+        is OrigenStream.Vod -> getString(R.string.reproductor_error_vod_no_encontrado)
+        is OrigenStream.Directo -> getString(R.string.reproductor_error_generico)
+    }
+
+    private fun mostrarEstadoTerminal(nuevoEstado: EstadoReproductor) {
+        cancelarGuardadoPeriodicoVod()
+        ocultarAvisoContinuar()
+        pendienteReaplicarCalidad = false
+        almacenandoBuffer = false
+        reproduciendoAhora = false
+        actualizarPantallaEncendida(false)
+        estadoCapa.ocultar()
+        sincronizarEstadoCapa()
+        estado = nuevoEstado
     }
 
     private fun mostrarCapa() {
@@ -762,6 +875,7 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private fun seleccionarCalidad(opcion: OpcionCalidad) {
+        pendienteReaplicarCalidad = false
         val player = reproductorActivo
         if (opcion is OpcionCalidad.Directa) {
             if (opcion != calidadSeleccionada && player != null) {
@@ -995,6 +1109,22 @@ class ReproductorActivity : ComponentActivity() {
         in 3000..3999 -> getString(R.string.reproductor_error_formato)
         in 4000..4999 -> getString(R.string.reproductor_error_decodificador)
         else -> getString(R.string.reproductor_error_generico)
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun extraerCodigoHttp(error: Throwable?): Int? {
+        var causa: Throwable? = error
+        var profundidad = 0
+        while (causa != null && profundidad < 16) {
+            if (causa is HttpDataSource.InvalidResponseCodeException) {
+                return causa.responseCode
+            }
+            val siguiente = causa.cause
+            if (siguiente === causa) break
+            causa = siguiente
+            profundidad += 1
+        }
+        return null
     }
 
     private fun extraerOrigen(intent: Intent?): OrigenStream {

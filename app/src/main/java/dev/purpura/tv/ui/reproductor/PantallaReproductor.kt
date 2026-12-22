@@ -48,8 +48,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -91,6 +96,7 @@ fun PantallaReproductor(
     mostrarChat: Boolean = true,
     permiteControlTiempo: Boolean = false,
     almacenandoBuffer: Boolean = false,
+    reconectando: Boolean = false,
     capaVisible: Boolean = false,
     listaCalidadAbierta: Boolean = false,
     opcionesCalidad: List<OpcionCalidad> = emptyList(),
@@ -399,7 +405,18 @@ fun PantallaReproductor(
                                     }
                                 }
 
-                                if (pausaDirecto) {
+                                if (reconectando) {
+                                    val paddingFinSuperpuesto = if (
+                                        mostrarChat &&
+                                        vmChat != null &&
+                                        modoChat == ModoChat.SUPERPUESTO
+                                    ) {
+                                        anchoPanelChat
+                                    } else {
+                                        0.dp
+                                    }
+                                    CargaReconectando(paddingFinChat = paddingFinSuperpuesto)
+                                } else if (pausaDirecto) {
                                     IndicadorPausaDirecto()
                                 } else {
                                     when (cargaVisible) {
@@ -584,6 +601,41 @@ fun PantallaReproductor(
 }
 
 internal enum class AccionAtras { OCULTAR_TECLADO, CERRAR_PANEL, INTENTAR_CAPA, CERRAR_REPRODUCTOR }
+
+@Composable
+private fun CargaReconectando(
+    paddingFinChat: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    val texto = stringResource(R.string.reproductor_reconectando)
+    val descripcion = stringResource(R.string.reproductor_reconectando_accesibilidad)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(end = paddingFinChat)
+            .clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = descripcion
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(dimensiones.margenVertical.coerceAtMost(20.dp)),
+            modifier = Modifier.padding(horizontal = dimensiones.margenHorizontal * 2),
+        ) {
+            AnilloCarga()
+            Text(
+                text = texto,
+                style = MaterialTheme.typography.bodyMedium.escalar(dimensiones.escalaTitulos),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
 
 /** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */
 internal fun decidirAtras(

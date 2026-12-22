@@ -429,6 +429,127 @@ class ClienteHelixTest {
         assertNull(pagina.cursorSiguiente)
     }
 
+    @Test
+    fun buscarCanalesMapeaCamposEnVivoYCursor() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/busqueda-canales.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.buscarCanales(
+            accessToken = TOKEN_PRUEBA,
+            consulta = "  ibai  ",
+            cursor = "cursor-canales-1",
+        )
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals("eyJiIjpudWxsLCJhIjp7IkN1cnNvciI6IjIwIn19", pagina.cursorSiguiente)
+        assertEquals(
+            listOf(
+                CanalBusqueda(
+                    id = "83232866",
+                    login = "ibai",
+                    nombreVisible = "ibai",
+                    avatarUrl = "https://static-cdn.jtvnw.net/jtv_user_pictures/ibai-profile_image-300x300.png",
+                    enVivo = true,
+                    titulo = "Charlando con el chat",
+                    categoria = "Just Chatting",
+                ),
+                CanalBusqueda(
+                    id = "99887766",
+                    login = "ibai_clips",
+                    nombreVisible = "Ibai Clips",
+                    avatarUrl = null,
+                    enVivo = false,
+                    titulo = "",
+                    categoria = "",
+                ),
+            ),
+            pagina.canales,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/helix/search/channels", peticion.url.encodedPath)
+        assertEquals("ibai", peticion.url.queryParameter("query"))
+        assertEquals("20", peticion.url.queryParameter("first"))
+        assertEquals("cursor-canales-1", peticion.url.queryParameter("after"))
+        assertEquals(CLIENT_ID_PRUEBA, peticion.headers["Client-Id"])
+        assertEquals("Bearer $TOKEN_PRUEBA", peticion.headers["Authorization"])
+    }
+
+    @Test
+    fun buscarCategoriasReescalaCaratula52x72A285x380YCursor() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/busqueda-categorias.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.buscarCategorias(
+            accessToken = TOKEN_PRUEBA,
+            consulta = "  just  ",
+            cursor = "cursor-cat-1",
+        )
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals("eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ==", pagina.cursorSiguiente)
+        assertEquals(
+            listOf(
+                Categoria(
+                    id = "509658",
+                    nombre = "Just Chatting",
+                    caratulaUrl = "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg",
+                ),
+                Categoria(
+                    id = "21779",
+                    nombre = "League of Legends",
+                    caratulaUrl = "https://static-cdn.jtvnw.net/ttv-boxart/21779-285x380.jpg",
+                ),
+                Categoria(
+                    id = "32982",
+                    nombre = "Grand Theft Auto V",
+                    caratulaUrl = null,
+                ),
+            ),
+            pagina.categorias,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/helix/search/categories", peticion.url.encodedPath)
+        assertEquals("just", peticion.url.queryParameter("query"))
+        assertEquals("20", peticion.url.queryParameter("first"))
+        assertEquals("cursor-cat-1", peticion.url.queryParameter("after"))
+    }
+
+    @Test
+    fun buscarConConsultaInvalidaDevuelveErrorSinPeticion() = runTest {
+        val cliente = crearCliente()
+        val consultaLarga = "a".repeat(101)
+
+        assertTrue(cliente.buscarCanales(TOKEN_PRUEBA, "") is ResultadoHelix.Error)
+        assertTrue(cliente.buscarCanales(TOKEN_PRUEBA, " a ") is ResultadoHelix.Error)
+        assertTrue(cliente.buscarCanales(TOKEN_PRUEBA, consultaLarga) is ResultadoHelix.Error)
+        assertTrue(cliente.buscarCategorias(TOKEN_PRUEBA, "") is ResultadoHelix.Error)
+        assertTrue(cliente.buscarCategorias(TOKEN_PRUEBA, "x") is ResultadoHelix.Error)
+        assertTrue(cliente.buscarCategorias(TOKEN_PRUEBA, consultaLarga) is ResultadoHelix.Error)
+        assertEquals(0, servidor.requestCount)
+    }
+
+    @Test
+    fun buscar401DevuelveNoAutorizado() = runTest {
+        servidor.enqueue(MockResponse(code = 401, body = leerRecurso("helix/error_401.json")))
+        servidor.enqueue(MockResponse(code = 401, body = leerRecurso("helix/error_401.json")))
+        val cliente = crearCliente()
+
+        assertEquals(
+            ResultadoHelix.NoAutorizado,
+            cliente.buscarCanales(accessToken = TOKEN_PRUEBA, consulta = "ibai"),
+        )
+        assertEquals(
+            ResultadoHelix.NoAutorizado,
+            cliente.buscarCategorias(accessToken = TOKEN_PRUEBA, consulta = "valorant"),
+        )
+    }
+
     companion object {
         private const val CLIENT_ID_PRUEBA = "client-id-de-prueba"
         private const val TOKEN_PRUEBA = "token-ficticio-pr8"

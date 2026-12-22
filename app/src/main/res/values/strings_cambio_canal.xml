@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cambio_canal_sin_mas_en_vivo">No hay más canales seguidos en vivo</string>
+    <string name="cambio_canal_espectadores">%1$s espectadores</string>
+    <string name="cambio_canal_separador_espectadores">\u0020· %1$s</string>
+</resources>

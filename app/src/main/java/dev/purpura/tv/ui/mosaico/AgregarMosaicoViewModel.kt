@@ -88,6 +88,7 @@ internal class AgregarMosaicoViewModel(
         loginsExcluidos = normalizarLogins(loginsEnMosaico)
         val recienIniciadoEnCarga = !cerradoPreviamente &&
             trabajoSeguidos?.isActive == true &&
+            _estado.value is EstadoAgregarMosaico.Cargando &&
             _consulta.value.isEmpty() &&
             !agregadoEnEstaApertura
         if (recienIniciadoEnCarga) {
@@ -118,7 +119,12 @@ internal class AgregarMosaicoViewModel(
     fun alCerrar() {
         cerradoPreviamente = true
         agregadoEnEstaApertura = false
+        _consulta.value = ""
+        busquedaCruda = null
+        seguidosCrudos = null
+        userIdCargado = null
         cancelarTrabajosYAvanzarSecuencia()
+        _estado.value = EstadoAgregarMosaico.Cargando
     }
 
     fun actualizarLoginsEnMosaico(loginsEnMosaico: Set<String>) {
@@ -222,6 +228,7 @@ internal class AgregarMosaicoViewModel(
     }
 
     private fun manejarCambioSesion(sesion: EstadoSesion) {
+        if (cerradoPreviamente) return
         when (sesion) {
             EstadoSesion.Restaurando -> {
                 if (_estado.value !is EstadoAgregarMosaico.Lista) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -69,6 +70,7 @@ internal fun CampoBusquedaPanel(
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val formaCampo = RoundedCornerShape(10.dp)
     var enfocado by remember { mutableStateOf(false) }
     var valorTexto by remember {
@@ -210,6 +212,10 @@ internal fun CampoBusquedaPanel(
                         Key.DirectionRight -> {
                             val fin = valorTexto.text.length
                             valorTexto.selection.start == fin && valorTexto.selection.end == fin
+                        }
+                        Key.DirectionCenter -> {
+                            keyboardController?.show()
+                            true
                         }
                         else -> false
                     }

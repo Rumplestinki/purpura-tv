@@ -57,7 +57,7 @@ import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
 import kotlinx.coroutines.launch
 
-private val FondoPanelAgregar = Color(0xF0121212)
+private val FondoPanelAgregar = Color(0xFF121212)
 private val BordePanelAgregar = Color(0x28FFFFFF)
 private val FondoAvisoLimite = Color(0x29FFB74D)
 private val BordeAvisoLimite = Color(0x66FFB74D)
@@ -136,6 +136,8 @@ private fun ContenidoPanelAgregarMosaico(
     val focosPorLogin = remember { mutableMapOf<String, FocusRequester>() }
 
     var editandoCampo by remember { mutableStateOf(false) }
+    var habiaEditado by remember { mutableStateOf(false) }
+    var campoEnfocadoEnEdicionActual by remember { mutableStateOf(false) }
     var volverFocoACampoAlSalirEdicion by remember { mutableStateOf(true) }
     var tecladoEstuvoVisible by remember { mutableStateOf(false) }
     var campoTieneFoco by remember { mutableStateOf(false) }
@@ -196,10 +198,19 @@ private fun ContenidoPanelAgregarMosaico(
                 focoInicialResuelto = true
                 withFrameNanos { }
                 if (clavesLista.isNotEmpty() && !editandoCampo) {
-                    val primero = focosPorLogin[clavesLista.first()]
-                    if (primero != null) {
-                        runCatching { primero.requestFocus() }
-                    } else {
+                    val primeraClave = clavesLista.first()
+                    var primero = focosPorLogin[primeraClave]
+                    var enfocado = primero != null &&
+                        runCatching { primero.requestFocus(); true }.getOrDefault(false)
+                    if (!enfocado) {
+                        withFrameNanos { }
+                        if (!editandoCampo) {
+                            primero = focosPorLogin[primeraClave] ?: focosPorLogin.values.firstOrNull()
+                            enfocado = primero != null &&
+                                runCatching { primero.requestFocus(); true }.getOrDefault(false)
+                        }
+                    }
+                    if (!enfocado && !editandoCampo) {
                         runCatching { focoCampo.requestFocus() }
                     }
                 } else {
@@ -254,15 +265,26 @@ private fun ContenidoPanelAgregarMosaico(
 
     LaunchedEffect(editandoCampo) {
         if (editandoCampo) {
+            habiaEditado = true
             tecladoEstuvoVisible = false
             withFrameNanos { }
             runCatching { focoCampo.requestFocus() }
+            if (!campoEnfocadoEnEdicionActual) {
+                withFrameNanos { }
+                runCatching { focoCampo.requestFocus() }
+            }
             keyboardController?.show()
-        } else {
+        } else if (habiaEditado) {
+            habiaEditado = false
+            campoEnfocadoEnEdicionActual = false
             keyboardController?.hide()
             if (volverFocoACampoAlSalirEdicion) {
                 withFrameNanos { }
                 runCatching { focoCampo.requestFocus() }
+                if (!campoTieneFoco) {
+                    withFrameNanos { }
+                    runCatching { focoCampo.requestFocus() }
+                }
             }
             volverFocoACampoAlSalirEdicion = true
         }
@@ -279,6 +301,7 @@ private fun ContenidoPanelAgregarMosaico(
         } else if (tecladoEstuvoVisible) {
             tecladoEstuvoVisible = false
             volverFocoACampoAlSalirEdicion = true
+            campoEnfocadoEnEdicionActual = false
             editandoCampo = false
         }
     }
@@ -288,6 +311,7 @@ private fun ContenidoPanelAgregarMosaico(
             tecladoVisible || editandoCampo -> {
                 keyboardController?.hide()
                 volverFocoACampoAlSalirEdicion = true
+                campoEnfocadoEnEdicionActual = false
                 editandoCampo = false
                 solicitudFocoCampo++
             }
@@ -349,13 +373,23 @@ private fun ContenidoPanelAgregarMosaico(
                         campoTieneFoco = enfocado
                         if (enfocado) {
                             loginEnfocado = null
-                        } else if (editandoCampo) {
+                            if (editandoCampo) {
+                                campoEnfocadoEnEdicionActual = true
+                            }
+                        } else if (
+                            debeSalirDeEdicionAlPerderFoco(
+                                editando = editandoCampo,
+                                tuvoFocoEnEdicion = campoEnfocadoEnEdicionActual,
+                            )
+                        ) {
                             volverFocoACampoAlSalirEdicion = false
+                            campoEnfocadoEnEdicionActual = false
                             editandoCampo = false
                         }
                     },
                     onActivarEdicion = {
                         focoInicialResuelto = true
+                        campoEnfocadoEnEdicionActual = false
                         editandoCampo = true
                     },
                     onCambioConsulta = { texto ->
@@ -364,6 +398,7 @@ private fun ContenidoPanelAgregarMosaico(
                     },
                     onConfirmarTeclado = {
                         volverFocoACampoAlSalirEdicion = true
+                        campoEnfocadoEnEdicionActual = false
                         editandoCampo = false
                         keyboardController?.hide()
                         onBuscarAhora()
@@ -371,6 +406,7 @@ private fun ContenidoPanelAgregarMosaico(
                     onBajar = {
                         if (editandoCampo) {
                             volverFocoACampoAlSalirEdicion = false
+                            campoEnfocadoEnEdicionActual = false
                             editandoCampo = false
                             keyboardController?.hide()
                         }
@@ -437,3 +473,8 @@ private fun AvisoMaximoMosaico(
         )
     }
 }
+
+internal fun debeSalirDeEdicionAlPerderFoco(
+    editando: Boolean,
+    tuvoFocoEnEdicion: Boolean,
+): Boolean = editando && tuvoFocoEnEdicion

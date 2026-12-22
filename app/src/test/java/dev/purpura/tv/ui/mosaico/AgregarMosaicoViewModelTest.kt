@@ -398,6 +398,141 @@ class AgregarMosaicoViewModelTest {
         )
     }
 
+    @Test
+    fun cicloAbrirCargarCerrarReabrirLimpiaListaViejaYDisparaCargaNueva() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        val respuestas = listOf(
+            CompletableDeferred<EstadoSiguiendo>(),
+            CompletableDeferred<EstadoSiguiendo>(),
+            CompletableDeferred<EstadoSiguiendo>(),
+        )
+        var cargasIniciadas = 0
+        val viewModel = AgregarMosaicoViewModel(
+            estadoSesion = sesion,
+            cargarSeguidos = {
+                val indice = cargasIniciadas++
+                respuestas[indice].await()
+            },
+            buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
+        )
+
+        // Primera apertura: init + alAbrir no duplican carga y arrancan en Cargando.
+        runCurrent()
+        viewModel.alAbrir(loginsEnMosaico = emptySet())
+        runCurrent()
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+        assertEquals(1, cargasIniciadas)
+
+        respuestas[0].complete(
+            EstadoSiguiendo.Listo(
+                enVivo = listOf(directo("viejo", espectadores = 1_000)),
+                recomendados = emptyList(),
+            ),
+        )
+        runCurrent()
+        assertEquals(
+            listOf("viejo"),
+            (viewModel.estado.value as EstadoAgregarMosaico.Lista).canales.map { it.login },
+        )
+
+        // El usuario escribe algo antes de cerrar.
+        viewModel.actualizarConsulta("ru")
+        assertEquals("ru", viewModel.consulta.value)
+
+        // Al cerrar: limpia estado transitorio y deja Cargando inmediatamente (no la lista vieja).
+        viewModel.alCerrar()
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+        assertEquals("", viewModel.consulta.value)
+
+        // Segunda apertura: parte en Cargando, sí dispara la carga nueva y termina en la lista nueva.
+        viewModel.alAbrir(loginsEnMosaico = setOf("viejo"))
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+        runCurrent()
+        assertEquals(2, cargasIniciadas)
+
+        respuestas[1].complete(
+            EstadoSiguiendo.Listo(
+                enVivo = listOf(
+                    directo("viejo", espectadores = 1_000),
+                    directo("nuevo", espectadores = 2_000),
+                ),
+                recomendados = emptyList(),
+            ),
+        )
+        runCurrent()
+        val segundaLista = viewModel.estado.value as EstadoAgregarMosaico.Lista
+        assertFalse(segundaLista.esBusqueda)
+        assertEquals(listOf("nuevo"), segundaLista.canales.map { it.login })
+
+        // Tercera apertura tras cerrar: mismo comportamiento limpio.
+        viewModel.alCerrar()
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+        viewModel.alAbrir(loginsEnMosaico = emptySet())
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+        runCurrent()
+        assertEquals(3, cargasIniciadas)
+
+        respuestas[2].complete(
+            EstadoSiguiendo.Listo(
+                enVivo = listOf(directo("tercero", espectadores = 3_000)),
+                recomendados = emptyList(),
+            ),
+        )
+        runCurrent()
+        assertEquals(
+            listOf("tercero"),
+            (viewModel.estado.value as EstadoAgregarMosaico.Lista).canales.map { it.login },
+        )
+    }
+
+    @Test
+    fun cambioDeSesionMientrasEstaCerradoNoPisaCargandoYAlReabrirCarga() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        var cargas = 0
+        val viewModel = AgregarMosaicoViewModel(
+            estadoSesion = sesion,
+            cargarSeguidos = {
+                cargas++
+                EstadoSiguiendo.Listo(
+                    enVivo = listOf(directo("canal_$cargas", espectadores = 1_000)),
+                    recomendados = emptyList(),
+                )
+            },
+            buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
+        )
+
+        runCurrent()
+        assertEquals(1, cargas)
+        assertEquals(
+            listOf("canal_1"),
+            (viewModel.estado.value as EstadoAgregarMosaico.Lista).canales.map { it.login },
+        )
+
+        viewModel.alCerrar()
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+
+        // Cambio de sesión mientras está cerrado no debe cargar ni sacar de Cargando.
+        sesion.value = EstadoSesion.SinConexion
+        runCurrent()
+        sesion.value = EstadoSesion.Conectado(login = "otro", userId = "200")
+        runCurrent()
+        assertEquals(1, cargas)
+        assertEquals(EstadoAgregarMosaico.Cargando, viewModel.estado.value)
+
+        // Al reabrir vuelve a cargar normalmente con la sesión vigente.
+        viewModel.alAbrir(loginsEnMosaico = emptySet())
+        runCurrent()
+        assertEquals(2, cargas)
+        assertEquals(
+            listOf("canal_2"),
+            (viewModel.estado.value as EstadoAgregarMosaico.Lista).canales.map { it.login },
+        )
+    }
+
     private fun directo(
         login: String,
         espectadores: Int,

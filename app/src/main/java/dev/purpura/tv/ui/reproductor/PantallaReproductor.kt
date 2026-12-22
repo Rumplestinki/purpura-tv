@@ -544,6 +544,12 @@ fun PantallaReproductor(
                                     onOcultarCapa()
                                     vmEscribir?.abrir()
                                 },
+                                anchoReservadoFin = calcularAnchoReservadoControles(
+                                    mostrarChat = mostrarChat,
+                                    tieneChat = vmChat != null,
+                                    modoChat = modoChat,
+                                    anchoPanelChat = anchoPanelChat,
+                                ),
                             )
                         }
                     }
@@ -635,6 +641,18 @@ private fun CargaReconectando(
             )
         }
     }
+}
+
+/** Reserva el ancho del chat mientras haya panel visible para que los controles no lo pisen. */
+internal fun calcularAnchoReservadoControles(
+    mostrarChat: Boolean,
+    tieneChat: Boolean,
+    modoChat: ModoChat,
+    anchoPanelChat: Dp,
+): Dp = if (mostrarChat && tieneChat && modoChat != ModoChat.OCULTO) {
+    anchoPanelChat.coerceAtLeast(0.dp)
+} else {
+    0.dp
 }
 
 /** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */

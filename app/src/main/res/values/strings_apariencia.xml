@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="apariencia_seccion_titulo">Apariencia</string>
+    <string name="apariencia_color_acento">Color de acento</string>
+    <string name="apariencia_acento_violeta">Violeta</string>
+    <string name="apariencia_acento_azul">Azul</string>
+    <string name="apariencia_acento_turquesa">Turquesa</string>
+    <string name="apariencia_acento_verde">Verde</string>
+    <string name="apariencia_acento_naranja">Naranja</string>
+    <string name="apariencia_acento_rosa">Rosa</string>
+    <string name="apariencia_acento_seleccionado">Seleccionado</string>
+    <string name="apariencia_acento_no_seleccionado">No seleccionado</string>
+    <string name="apariencia_fondo_oled">Fondo negro puro (OLED)</string>
+    <string name="apariencia_fondo_oled_descripcion">Usa negro absoluto en las pantallas; desactívalo para un fondo oscuro suave.</string>
+    <string name="apariencia_activado">Activado</string>
+    <string name="apariencia_desactivado">Desactivado</string>
+</resources>

@@ -35,6 +35,7 @@ import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
@@ -42,7 +43,6 @@ import dev.purpura.tv.ui.theme.TextoSecundario
 private val FondoTarjeta = Color(0xFF0A0A0D)
 private val RojoEnVivo = Color(0xFFE91916)
 private val FondoEspectadores = Color(0xCC000000)
-private val FondoIniciales = Color(0xFF1F1A2E)
 
 @Composable
 fun TarjetaDirecto(
@@ -93,7 +93,7 @@ fun TarjetaDirecto(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(tamanoIniciales)
-                        .background(FondoIniciales, CircleShape),
+                        .background(AcentoTenue, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

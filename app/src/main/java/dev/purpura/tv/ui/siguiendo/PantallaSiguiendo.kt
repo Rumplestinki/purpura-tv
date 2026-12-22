@@ -58,6 +58,7 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 @Composable
 fun PantallaSiguiendo(
@@ -314,7 +315,7 @@ private fun ContenidoSiguiendo(
                             containerColor = SuperficieOscura,
                             contentColor = TextoClaro,
                             focusedContainerColor = AcentoPurpura,
-                            focusedContentColor = Color.White,
+                            focusedContentColor = TextoSobreAcento,
                         ),
                     ) {
                         Text(text = stringResource(R.string.mosaico_boton))
@@ -381,7 +382,7 @@ private fun PantallaEstadoAccion(
                 containerColor = SuperficieOscura,
                 contentColor = TextoClaro,
                 focusedContainerColor = AcentoPurpura,
-                focusedContentColor = Color.White,
+                focusedContentColor = TextoSobreAcento,
             ),
         ) {
             Text(text = textoBoton)
@@ -403,6 +404,8 @@ private fun IndicadorCarga(
         ),
         label = "angulo_carga",
     )
+    val colorPista = SuperficieOscura
+    val colorAcento = AcentoPurpura
     Canvas(
         modifier = modifier
             .size(48.dp)
@@ -410,14 +413,14 @@ private fun IndicadorCarga(
     ) {
         val grosor = 4.dp.toPx()
         drawArc(
-            color = SuperficieOscura,
+            color = colorPista,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
             style = Stroke(width = grosor, cap = StrokeCap.Round),
         )
         drawArc(
-            color = AcentoPurpura,
+            color = colorAcento,
             startAngle = angulo,
             sweepAngle = 110f,
             useCenter = false,

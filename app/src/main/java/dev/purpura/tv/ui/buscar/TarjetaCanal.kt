@@ -39,12 +39,12 @@ import dev.purpura.tv.datos.helix.CanalBusqueda
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val FondoTarjetaCanal = Color(0xFF0A0A0D)
-private val FondoAvatarFallback = Color(0xFF1F1A2E)
 private val RojoEnVivo = Color(0xFFE91916)
 
 @Composable
@@ -105,7 +105,7 @@ fun TarjetaCanal(
                     modifier = Modifier
                         .size(tamanoAvatar)
                         .clip(CircleShape)
-                        .background(FondoAvatarFallback)
+                        .background(AcentoTenue)
                         .then(
                             if (canal.enVivo) {
                                 Modifier.border(2.dp, RojoEnVivo, CircleShape)

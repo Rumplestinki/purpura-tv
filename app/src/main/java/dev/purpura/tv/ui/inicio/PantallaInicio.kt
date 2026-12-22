@@ -1,5 +1,7 @@
 package dev.purpura.tv.ui.inicio
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,14 +114,25 @@ fun PantallaInicio(
     var vodParaQuitar by remember { mutableStateOf<ProgresoVod?>(null) }
     var destinoFocoPendiente by remember { mutableStateOf<DestinoFocoTrasQuitar?>(null) }
     var contenidoTieneFoco by remember { mutableStateOf(false) }
+    var enPrimerPlano by remember { mutableStateOf(true) }
     var contadorResume by remember { mutableIntStateOf(0) }
+    val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
 
-    val lifecycleOwner = LocalContext.current as? LifecycleOwner
+    val lifecycleOwner = LocalContext.current.buscarLifecycleOwner()
     DisposableEffect(lifecycleOwner) {
         if (lifecycleOwner == null) return@DisposableEffect onDispose {}
         val observador = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_RESUME) {
-                contadorResume++
+            when (evento) {
+                Lifecycle.Event.ON_RESUME -> {
+                    enPrimerPlano = true
+                    contadorResume++
+                }
+
+                Lifecycle.Event.ON_PAUSE -> {
+                    enPrimerPlano = false
+                }
+
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observador)
@@ -134,9 +148,9 @@ fun PantallaInicio(
         }
     }
 
-    LaunchedEffect(destinoFocoPendiente, progresos, vodParaQuitar, focoEnMenu) {
+    LaunchedEffect(destinoFocoPendiente, progresos, vodParaQuitar, focoEnMenu, enPrimerPlano, ventanaEnfocada) {
         val destino = destinoFocoPendiente ?: return@LaunchedEffect
-        if (vodParaQuitar != null || focoEnMenu) return@LaunchedEffect
+        if (vodParaQuitar != null || focoEnMenu || !enPrimerPlano || !ventanaEnfocada) return@LaunchedEffect
         when (destino) {
             DestinoFocoTrasQuitar.EstadoVacio -> {
                 if (progresos.isEmpty()) {
@@ -168,9 +182,9 @@ fun PantallaInicio(
         }
     }
 
-    LaunchedEffect(contadorResume, progresos) {
+    LaunchedEffect(contadorResume, enPrimerPlano, ventanaEnfocada, progresos) {
         val idAbierto = idVodAbierto ?: return@LaunchedEffect
-        if (contadorResume == 0 || focoEnMenu || vodParaQuitar != null) return@LaunchedEffect
+        if (!enPrimerPlano || !ventanaEnfocada || focoEnMenu || vodParaQuitar != null) return@LaunchedEffect
         val idObjetivo = calcularIdFocoAlVolver(
             idsActuales = progresos.map { it.idVod },
             idVodAbierto = idAbierto,
@@ -193,13 +207,27 @@ fun PantallaInicio(
         idVodAbierto = null
     }
 
-    LaunchedEffect(progresos, contenidoTieneFoco, focoEnMenu, vodParaQuitar) {
-        if (focoEnMenu || vodParaQuitar != null || contenidoTieneFoco || destinoFocoPendiente != null) {
+    LaunchedEffect(progresos, contenidoTieneFoco, focoEnMenu, vodParaQuitar, enPrimerPlano, ventanaEnfocada) {
+        if (
+            !enPrimerPlano ||
+            !ventanaEnfocada ||
+            focoEnMenu ||
+            vodParaQuitar != null ||
+            contenidoTieneFoco ||
+            destinoFocoPendiente != null
+        ) {
             return@LaunchedEffect
         }
         withFrameNanos { }
         withFrameNanos { }
-        if (!focoEnMenu && vodParaQuitar == null && !contenidoTieneFoco && destinoFocoPendiente == null) {
+        if (
+            enPrimerPlano &&
+            ventanaEnfocada &&
+            !focoEnMenu &&
+            vodParaQuitar == null &&
+            !contenidoTieneFoco &&
+            destinoFocoPendiente == null
+        ) {
             if (progresos.isEmpty()) {
                 runCatching { focoInicial.requestFocus() }
             } else {
@@ -215,6 +243,9 @@ fun PantallaInicio(
                 }
                 listState.scrollToItem(indice)
                 withFrameNanos { }
+                if (idObjetivo != null && focosActivos[idObjetivo] == null) {
+                    withFrameNanos { }
+                }
                 runCatching {
                     (idObjetivo?.let { focosActivos[it] } ?: focoInicial).requestFocus()
                 }
@@ -528,4 +559,10 @@ private fun DialogoQuitarDeLista(
             }
         }
     }
+}
+
+private tailrec fun Context.buscarLifecycleOwner(): LifecycleOwner? = when (this) {
+    is LifecycleOwner -> this
+    is ContextWrapper -> baseContext.buscarLifecycleOwner()
+    else -> null
 }

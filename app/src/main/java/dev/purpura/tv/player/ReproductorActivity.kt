@@ -218,6 +218,19 @@ class ReproductorActivity : ComponentActivity() {
         iniciarResolucion()
     }
 
+    override fun onPause() {
+        val player = reproductorActivo
+        if (
+            origenActual is OrigenStream.Vod &&
+            player != null &&
+            reproduccionVodIniciada &&
+            player.playbackState != Player.STATE_ENDED
+        ) {
+            capturarYGuardarProgresoVod(player)
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         val player = reproductorActivo
         if (

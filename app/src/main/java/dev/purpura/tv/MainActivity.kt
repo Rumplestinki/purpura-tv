@@ -50,6 +50,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as PurpuraApp).comprobarActualizacionEnSegundoPlano()
+    }
+
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (::anfitrionAvisos.isInitialized) {

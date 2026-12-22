@@ -1,5 +1,8 @@
 package dev.purpura.tv.datos.actualizacion
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,27 +34,48 @@ class BuscadorActualizacionesTest {
     }
 
     @Test
-    fun reglaDe24Horas() {
-        val dia = BuscadorActualizaciones.INTERVALO_MS
-        val ahora = 10 * dia
+    fun reglaDeUnaHora() {
+        assertEquals(hora, BuscadorActualizaciones.INTERVALO_MS)
+        val ahora = 10 * hora
         assertTrue(BuscadorActualizaciones.debeComprobarAutomaticamente(true, 0L, ahora))
-        assertFalse(BuscadorActualizaciones.debeComprobarAutomaticamente(true, ahora - dia + 1, ahora))
-        assertTrue(BuscadorActualizaciones.debeComprobarAutomaticamente(true, ahora - dia, ahora))
+        assertFalse(BuscadorActualizaciones.debeComprobarAutomaticamente(true, ahora - hora + 1, ahora))
+        assertTrue(BuscadorActualizaciones.debeComprobarAutomaticamente(true, ahora - hora, ahora))
         assertTrue(BuscadorActualizaciones.debeComprobarAutomaticamente(true, ahora + 1, ahora))
         assertFalse(BuscadorActualizaciones.debeComprobarAutomaticamente(false, 0L, ahora))
     }
 
     @Test
-    fun laSegundaAperturaDentroDe24HNoConsultaLaRed() = runTest {
+    fun a59MinutosNoConsultaLaRedYALaHoraSi() = runTest {
         val e = Escenario()
         e.buscador.comprobarSiToca()
-        e.ahora += 23 * hora
+        e.ahora += 59L * 60 * 1000
         e.buscador.comprobarSiToca()
         assertEquals(1, e.llamadas)
 
-        e.ahora += 2 * hora
+        e.ahora += 60L * 1000
         e.buscador.comprobarSiToca()
         assertEquals(2, e.llamadas)
+    }
+
+    @Test
+    fun dosLlamadasAlMismoTiempoHacenUnaSolaPeticion() = runTest {
+        val e = Escenario()
+        val suelta = CompletableDeferred<Unit>()
+        val buscador = BuscadorActualizaciones(
+            almacen = e.almacen,
+            buscarEnRed = { e.llamadas++; suelta.await(); ResultadoActualizacion.AlDia },
+            ahoraMs = { e.ahora },
+        )
+        val primera = launch { buscador.comprobarSiToca() }
+        runCurrent()
+        val segunda = launch { buscador.comprobarSiToca() }
+        runCurrent()
+        assertEquals(1, e.llamadas)
+
+        suelta.complete(Unit)
+        primera.join()
+        segunda.join()
+        assertEquals(1, e.llamadas)
     }
 
     @Test

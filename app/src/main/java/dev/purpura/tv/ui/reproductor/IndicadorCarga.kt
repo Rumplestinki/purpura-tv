@@ -59,6 +59,30 @@ private const val ALPHA_VELO = 0.55f
 private val ANILLO_MIN = 40.dp
 private val ANILLO_MAX = 88.dp
 
+/** Qué pantalla de carga se dibuja encima del video; nunca las dos a la vez. */
+internal enum class CargaVisible { NINGUNA, INICIAL, BUFFER }
+
+/**
+ * Decide la carga visible.
+ *
+ * La inicial dura desde que se busca el video hasta el primer fotograma (o, en «Solo audio»,
+ * hasta que suena). Después solo actúa el búfer, y únicamente si ya pasó el retraso.
+ */
+internal fun decidirCargaVisible(
+    buscando: Boolean,
+    primerFotograma: Boolean,
+    soloAudio: Boolean,
+    sonando: Boolean,
+    almacenandoTrasRetraso: Boolean,
+): CargaVisible {
+    val hayAlgoQueVer = primerFotograma || (soloAudio && sonando)
+    return when {
+        buscando || !hayAlgoQueVer -> CargaVisible.INICIAL
+        almacenandoTrasRetraso && !soloAudio -> CargaVisible.BUFFER
+        else -> CargaVisible.NINGUNA
+    }
+}
+
 /** Tamaño y grosor del anillo, proporcionales al alto útil para verse igual en 720p, 1080p y 4K. */
 internal data class MedidasAnillo(val diametro: Dp, val grosor: Dp)
 

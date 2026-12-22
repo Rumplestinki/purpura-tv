@@ -31,6 +31,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,6 +172,40 @@ fun PantallaReproductor(
         )
     }
 
+    val buscando = estado is EstadoReproductor.Cargando
+    val soloAudioActual = calidadSeleccionada == OpcionCalidad.SoloAudio
+    // Se reinicia al abrir otro canal o título y al volver a Cargando (otro video o reintento).
+    var primerFotograma by remember(canal, titulo, buscando) { mutableStateOf(false) }
+    var sonando by remember(canal, titulo, buscando) { mutableStateOf(false) }
+    val marcarFotograma by rememberUpdatedState({ if (!buscando) primerFotograma = true })
+    val marcarSonando by rememberUpdatedState({ isPlaying: Boolean ->
+        if (!buscando) sonando = isPlaying
+    })
+    DisposableEffect(player) {
+        val oyente = object : Player.Listener {
+            override fun onRenderedFirstFrame() = marcarFotograma()
+            override fun onIsPlayingChanged(isPlaying: Boolean) = marcarSonando(isPlaying)
+        }
+        player?.addListener(oyente)
+        player?.let { marcarSonando(it.isPlaying) }
+        onDispose { player?.removeListener(oyente) }
+    }
+    val almacenandoTrasRetraso = rememberActivoTrasRetraso(almacenandoBuffer, RETRASO_ANILLO_BUFFER_MS)
+    val cargaVisible = decidirCargaVisible(
+        buscando = buscando,
+        primerFotograma = primerFotograma,
+        soloAudio = soloAudioActual,
+        sonando = sonando,
+        almacenandoTrasRetraso = almacenandoTrasRetraso,
+    )
+    val modoChat = if (mostrarChat) {
+        vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
+    } else {
+        ModoChat.OCULTO
+    }
+    val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
+    val ladoALado = mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO
+
     // Un solo BackHandler: el último registrado gana, así que el orden va dentro.
     BackHandler {
         when (
@@ -195,19 +232,18 @@ fun PantallaReproductor(
         ) {
             when (estado) {
                 EstadoReproductor.Cargando -> {
-                    CargaInicial(titulo = titulo)
+                    // Reserva el ancho del chat para que el anillo no salte al empezar a reproducir.
+                    val reservaChat = if (ladoALado) {
+                        calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
+                    } else {
+                        0.dp
+                    }
+                    CargaInicial(titulo = titulo, modifier = Modifier.padding(end = reservaChat))
                 }
-
                 is EstadoReproductor.Reproduciendo -> {
                     val focoReproductor = remember { FocusRequester() }
                     val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
                     val estadoChat = vmChat?.estado?.collectAsState()?.value ?: EstadoChat.Conectando
-                    val modoChat = if (mostrarChat) {
-                        vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
-                    } else {
-                        ModoChat.OCULTO
-                    }
-                    val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
                     val letraChat = vmChat?.letra?.collectAsState()?.value ?: LetraChat.MEDIANA
                     val anchoPanelChat = calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
 
@@ -347,8 +383,12 @@ fun PantallaReproductor(
                                             textAlign = TextAlign.Center,
                                         )
                                     }
-                                } else if (rememberActivoTrasRetraso(almacenandoBuffer, RETRASO_ANILLO_BUFFER_MS)) {
-                                    CargaBuffer()
+                                }
+
+                                when (cargaVisible) {
+                                    CargaVisible.INICIAL -> CargaInicial(titulo = titulo)
+                                    CargaVisible.BUFFER -> CargaBuffer()
+                                    CargaVisible.NINGUNA -> Unit
                                 }
                             }
                         }

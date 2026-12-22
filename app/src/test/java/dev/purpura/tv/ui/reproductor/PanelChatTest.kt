@@ -52,4 +52,28 @@ class PanelChatTest {
         assertEquals(listOf("h2", "h1"), tramos.anteriores.map { it.id })
         assertTrue(tramos.hayDeAmbosTipos)
     }
+
+    @Test
+    fun estadoChatPrecalculaTramosEquivalentesARepartir() {
+        val mensajes = listOf(msg("h1", true), msg("d1", false), msg("d2", false))
+        val conectado = EstadoChat.Conectado(mensajes = mensajes)
+        val reconectando = EstadoChat.Reconectando(enMs = 2_000L, mensajes = mensajes)
+
+        assertEquals(repartirTramosChat(mensajes), conectado.tramos)
+        assertEquals(repartirTramosChat(mensajes), reconectando.tramos)
+    }
+
+    @Test
+    fun tamanoEmotePxEscalaConLaLetraYNoBajaDeUno() {
+        val (anchoNormal, altoNormal) = calcularTamanoEmotePx(20f)
+        val (anchoGrande, altoGrande) = calcularTamanoEmotePx(26f)
+        val (anchoMinimo, altoMinimo) = calcularTamanoEmotePx(0f)
+
+        assertEquals(35, anchoNormal)
+        assertEquals(32, altoNormal)
+        assertTrue(anchoGrande > anchoNormal)
+        assertTrue(altoGrande > altoNormal)
+        assertEquals(1, anchoMinimo)
+        assertEquals(1, altoMinimo)
+    }
 }

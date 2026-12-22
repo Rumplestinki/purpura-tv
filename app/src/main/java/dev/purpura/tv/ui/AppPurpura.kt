@@ -88,6 +88,8 @@ fun AppPurpura(
             repositorio = app.repositorioDirectos,
         ),
     )
+    val versionDisponible by app.buscadorActualizaciones.disponible.collectAsState()
+    val hayActualizacion = versionDisponible != null
     val estadoNavegacion = remember { EstadoNavegacion() }
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     val focoEnMenuEstado = remember { mutableStateOf(false) }
@@ -206,6 +208,7 @@ fun AppPurpura(
                     destinoActual = destinoActual,
                     focosPorDestino = focosPorDestino,
                     focoContenido = focoGrupoContenido,
+                    hayActualizacion = hayActualizacion,
                     onSeleccionarDestino = { destino ->
                         seleccionMosaicoAbierta = false
                         enfocarBotonMosaicoSiguiendo = false

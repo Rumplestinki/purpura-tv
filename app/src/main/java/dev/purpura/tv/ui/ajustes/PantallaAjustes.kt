@@ -95,8 +95,12 @@ fun PantallaAjustes(
     }
     var avisosActivados by remember { mutableStateOf(preferenciaAvisos.activado()) }
 
+    val (acercaDe, accionesAcercaDe) = rememberAcercaDe()
+
     ContenidoAjustes(
         estado = estado,
+        acercaDe = acercaDe,
+        accionesAcercaDe = accionesAcercaDe,
         onIniciarSesion = { gestorSesion.iniciarSesion() },
         onCancelarInicio = { gestorSesion.cancelarInicio() },
         onCerrarSesion = { gestorSesion.cerrarSesion() },
@@ -138,6 +142,8 @@ fun ContenidoAjustes(
     onCambiarHistorial: (Boolean) -> Unit = {},
     avisosActivados: Boolean = true,
     onCambiarAvisos: (Boolean) -> Unit = {},
+    acercaDe: EstadoAcercaDe = EstadoAcercaDe(),
+    accionesAcercaDe: AccionesAcercaDe = AccionesAcercaDe(),
     focoInicial: FocusRequester = remember { FocusRequester() },
     modifier: Modifier = Modifier,
 ) {
@@ -156,6 +162,7 @@ fun ContenidoAjustes(
     val focoInterruptorOled = remember { FocusRequester() }
     val focoInterruptorHistorial = remember { FocusRequester() }
     val focoInterruptorAvisos = remember { FocusRequester() }
+    val focosAcercaDe = remember { FocosAcercaDe() }
 
     var ultimoFoco by remember { mutableStateOf<FocoAjustes?>(null) }
     val ultimoFocoActual by rememberUpdatedState(ultimoFoco)
@@ -287,6 +294,8 @@ fun ContenidoAjustes(
                             FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
                             FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
+                            FocoAjustes.BOTON_ACTUALIZAR -> focosAcercaDe.boton
+                            FocoAjustes.INTERRUPTOR_ACTUALIZACIONES -> focosAcercaDe.interruptor
                             null -> focoPorDefectoActual
                         }
                         if (destino === focoCuenta && !cuentaListaActual) {
@@ -441,6 +450,18 @@ fun ContenidoAjustes(
                         focoArriba = focoInterruptorHistorial,
                         onCambiarAvisos = onCambiarAvisos,
                         onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_AVISOS },
+                        modifier = Modifier.abajoVaA(focosAcercaDe.boton),
+                    )
+
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+
+                    SeccionAcercaDe(
+                        estado = acercaDe,
+                        acciones = accionesAcercaDe,
+                        focos = focosAcercaDe,
+                        focoArriba = focoInterruptorAvisos,
+                        onFocoBoton = { ultimoFoco = FocoAjustes.BOTON_ACTUALIZAR },
+                        onFocoInterruptor = { ultimoFoco = FocoAjustes.INTERRUPTOR_ACTUALIZACIONES },
                     )
                 }
             }
@@ -770,6 +791,8 @@ private enum class FocoAjustes {
     INTERRUPTOR_OLED,
     INTERRUPTOR_HISTORIAL,
     INTERRUPTOR_AVISOS,
+    BOTON_ACTUALIZAR,
+    INTERRUPTOR_ACTUALIZACIONES,
 }
 
 internal fun debeSubirAlTopeAjustes(

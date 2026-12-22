@@ -117,6 +117,26 @@ fun PantallaCanal(
         }
     }
 
+    // Se corrige también en el ViewModel para no saltar de vuelta a «Próximos» si el calendario reaparece.
+    val pestana = pestanaVisible(estado.pestanaActiva, estado.mostrarProximos)
+    LaunchedEffect(pestana, estado.pestanaActiva) {
+        if (pestana == estado.pestanaActiva) return@LaunchedEffect
+        onSeleccionarPestana(pestana)
+    }
+
+    // El foco se pierde si estaba en «Próximos» cuando la pestaña desaparece con el canal ya cargado.
+    var proximosVisibles by remember(estado.idCanal) { mutableStateOf(false) }
+    LaunchedEffect(estado.idCanal, estado.mostrarProximos) {
+        val desaparecen = proximosVisibles && !estado.mostrarProximos
+        proximosVisibles = estado.mostrarProximos
+        if (desaparecen && estado.perfil is EstadoPerfilCanal.Cargado) {
+            withFrameNanos { }
+            if (!focoEnPantalla && !focoEnMenu) {
+                runCatching { focoInicial.requestFocus() }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -222,18 +242,22 @@ private fun ContenidoCanalCargado(
     }
     val focoPestanaClips = remember { FocusRequester() }
     val focoPestanaAcerca = remember { FocusRequester() }
+    val focoPestanaProximos = remember { FocusRequester() }
     val focoContenidoPestana = remember { FocusRequester() }
 
-    val focoPestanaActiva = when (estado.pestanaActiva) {
+    val pestanaActiva = pestanaVisible(estado.pestanaActiva, estado.mostrarProximos)
+    val focoPestanaActiva = when (pestanaActiva) {
         PestanaCanal.Videos -> focoPestanaVideos
         PestanaCanal.Clips -> focoPestanaClips
         PestanaCanal.AcercaDe -> focoPestanaAcerca
+        PestanaCanal.Proximos -> focoPestanaProximos
     }
 
-    val tieneContenidoEnfocable = when (estado.pestanaActiva) {
+    val tieneContenidoEnfocable = when (pestanaActiva) {
         PestanaCanal.Videos -> estado.vods is EstadoListaCanal.Lista || estado.vods is EstadoListaCanal.Error
         PestanaCanal.Clips -> estado.clips is EstadoListaCanal.Lista || estado.clips is EstadoListaCanal.Error
         PestanaCanal.AcercaDe -> true
+        PestanaCanal.Proximos -> true
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -278,19 +302,21 @@ private fun ContenidoCanalCargado(
                 contentType = "pestanas",
             ) {
                 BarraPestanasCanal(
-                    pestanaActiva = estado.pestanaActiva,
+                    pestanaActiva = pestanaActiva,
                     enVivo = perfil.enVivo,
+                    mostrarProximos = estado.mostrarProximos,
                     focoVerDirecto = focoInicial,
                     focoVideos = focoPestanaVideos,
                     focoClips = focoPestanaClips,
                     focoAcerca = focoPestanaAcerca,
+                    focoProximos = focoPestanaProximos,
                     focoContenido = focoContenidoPestana,
                     tieneContenidoEnfocable = tieneContenidoEnfocable,
                     onSeleccionarPestana = onSeleccionarPestana,
                 )
             }
 
-            when (estado.pestanaActiva) {
+            when (pestanaActiva) {
                 PestanaCanal.Videos -> {
                     elementosVideosCanal(
                         estadoVods = estado.vods,
@@ -330,6 +356,17 @@ private fun ContenidoCanalCargado(
                         PanelAcercaDeCanal(
                             perfil = perfil,
                             focoPanel = focoContenidoPestana,
+                            focoPestanaActiva = focoPestanaActiva,
+                        )
+                    }
+                }
+
+                PestanaCanal.Proximos -> {
+                    val proximos = estado.proximos
+                    if (proximos is EstadoListaCanal.Lista) {
+                        elementosProximosCanal(
+                            proximos = proximos.elementos,
+                            focoContenidoPestana = focoContenidoPestana,
                             focoPestanaActiva = focoPestanaActiva,
                         )
                     }

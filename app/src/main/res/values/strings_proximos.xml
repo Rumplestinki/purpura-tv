@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proximos_pestana">Próximos</string>
+    <string name="proximos_hoy">Hoy</string>
+    <string name="proximos_manana">Mañana</string>
+    <string name="proximos_sin_titulo">Directo programado</string>
+</resources>

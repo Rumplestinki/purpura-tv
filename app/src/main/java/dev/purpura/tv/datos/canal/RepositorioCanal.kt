@@ -4,6 +4,7 @@ import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.helix.Clip
+import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.PaginaClips
 import dev.purpura.tv.datos.helix.PaginaVods
 import dev.purpura.tv.datos.helix.PerfilCanal
@@ -34,6 +35,11 @@ internal interface FuenteCanalHelix {
         idCanal: String,
         cursor: String? = null,
     ): ResultadoHelix<PaginaClips>
+
+    suspend fun listarProximos(
+        accessToken: String,
+        idCanal: String,
+    ): ResultadoHelix<List<DirectoProgramado>>
 }
 
 class RepositorioCanal internal constructor(
@@ -86,6 +92,14 @@ class RepositorioCanal internal constructor(
                 accessToken = accessToken,
                 idCanal = idCanal,
                 cursor = cursor,
+            )
+
+            override suspend fun listarProximos(
+                accessToken: String,
+                idCanal: String,
+            ): ResultadoHelix<List<DirectoProgramado>> = clienteHelix.listarProximos(
+                accessToken = accessToken,
+                idCanal = idCanal,
             )
         },
         mensajeErrorPerfil = mensajeErrorPerfil,
@@ -184,6 +198,13 @@ class RepositorioCanal internal constructor(
         mensajeError = mensajeErrorClips,
     )
 
+    suspend fun listarProximos(idCanal: String): ResultadoListaCanal<DirectoProgramado> =
+        ejecutarListaConReintento(
+            peticion = { token -> fuenteHelix.listarProximos(token, idCanal) },
+            mapearOk = { proximos -> ResultadoListaCanal.Ok(proximos, cursorSiguiente = null) },
+            mensajeError = MENSAJE_ERROR_PROXIMOS,
+        )
+
     private suspend fun <P, T> ejecutarListaConReintento(
         peticion: suspend (token: String) -> ResultadoHelix<P>,
         mapearOk: (P) -> ResultadoListaCanal.Ok<T>,
@@ -241,6 +262,7 @@ class RepositorioCanal internal constructor(
         const val MENSAJE_ERROR_PERFIL = "No se pudo cargar el canal. Inténtalo de nuevo."
         const val MENSAJE_ERROR_VODS = "No se pudieron cargar los videos. Inténtalo de nuevo."
         const val MENSAJE_ERROR_CLIPS = "No se pudieron cargar los clips. Inténtalo de nuevo."
+        const val MENSAJE_ERROR_PROXIMOS = "No se pudieron cargar los próximos directos. Inténtalo de nuevo."
         const val MENSAJE_LIMITE_EXCEDIDO =
             "Twitch está limitando las peticiones. Inténtalo en unos momentos."
     }

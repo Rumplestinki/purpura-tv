@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -295,5 +296,73 @@ class ViewModelChatTest {
         assertEquals(1, cancelaciones)
         assertEquals(1, conexiones)
         assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+    }
+
+    @Test
+    fun cambiarDeCanalSinCerrarPantallaMantieneConectadoAlCanalNuevo() = runTest(dispatcherPrueba) {
+        val flujos = mutableMapOf<String, MutableSharedFlow<EventoChat>>()
+        val conexiones = mutableMapOf<String, Int>()
+        val cancelaciones = mutableMapOf<String, Int>()
+        val viewModel = ViewModelChat(
+            fuenteEventos = { canal ->
+                conexiones[canal] = (conexiones[canal] ?: 0) + 1
+                val flujo = flujos.getOrPut(canal) { MutableSharedFlow(extraBufferCapacity = 8) }
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones[canal] = (cancelaciones[canal] ?: 0) + 1
+                    }
+                }
+            },
+        )
+        val owner = object : LifecycleOwner {
+            override val lifecycle: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+        val dispatcherComposicion = StandardTestDispatcher(testScheduler)
+        val trabajoA = launch(dispatcherComposicion) {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canala",
+                debeConectar = true,
+            )
+        }
+        advanceUntilIdle()
+        assertEquals(1, conexiones["canala"])
+        assertEquals(null, cancelaciones["canala"])
+
+        // Al pasar por onStop -> cambio de canal (onNewIntent) -> onStart,
+        // el efecto viejo (A) se cancela mientras el efecto nuevo (B) conecta al canal B
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones["canala"])
+
+        trabajoA.cancel()
+        val trabajoB = launch(UnconfinedTestDispatcher(testScheduler)) {
+            mantenerChatMientrasIniciado(
+                lifecycle = owner.lifecycle,
+                viewModelChat = viewModel,
+                canal = "canalb",
+                debeConectar = true,
+            )
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        advanceUntilIdle()
+
+        assertEquals(1, cancelaciones["canala"])
+        assertEquals(1, conexiones["canalb"])
+        assertEquals(null, cancelaciones["canalb"])
+
+        // El canal B sigue conectado y recibe mensajes normalmente
+        flujos.getValue("canalb").emit(EventoChat.Conectado)
+        flujos.getValue("canalb").emit(EventoChat.Mensaje(mensajePrueba(id = "b1", texto = "en canal B")))
+        advanceUntilIdle()
+        val estado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("b1"), estado.mensajes.map { it.id })
+
+        trabajoB.cancel()
+        advanceUntilIdle()
+        assertEquals(1, cancelaciones["canalb"])
     }
 }

@@ -438,17 +438,13 @@ internal suspend fun mantenerChatMientrasIniciado(
         viewModelChat.desconectar()
         return
     }
-    try {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            try {
-                viewModelChat.conectar(canal)
-                awaitCancellation()
-            } finally {
-                viewModelChat.desconectar()
-            }
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        try {
+            viewModelChat.conectar(canal)
+            awaitCancellation()
+        } finally {
+            viewModelChat.desconectar()
         }
-    } finally {
-        viewModelChat.desconectar()
     }
 }
 

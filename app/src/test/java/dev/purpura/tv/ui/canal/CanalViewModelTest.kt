@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.canal
 
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.canal.ResultadoCanal
 import dev.purpura.tv.datos.canal.ResultadoListaCanal
 import dev.purpura.tv.datos.helix.Clip
@@ -156,6 +157,33 @@ class CanalViewModelTest {
         runCurrent()
         val clips = viewModel.estado.value.clips as EstadoListaCanal.Lista<Clip>
         assertEquals(listOf("c1"), clips.elementos.map { it.id })
+    }
+
+    @Test
+    fun clipsConSesionCaducadaMuestranElMensajeDeErrorDeClips() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(
+            EstadoSesion.Conectado(login = "usuario", userId = "100"),
+        )
+        val viewModel = CanalViewModel(
+            idCanal = "83232866",
+            estadoSesion = sesion,
+            cargarCanalEnRepositorio = {
+                ResultadoCanal.Ok(
+                    perfil = perfil(),
+                    vods = ResultadoListaCanal.Ok(listOf(vod("v1")), cursorSiguiente = null),
+                    clips = ResultadoListaCanal.SesionCaducada,
+                )
+            },
+            listarVodsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+            listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+        )
+
+        runCurrent()
+        viewModel.seleccionarPestana(PestanaCanal.Clips)
+
+        val estado = viewModel.estado.value
+        assertEquals(PestanaCanal.Clips, estado.pestanaActiva)
+        assertEquals(EstadoListaCanal.Error(RepositorioCanal.MENSAJE_ERROR_CLIPS), estado.clips)
     }
 
     @Test

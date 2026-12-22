@@ -174,6 +174,7 @@ data class EstadoMosaico(
     val loginConSonido: String? = principal?.login,
     val menuOpcionesLogin: String? = null,
     val selectorCalidadLogin: String? = null,
+    val panelAgregarAbierto: Boolean = false,
     val avisoDegradacion: String? = null,
     val chatVisible: Boolean = false,
     val posicionSecundariosConChat: PosicionSecundarios = POSICION_CON_CHAT_POR_DEFECTO,
@@ -196,7 +197,7 @@ data class EstadoMosaico(
         get() = loginConSonido == null
 
     val hayMenuAbierto: Boolean
-        get() = menuOpcionesLogin != null || selectorCalidadLogin != null
+        get() = menuOpcionesLogin != null || selectorCalidadLogin != null || panelAgregarAbierto
 
     val calidadPrincipalEfectiva: CalidadPrincipal
         get() {

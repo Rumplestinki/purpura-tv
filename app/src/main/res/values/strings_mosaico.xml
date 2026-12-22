@@ -25,6 +25,9 @@
     <string name="mosaico_ayuda_secundario">OK: Sonido · Doble OK: Principal · Mantener OK: Opciones</string>
     <string name="mosaico_opcion_hacer_principal">Hacer principal</string>
     <string name="mosaico_opcion_hacer_principal_ayuda">OK para pasarlo al recuadro grande</string>
+    <string name="mosaico_opcion_agregar">Agregar directo</string>
+    <string name="mosaico_opcion_agregar_ayuda">OK para añadir otro directo al mosaico</string>
+    <string name="mosaico_opcion_agregar_lleno_ayuda">Ya hay 4: quita uno para agregar otro</string>
     <string name="mosaico_opcion_quitar">Quitar del mosaico</string>
     <string name="mosaico_opcion_quitar_ayuda">OK para dejar de ver este directo</string>
     <string name="mosaico_menu_opciones_titulo">Opciones · %1$s</string>

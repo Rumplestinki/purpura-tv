@@ -53,8 +53,10 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.mosaico.CalidadPrincipal
 import dev.purpura.tv.player.mosaico.CalidadSecundario
+import dev.purpura.tv.player.mosaico.CanalMosaico
 import dev.purpura.tv.player.mosaico.EstadoMosaico
 import dev.purpura.tv.player.mosaico.EstadoRecuadro
+import dev.purpura.tv.player.mosaico.MAX_DIRECTOS_MOSAICO
 import dev.purpura.tv.player.mosaico.PosicionSecundarios
 import dev.purpura.tv.player.mosaico.RecuadroMosaico
 import dev.purpura.tv.player.mosaico.formatearEtiquetaResolucion
@@ -81,11 +83,15 @@ fun PantallaMosaico(
     estado: EstadoMosaico,
     playersPorLogin: Map<String, Player>,
     etiquetasVisibles: () -> Boolean,
+    maxRecomendado: Int,
     onOkCorto: (String) -> Unit,
     onIntercambiarConPrincipal: (String) -> Unit,
     onQuitar: (String) -> Unit,
     onAbrirMenuOpciones: (String) -> Unit,
     onCerrarMenuOpciones: () -> Unit,
+    onAbrirPanelAgregar: () -> Unit,
+    onCerrarPanelAgregar: () -> Unit,
+    onAgregarDirecto: (CanalMosaico) -> Unit,
     onAlternarSonido: (String) -> Unit,
     onSiguientePosicion: () -> Unit,
     onAlternarChat: () -> Unit,
@@ -102,7 +108,8 @@ fun PantallaMosaico(
     val recuadroSelector = loginSelector?.let { estado.buscarPorLogin(it) }
     val menuAbierto = recuadroMenu != null
     val selectorAbierto = recuadroSelector != null
-    val algunOverlayAbierto = menuAbierto || selectorAbierto
+    val panelAgregarAbierto = estado.panelAgregarAbierto
+    val algunOverlayAbierto = menuAbierto || selectorAbierto || panelAgregarAbierto
 
     val focosPorLogin = remember { mutableMapOf<String, FocusRequester>() }
     fun focoPara(login: String): FocusRequester = focosPorLogin.getOrPut(login) { FocusRequester() }
@@ -120,8 +127,9 @@ fun PantallaMosaico(
     var loginEnfocado by remember { mutableStateOf<String?>(null) }
     var overlayAnterior by remember { mutableStateOf(false) }
     var loginOrigenOverlay by remember { mutableStateOf<String?>(null) }
+    var loginRecienAgregado by remember { mutableStateOf<String?>(null) }
 
-    // Atrás: lista de calidad -> menú -> recuadro de origen -> salir.
+    // Atrás: lista de calidad -> menú -> recuadro de origen -> salir (el panel tiene su BackHandler).
     BackHandler(enabled = selectorAbierto) {
         onCerrarSelectorCalidad()
     }
@@ -139,22 +147,43 @@ fun PantallaMosaico(
         estado.principal?.let { runCatching { focoPara(it.login).requestFocus() } }
     }
 
-    // Al cerrarse todo, el foco vuelve al recuadro desde el que se abrió el menú.
-    LaunchedEffect(loginMenu, loginSelector) {
-        val abierto = loginMenu != null || loginSelector != null
-        if (abierto) {
-            loginOrigenOverlay = loginMenu ?: loginSelector
+    // Al cerrarse los overlays, el foco va al recuadro recién agregado o al de origen.
+    LaunchedEffect(algunOverlayAbierto, loginMenu, loginSelector) {
+        if (algunOverlayAbierto) {
+            val origenActual = loginMenu ?: loginSelector
+            if (origenActual != null) {
+                loginOrigenOverlay = origenActual
+            } else if (loginOrigenOverlay == null) {
+                loginOrigenOverlay = loginEnfocado
+            }
         } else if (overlayAnterior) {
             withFrameNanos { }
+            val agregado = loginRecienAgregado
+            loginRecienAgregado = null
             val origen = loginOrigenOverlay
-            val destinoLogin = if (origen != null && estado.buscarPorLogin(origen) != null) {
-                origen
-            } else {
-                estado.principal?.login
+            loginOrigenOverlay = null
+            val loginAgregado = agregado?.let { buscado ->
+                estado.todosLosRecuadros.firstOrNull {
+                    it.login.equals(buscado, ignoreCase = true)
+                }?.login
             }
-            destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
+            val destinoLogin = when {
+                loginAgregado != null -> loginAgregado
+                origen != null && estado.buscarPorLogin(origen) != null -> origen
+                else -> estado.principal?.login
+            }
+            if (destinoLogin != null) {
+                val enfocadoOk = runCatching {
+                    focoPara(destinoLogin).requestFocus()
+                    true
+                }.getOrDefault(false)
+                if (!enfocadoOk) {
+                    withFrameNanos { }
+                    runCatching { focoPara(destinoLogin).requestFocus() }
+                }
+            }
         }
-        overlayAnterior = abierto
+        overlayAnterior = algunOverlayAbierto
     }
 
     LaunchedEffect(estado.secundarios.size) {
@@ -173,142 +202,163 @@ fun PantallaMosaico(
         val esSecundarioEnfocado = loginEnfocado != null &&
             estado.secundarios.any { it.login == loginEnfocado }
 
-        // El chat va en su propia columna: los videos se reparten el resto y no se tapan.
-        Row(
+        // El chat va en su propia columna; el panel de agregar se pinta encima de ambos.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(FondoOled),
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(espaciado),
+            Row(
+                modifier = Modifier.fillMaxSize(),
             ) {
-                val principal = estado.principal
-                if (principal != null) {
-                    ContenedorMosaico(
-                        principal = principal,
-                        secundarios = estado.secundarios,
-                        loginsOrdenados = loginsOrdenados,
-                        recuadrosPorLogin = recuadrosPorLogin,
-                        posicion = estado.posicionEnUso,
-                        calidadPrincipal = estado.calidadPrincipalEfectiva,
-                        mosaicoSilenciado = estado.silenciado,
-                        espaciado = espaciado,
-                        playersPorLogin = playersPorLogin,
-                        habilitadoFoco = !algunOverlayAbierto,
-                        etiquetasVisibles = etiquetasVisibles,
-                        focoPara = ::focoPara,
-                        onFocoCambiado = { login, enfocado ->
-                            if (enfocado) {
-                                loginEnfocado = login
-                            } else if (loginEnfocado == login) {
-                                loginEnfocado = null
-                            }
-                        },
-                        onOkCorto = onOkCorto,
-                        onAbrirMenuOpciones = onAbrirMenuOpciones,
-                    )
-                }
-
-                if (!algunOverlayAbierto && esSecundarioEnfocado) {
-                    AyudaSecundario(
-                        etiquetasVisibles = etiquetasVisibles,
-                        posicion = estado.posicionEnUso,
-                        modifier = Modifier.align(
-                            when (estado.posicionEnUso) {
-                                PosicionSecundarios.Abajo -> Alignment.TopStart
-                                PosicionSecundarios.Izquierda -> Alignment.BottomEnd
-                                PosicionSecundarios.Derecha,
-                                PosicionSecundarios.Arriba,
-                                -> Alignment.BottomStart
-                            },
-                        ),
-                    )
-                }
-
-                val aviso = estado.avisoDegradacion
-                if (aviso != null) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = SurfaceDefaults.colors(containerColor = FondoAvisoDegradacion),
-                        border = Border(
-                            border = BorderStroke(1.5.dp, AcentoPurpura),
-                            shape = RoundedCornerShape(10.dp),
-                        ),
-                    ) {
-                        Text(
-                            text = aviso,
-                            style = MaterialTheme.typography.bodyMedium.escalar(dimensiones.escalaTitulos),
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-
-                if (recuadroMenu != null) {
-                    val etiquetaCalidadMenu = if (recuadroMenu.esPrincipal) {
-                        etiquetaCalidadPrincipal(estado.calidadPrincipalEfectiva)
-                    } else {
-                        etiquetaCalidadSecundario(recuadroMenu.calidadEfectiva)
-                    }
-                    MenuOpcionesMosaico(
-                        nombreCanal = recuadroMenu.nombreVisible,
-                        etiquetaCalidad = etiquetaCalidadMenu,
-                        tieneSonido = recuadroMenu.tieneSonido,
-                        posicionActual = estado.posicionEnUso,
-                        chatVisible = estado.chatVisible,
-                        selectorCalidadAbierto = selectorAbierto,
-                        esPrincipal = recuadroMenu.esPrincipal,
-                        onHacerPrincipal = { onIntercambiarConPrincipal(recuadroMenu.login) },
-                        onQuitar = { onQuitar(recuadroMenu.login) },
-                        onAbrirCalidad = { onAbrirSelectorCalidad(recuadroMenu.login) },
-                        onAlternarSonido = { onAlternarSonido(recuadroMenu.login) },
-                        onSiguientePosicion = onSiguientePosicion,
-                        onAlternarChat = onAlternarChat,
-                        onCerrar = onCerrarMenuOpciones,
-                    )
-                }
-
-                if (recuadroSelector != null) {
-                    if (recuadroSelector.esPrincipal) {
-                        val opciones = recuadroSelector.calidadesPrincipalDisponibles
-                        SelectorCalidadMosaico(
-                            login = recuadroSelector.login,
-                            nombreCanal = recuadroSelector.nombreVisible,
-                            etiquetas = opciones.map { etiquetaCalidadPrincipal(it) },
-                            indiceSeleccionado = opciones.indexOf(estado.calidadPrincipalEfectiva),
-                            onSeleccionar = { indice ->
-                                opciones.getOrNull(indice)?.let(onSeleccionarCalidadPrincipal)
-                            },
-                        )
-                    } else {
-                        val opciones = recuadroSelector.calidadesDisponibles
-                        SelectorCalidadMosaico(
-                            login = recuadroSelector.login,
-                            nombreCanal = recuadroSelector.nombreVisible,
-                            etiquetas = opciones.map { etiquetaCalidadSecundario(it) },
-                            indiceSeleccionado = opciones.indexOf(recuadroSelector.calidadEfectiva),
-                            onSeleccionar = { indice ->
-                                opciones.getOrNull(indice)?.let {
-                                    onSeleccionarCalidadSecundario(recuadroSelector.login, it)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(espaciado),
+                ) {
+                    val principal = estado.principal
+                    if (principal != null) {
+                        ContenedorMosaico(
+                            principal = principal,
+                            secundarios = estado.secundarios,
+                            loginsOrdenados = loginsOrdenados,
+                            recuadrosPorLogin = recuadrosPorLogin,
+                            posicion = estado.posicionEnUso,
+                            calidadPrincipal = estado.calidadPrincipalEfectiva,
+                            mosaicoSilenciado = estado.silenciado,
+                            espaciado = espaciado,
+                            playersPorLogin = playersPorLogin,
+                            habilitadoFoco = !algunOverlayAbierto,
+                            etiquetasVisibles = etiquetasVisibles,
+                            focoPara = ::focoPara,
+                            onFocoCambiado = { login, enfocado ->
+                                if (enfocado) {
+                                    loginEnfocado = login
+                                } else if (loginEnfocado == login) {
+                                    loginEnfocado = null
                                 }
                             },
+                            onOkCorto = onOkCorto,
+                            onAbrirMenuOpciones = onAbrirMenuOpciones,
                         )
                     }
+
+                    if (!algunOverlayAbierto && esSecundarioEnfocado) {
+                        AyudaSecundario(
+                            etiquetasVisibles = etiquetasVisibles,
+                            posicion = estado.posicionEnUso,
+                            modifier = Modifier.align(
+                                when (estado.posicionEnUso) {
+                                    PosicionSecundarios.Abajo -> Alignment.TopStart
+                                    PosicionSecundarios.Izquierda -> Alignment.BottomEnd
+                                    PosicionSecundarios.Derecha,
+                                    PosicionSecundarios.Arriba,
+                                    -> Alignment.BottomStart
+                                },
+                            ),
+                        )
+                    }
+
+                    val aviso = estado.avisoDegradacion
+                    if (aviso != null) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = SurfaceDefaults.colors(containerColor = FondoAvisoDegradacion),
+                            border = Border(
+                                border = BorderStroke(1.5.dp, AcentoPurpura),
+                                shape = RoundedCornerShape(10.dp),
+                            ),
+                        ) {
+                            Text(
+                                text = aviso,
+                                style = MaterialTheme.typography.bodyMedium.escalar(dimensiones.escalaTitulos),
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+
+                    if (recuadroMenu != null) {
+                        val etiquetaCalidadMenu = if (recuadroMenu.esPrincipal) {
+                            etiquetaCalidadPrincipal(estado.calidadPrincipalEfectiva)
+                        } else {
+                            etiquetaCalidadSecundario(recuadroMenu.calidadEfectiva)
+                        }
+                        MenuOpcionesMosaico(
+                            nombreCanal = recuadroMenu.nombreVisible,
+                            etiquetaCalidad = etiquetaCalidadMenu,
+                            tieneSonido = recuadroMenu.tieneSonido,
+                            posicionActual = estado.posicionEnUso,
+                            chatVisible = estado.chatVisible,
+                            selectorCalidadAbierto = selectorAbierto,
+                            esPrincipal = recuadroMenu.esPrincipal,
+                            mosaicoLleno = estado.todosLosRecuadros.size >= MAX_DIRECTOS_MOSAICO,
+                            onHacerPrincipal = { onIntercambiarConPrincipal(recuadroMenu.login) },
+                            onAbrirAgregar = onAbrirPanelAgregar,
+                            onQuitar = { onQuitar(recuadroMenu.login) },
+                            onAbrirCalidad = { onAbrirSelectorCalidad(recuadroMenu.login) },
+                            onAlternarSonido = { onAlternarSonido(recuadroMenu.login) },
+                            onSiguientePosicion = onSiguientePosicion,
+                            onAlternarChat = onAlternarChat,
+                            onCerrar = onCerrarMenuOpciones,
+                        )
+                    }
+
+                    if (recuadroSelector != null) {
+                        if (recuadroSelector.esPrincipal) {
+                            val opciones = recuadroSelector.calidadesPrincipalDisponibles
+                            SelectorCalidadMosaico(
+                                login = recuadroSelector.login,
+                                nombreCanal = recuadroSelector.nombreVisible,
+                                etiquetas = opciones.map { etiquetaCalidadPrincipal(it) },
+                                indiceSeleccionado = opciones.indexOf(estado.calidadPrincipalEfectiva),
+                                onSeleccionar = { indice ->
+                                    opciones.getOrNull(indice)?.let(onSeleccionarCalidadPrincipal)
+                                },
+                            )
+                        } else {
+                            val opciones = recuadroSelector.calidadesDisponibles
+                            SelectorCalidadMosaico(
+                                login = recuadroSelector.login,
+                                nombreCanal = recuadroSelector.nombreVisible,
+                                etiquetas = opciones.map { etiquetaCalidadSecundario(it) },
+                                indiceSeleccionado = opciones.indexOf(recuadroSelector.calidadEfectiva),
+                                onSeleccionar = { indice ->
+                                    opciones.getOrNull(indice)?.let {
+                                        onSeleccionarCalidadSecundario(recuadroSelector.login, it)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
+                val canalChat = estado.canalChat
+                if (estado.chatVisible && canalChat != null) {
+                    ChatMosaico(
+                        login = canalChat.login,
+                        nombreCanal = canalChat.nombreVisible,
+                    )
                 }
             }
 
-            val canalChat = estado.canalChat
-            if (estado.chatVisible && canalChat != null) {
-                ChatMosaico(
-                    login = canalChat.login,
-                    nombreCanal = canalChat.nombreVisible,
+            if (panelAgregarAbierto) {
+                val loginsEnMosaico = remember(estado.todosLosRecuadros) {
+                    estado.todosLosRecuadros.mapTo(mutableSetOf()) { it.login }
+                }
+                PanelAgregarMosaico(
+                    loginsEnMosaico = loginsEnMosaico,
+                    maxRecomendado = maxRecomendado,
+                    onAgregar = { canal ->
+                        loginRecienAgregado = canal.login.trim()
+                        onAgregarDirecto(canal)
+                    },
+                    onCerrar = onCerrarPanelAgregar,
                 )
             }
         }

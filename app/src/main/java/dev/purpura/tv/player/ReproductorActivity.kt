@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
 import androidx.annotation.OptIn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,6 +82,10 @@ class ReproductorActivity : ComponentActivity() {
     private var almacenandoBuffer by mutableStateOf(false)
     private var reproductorActivo by mutableStateOf<ExoPlayer?>(null)
     private var capaVisible by mutableStateOf(false)
+
+    // Lo escribe la UI; lo lee dispatchKeyEvent para que el panel de escribir no cambie de canal.
+    @Volatile
+    private var panelEscribirAbierto = false
     private var listaCalidadAbierta by mutableStateOf(false)
     private var opcionesDeCalidad by mutableStateOf(opcionesCalidad(emptyList()))
     private var calidadSeleccionada by mutableStateOf<OpcionCalidad>(OpcionCalidad.Auto)
@@ -175,6 +180,11 @@ class ReproductorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         aplicarIntent(intent)
 
+        // Android 14 no dibuja a pantalla completa por su cuenta: sin esto no llegan los insets del
+        // teclado (se usan para que Atrás cierre primero el teclado). El video no cambia de tamaño.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
         setContent {
             PurpuraTvTheme {
                 val origen = origenActual
@@ -206,6 +216,8 @@ class ReproductorActivity : ComponentActivity() {
                     onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
                     onActividadTecla = ::registrarActividadCapa,
                     onAtrasCapa = ::manejarAtrasCapa,
+                    onPanelEscribirAbierto = { panelEscribirAbierto = it },
+                    onOcultarCapa = ::ocultarCapa,
                     onReintentar = ::iniciarResolucion,
                     onCerrar = ::finish,
                 )
@@ -222,6 +234,12 @@ class ReproductorActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (panelEscribirAbierto) {
+            return when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> true
+                else -> super.dispatchKeyEvent(event)
+            }
+        }
         val tecla = when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> TeclaCambioCanal.CANAL_ARRIBA
             KeyEvent.KEYCODE_CHANNEL_DOWN -> TeclaCambioCanal.CANAL_ABAJO
@@ -627,6 +645,11 @@ class ReproductorActivity : ComponentActivity() {
         if (!estadoCapa.capaVisible) return
         estadoCapa.registrarInteraccion()
         programarAutoOcultado()
+    }
+
+    private fun ocultarCapa() {
+        estadoCapa.ocultar()
+        sincronizarEstadoCapa()
     }
 
     private fun manejarAtrasCapa(): Boolean {

@@ -99,10 +99,13 @@ fun CapaControles(
     onCiclarAnchoChat: () -> Unit = {},
     letraChat: LetraChat = LetraChat.MEDIANA,
     onCiclarLetraChat: () -> Unit = {},
+    mostrarEscribir: Boolean = false,
+    onEscribir: () -> Unit = {},
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
     val focoBotonCalidad = remember { FocusRequester() }
     val focoBotonChat = remember { FocusRequester() }
+    val focoBotonEscribir = remember { FocusRequester() }
     val focoBotonAncho = remember { FocusRequester() }
     val focoBotonLetra = remember { FocusRequester() }
     val focoOpcionActual = remember { FocusRequester() }
@@ -252,10 +255,28 @@ fun CapaControles(
                         habilitadoFoco = !listaCalidadAbierta,
                         focusRequester = focoBotonChat,
                         focoIzquierda = if (opciones.isNotEmpty()) focoBotonCalidad else FocusRequester.Cancel,
-                        focoDerecha = if (mostrarTamanoChat) focoBotonAncho else FocusRequester.Cancel,
+                        focoDerecha = when {
+                            mostrarEscribir -> focoBotonEscribir
+                            mostrarTamanoChat -> focoBotonAncho
+                            else -> FocusRequester.Cancel
+                        },
                         focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
                         onEnfocado = { focoEnTamanoChat = false },
                         onClick = onCiclarModoChat,
+                    )
+                }
+
+                if (mostrarChat && mostrarEscribir) {
+                    BotonControlReproductor(
+                        texto = stringResource(R.string.enviar_chat_boton),
+                        compacto = filaCompacta,
+                        habilitadoFoco = !listaCalidadAbierta,
+                        focusRequester = focoBotonEscribir,
+                        focoIzquierda = focoBotonChat,
+                        focoDerecha = if (mostrarTamanoChat) focoBotonAncho else FocusRequester.Cancel,
+                        focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
+                        onEnfocado = { focoEnTamanoChat = false },
+                        onClick = onEscribir,
                     )
                 }
 
@@ -268,7 +289,7 @@ fun CapaControles(
                         compacto = filaCompacta,
                         habilitadoFoco = !listaCalidadAbierta,
                         focusRequester = focoBotonAncho,
-                        focoIzquierda = focoBotonChat,
+                        focoIzquierda = if (mostrarEscribir) focoBotonEscribir else focoBotonChat,
                         focoDerecha = focoBotonLetra,
                         focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
                         onEnfocado = { focoEnTamanoChat = true },

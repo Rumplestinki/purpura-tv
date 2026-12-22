@@ -21,7 +21,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,33 @@ import dev.purpura.tv.ui.theme.TextoSecundario
 private val FondoTarjeta = Color(0xFF0A0A0D)
 private val RojoEnVivo = Color(0xFFE91916)
 private val FondoEspectadores = Color(0xCC000000)
+
+private val EstiloAltoLineaFijo = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+    mode = LineHeightStyle.Mode.Fixed,
+)
+
+private val EstiloNombreDirecto = TextStyle(
+    fontSize = 16.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.SemiBold,
+    lineHeightStyle = EstiloAltoLineaFijo,
+)
+
+private val EstiloTituloDirecto = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 21.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeightStyle = EstiloAltoLineaFijo,
+)
+
+private val EstiloCategoriaDirecto = TextStyle(
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeightStyle = EstiloAltoLineaFijo,
+)
 
 @Composable
 fun TarjetaDirecto(
@@ -155,27 +184,21 @@ fun TarjetaDirecto(
                 Text(
                     text = directo.nombreVisible,
                     color = TextoClaro,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = EstiloNombreDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = directo.titulo,
                     color = TextoClaro,
-                    fontSize = 15.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Normal,
+                    style = EstiloTituloDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = directo.categoria,
                     color = TextoSecundario,
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
+                    style = EstiloCategoriaDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

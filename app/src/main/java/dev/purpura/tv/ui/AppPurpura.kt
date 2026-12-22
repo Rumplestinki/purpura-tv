@@ -19,10 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
-import androidx.tv.material3.NavigationDrawer
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
@@ -108,9 +110,19 @@ fun AppPurpura(
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
-        NavigationDrawer(
+        val colorScrim = MaterialTheme.colorScheme.surface
+        val degradadoMenu = remember(colorScrim) {
+            Brush.horizontalGradient(
+                0.0f to colorScrim.copy(alpha = 0.90f),
+                0.22f to colorScrim.copy(alpha = 0.82f),
+                0.55f to colorScrim.copy(alpha = 0.45f),
+                1.0f to colorScrim.copy(alpha = 0.15f),
+            )
+        }
+        ModalNavigationDrawer(
             modifier = Modifier.fillMaxSize(),
             drawerState = drawerState,
+            scrimBrush = degradadoMenu,
             drawerContent = {
                 MenuLateral(
                     destinoActual = destinoActual,

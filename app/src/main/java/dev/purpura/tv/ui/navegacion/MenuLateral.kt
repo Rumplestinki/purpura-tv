@@ -1,32 +1,49 @@
 package dev.purpura.tv.ui.navegacion
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
+import androidx.tv.material3.SelectableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.theme.AcentoPurpura
+import dev.purpura.tv.ui.theme.AcentoTenue
+import dev.purpura.tv.ui.theme.TextoClaro
+import dev.purpura.tv.ui.theme.TextoSobreAcento
+
+private val ALTO_OPCION_MENU = 48.dp
+private val TAMANO_ICONO_MENU = 24.dp
+private val MARGEN_INTERNO_OPCION = 12.dp
+private val SEPARACION_ICONO_TEXTO = 12.dp
+private val MARGEN_HORIZONTAL_MIN_MENU = 8.dp
 
 @Composable
 fun NavigationDrawerScope.MenuLateral(
@@ -38,17 +55,17 @@ fun NavigationDrawerScope.MenuLateral(
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val anchoMenu by animateDpAsState(
-        targetValue = if (hasFocus) dimensiones.anchoMenuAbierto else dimensiones.anchoMenuCerrado,
-        label = "ancho_menu_lateral",
-    )
+    val estaAbierto = hasFocus
+    val anchoMenu = if (estaAbierto) dimensiones.anchoMenuAbierto else dimensiones.anchoMenuCerrado
+    val margenHorizontal = ((dimensiones.anchoMenuCerrado - ALTO_OPCION_MENU) / 2)
+        .coerceAtLeast(MARGEN_HORIZONTAL_MIN_MENU)
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .width(anchoMenu)
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 8.dp, vertical = dimensiones.margenVertical)
+            .padding(horizontal = margenHorizontal, vertical = dimensiones.margenVertical)
             .selectableGroup()
             .onFocusChanged { estadoFoco ->
                 onCambioFocoMenu(estadoFoco.hasFocus)
@@ -63,22 +80,75 @@ fun NavigationDrawerScope.MenuLateral(
     ) {
         Destino.entries.forEach { destino ->
             val titulo = stringResource(destino.tituloRes)
-            NavigationDrawerItem(
-                selected = destino == destinoActual,
+            OpcionMenuLateral(
+                destino = destino,
+                titulo = titulo,
+                seleccionado = destino == destinoActual,
+                abierto = estaAbierto,
                 onClick = { onSeleccionarDestino(destino) },
-                leadingContent = {
-                    Icon(
-                        painter = painterResource(destino.iconoRes),
-                        contentDescription = if (hasFocus) null else titulo,
-                    )
-                },
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ALTO_OPCION_MENU)
                     .focusRequester(focosPorDestino.getValue(destino))
                     .focusProperties {
                         left = FocusRequester.Cancel
                         right = focoContenido
                     },
-            ) {
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpcionMenuLateral(
+    destino: Destino,
+    titulo: String,
+    seleccionado: Boolean,
+    abierto: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        selected = seleccionado,
+        onClick = onClick,
+        modifier = modifier,
+        shape = SelectableSurfaceDefaults.shape(shape = CircleShape),
+        colors = SelectableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = TextoClaro,
+            focusedContainerColor = AcentoPurpura,
+            focusedContentColor = TextoSobreAcento,
+            pressedContainerColor = AcentoPurpura,
+            pressedContentColor = TextoSobreAcento,
+            selectedContainerColor = AcentoTenue,
+            selectedContentColor = TextoClaro,
+            focusedSelectedContainerColor = AcentoPurpura,
+            focusedSelectedContentColor = TextoSobreAcento,
+            pressedSelectedContainerColor = AcentoPurpura,
+            pressedSelectedContentColor = TextoSobreAcento,
+        ),
+        scale = SelectableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            selectedScale = 1f,
+            focusedSelectedScale = 1f,
+            pressedSelectedScale = 1f,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = MARGEN_INTERNO_OPCION),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(destino.iconoRes),
+                contentDescription = if (abierto) null else titulo,
+                modifier = Modifier.size(TAMANO_ICONO_MENU),
+            )
+            if (abierto) {
+                Spacer(modifier = Modifier.width(SEPARACION_ICONO_TEXTO))
                 Text(
                     text = titulo,
                     style = MaterialTheme.typography.titleSmall,

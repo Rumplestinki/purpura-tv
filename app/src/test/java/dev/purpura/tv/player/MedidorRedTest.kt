@@ -59,4 +59,16 @@ class MedidorRedTest {
         assertTrue(MedidorRed.debeGuardar(10_000_000L, 11_000_000L))
         assertTrue(MedidorRed.debeGuardar(10_000_000L, 8_000_000L))
     }
+
+    @Test
+    fun `por debajo de 512 KB no es medicion real`() {
+        assertFalse(MedidorRed.esMedicionReal(0L))
+        assertFalse(MedidorRed.esMedicionReal(512L * 1024 - 1))
+    }
+
+    @Test
+    fun `desde 512 KB es medicion real`() {
+        assertTrue(MedidorRed.esMedicionReal(512L * 1024))
+        assertTrue(MedidorRed.esMedicionReal(5_000_000L))
+    }
 }

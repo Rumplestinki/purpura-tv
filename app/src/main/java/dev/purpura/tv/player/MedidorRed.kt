@@ -20,6 +20,7 @@ object MedidorRed {
     const val ESTIMACION_MAXIMA_BPS = 15_000_000L
     private const val FRACCION_CONSERVADORA = 0.8
     private const val CAMBIO_MINIMO_PARA_GUARDAR = 0.10
+    const val BYTES_MINIMOS_MEDICION_REAL = 512L * 1024
 
     @Volatile
     private var medidor: DefaultBandwidthMeter? = null
@@ -30,6 +31,13 @@ object MedidorRed {
         return (guardadaBps * FRACCION_CONSERVADORA).toLong()
             .coerceIn(ESTIMACION_MINIMA_BPS, ESTIMACION_MAXIMA_BPS)
     }
+
+    /**
+     * El medidor no sale de la estimación inicial hasta acumular 512 KB (o 2 s),
+     * así que con menos bytes cargados el valor aún no es una medición real.
+     */
+    fun esMedicionReal(bytesAcumulados: Long): Boolean =
+        bytesAcumulados >= BYTES_MINIMOS_MEDICION_REAL
 
     /** Si merece la pena escribir [nuevaBps] sobre lo [guardadaBps]. */
     fun debeGuardar(guardadaBps: Long?, nuevaBps: Long): Boolean {

@@ -122,6 +122,7 @@ class ReproductorActivity : ComponentActivity() {
 
     /** Última estimación medida de verdad en esta sesión (0 = ninguna todavía). */
     private var medicionRedReal = 0L
+    private var bytesCargadosSesion = 0L
 
     private val listenerAnchoBanda = object : AnalyticsListener {
         @OptIn(UnstableApi::class)
@@ -131,7 +132,10 @@ class ReproductorActivity : ComponentActivity() {
             totalBytesLoaded: Long,
             bitrateEstimate: Long,
         ) {
-            if (totalBytesLoaded > 0L && bitrateEstimate > 0L) medicionRedReal = bitrateEstimate
+            bytesCargadosSesion += totalBytesLoaded.coerceAtLeast(0L)
+            if (MedidorRed.esMedicionReal(bytesCargadosSesion) && bitrateEstimate > 0L) {
+                medicionRedReal = bitrateEstimate
+            }
         }
     }
 
@@ -383,6 +387,7 @@ class ReproductorActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         medicionRedReal = 0L
+        bytesCargadosSesion = 0L
         val player = ExoPlayer.Builder(this)
             .setBandwidthMeter(MedidorRed.obtener(this))
             .build().apply {
@@ -439,6 +444,7 @@ class ReproductorActivity : ComponentActivity() {
         player?.removeAnalyticsListener(listenerAnchoBanda)
         if (medicionRedReal > 0L) MedidorRed.guardar(this, medicionRedReal)
         medicionRedReal = 0L
+        bytesCargadosSesion = 0L
         player?.release()
         super.onStop()
     }

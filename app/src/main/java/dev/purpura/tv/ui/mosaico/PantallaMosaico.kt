@@ -81,7 +81,9 @@ fun PantallaMosaico(
     estado: EstadoMosaico,
     playersPorLogin: Map<String, Player>,
     etiquetasVisibles: () -> Boolean,
+    onOkCorto: (String) -> Unit,
     onIntercambiarConPrincipal: (String) -> Unit,
+    onQuitar: (String) -> Unit,
     onAbrirMenuOpciones: (String) -> Unit,
     onCerrarMenuOpciones: () -> Unit,
     onAlternarSonido: (String) -> Unit,
@@ -205,7 +207,7 @@ fun PantallaMosaico(
                                 loginEnfocado = null
                             }
                         },
-                        onIntercambiarConPrincipal = onIntercambiarConPrincipal,
+                        onOkCorto = onOkCorto,
                         onAbrirMenuOpciones = onAbrirMenuOpciones,
                     )
                 }
@@ -262,6 +264,9 @@ fun PantallaMosaico(
                         posicionActual = estado.posicionEnUso,
                         chatVisible = estado.chatVisible,
                         selectorCalidadAbierto = selectorAbierto,
+                        esPrincipal = recuadroMenu.esPrincipal,
+                        onHacerPrincipal = { onIntercambiarConPrincipal(recuadroMenu.login) },
+                        onQuitar = { onQuitar(recuadroMenu.login) },
                         onAbrirCalidad = { onAbrirSelectorCalidad(recuadroMenu.login) },
                         onAlternarSonido = { onAlternarSonido(recuadroMenu.login) },
                         onSiguientePosicion = onSiguientePosicion,
@@ -325,7 +330,7 @@ private fun ContenedorMosaico(
     etiquetasVisibles: () -> Boolean,
     focoPara: (String) -> FocusRequester,
     onFocoCambiado: (String, Boolean) -> Unit,
-    onIntercambiarConPrincipal: (String) -> Unit,
+    onOkCorto: (String) -> Unit,
     onAbrirMenuOpciones: (String) -> Unit,
 ) {
     val focoPrincipal = focoPara(principal.login)
@@ -358,11 +363,7 @@ private fun ContenedorMosaico(
                         focusRequester = focoPara(login),
                         vecinosFoco = vecinos,
                         onFocoCambiado = { enfocado -> onFocoCambiado(login, enfocado) },
-                        onClick = {
-                            if (!recuadro.esPrincipal) {
-                                onIntercambiarConPrincipal(login)
-                            }
-                        },
+                        onClick = { onOkCorto(login) },
                         onAbrirMenu = { onAbrirMenuOpciones(login) },
                         modifier = Modifier.layoutId(login),
                     )

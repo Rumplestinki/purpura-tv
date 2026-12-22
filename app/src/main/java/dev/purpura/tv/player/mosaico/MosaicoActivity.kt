@@ -57,6 +57,7 @@ class MosaicoActivity : ComponentActivity() {
     private lateinit var gestor: GestorMosaico
     private lateinit var reintentosRed: EjecutorReintentosRed
     private val detectorTirones = DetectorTirones(ahoraInicialMs = SystemClock.elapsedRealtime())
+    private val detectorDobleOk = DetectorDobleOk()
     private val playersPorLogin = mutableStateMapOf<String, ExoPlayer>()
     private val listenersPorLogin = mutableMapOf<String, Player.Listener>()
     @OptIn(UnstableApi::class)
@@ -76,7 +77,7 @@ class MosaicoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        gestor = crearGestor(intent)
+        gestor = crearGestor(intent, savedInstanceState)
         reintentosRed = crearEjecutorReintentosRed(gestor)
         etiquetas = EtiquetasMosaicoActividad(lifecycleScope)
         etiquetas.mostrarYReiniciar()
@@ -89,8 +90,10 @@ class MosaicoActivity : ComponentActivity() {
                     estado = estado,
                     playersPorLogin = playersPorLogin,
                     etiquetasVisibles = { etiquetas.visibles },
+                    onOkCorto = ::alPulsarOk,
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
-                    onAbrirMenuOpciones = { login -> gestor.abrirMenuOpciones(login) },
+                    onQuitar = ::quitarDirecto,
+                    onAbrirMenuOpciones = ::abrirMenuOpciones,
                     onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
                     onAlternarSonido = ::alternarSonido,
                     onSiguientePosicion = ::rotarPosicionSecundarios,
@@ -118,15 +121,28 @@ class MosaicoActivity : ComponentActivity() {
             gestor.estado
                 .map { it.hayMenuAbierto }
                 .distinctUntilChanged()
-                .collect { abierto -> etiquetas.alCambiarMenu(abierto) }
+                .collect { abierto ->
+                    detectorDobleOk.reiniciar()
+                    etiquetas.alCambiarMenu(abierto)
+                }
         }
+    }
+
+    /** Canales actuales (el principal primero) para no revivir los quitados si Android recrea la actividad. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::gestor.isInitialized) return
+        val recuadros = gestor.estado.value.todosLosRecuadros
+        outState.putStringArrayList(EXTRA_LOGINS, ArrayList(recuadros.map { it.login }))
+        outState.putStringArrayList(EXTRA_NOMBRES, ArrayList(recuadros.map { it.nombreVisible }))
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         liberarTodosLosPlayers()
-        gestor = crearGestor(intent)
+        gestor = crearGestor(intent, null)
+        detectorDobleOk.reiniciar()
         reintentosRed = crearEjecutorReintentosRed(gestor)
         etiquetas.mostrarYReiniciar()
         observarMenuAbierto()
@@ -154,11 +170,20 @@ class MosaicoActivity : ComponentActivity() {
             onEvento = { mensaje -> Log.i(TAG_RED, mensaje) },
         )
 
-    private fun crearGestor(intent: Intent?): GestorMosaico {
+    private fun crearGestor(intent: Intent?, guardado: Bundle?): GestorMosaico {
         val calidadInicial = CapacidadDispositivo.estimacionEnMemoria()?.calidadInicial
             ?: CalidadSecundario.POR_DEFECTO
+        // Lo guardado (sin los quitados a mano) manda sobre el Intent original.
+        val canales = if (guardado?.containsKey(EXTRA_LOGINS) == true) {
+            extraerCanales(guardado.getStringArrayList(EXTRA_LOGINS), guardado.getStringArrayList(EXTRA_NOMBRES))
+        } else {
+            extraerCanales(
+                intent?.getStringArrayListExtra(EXTRA_LOGINS),
+                intent?.getStringArrayListExtra(EXTRA_NOMBRES),
+            )
+        }
         return GestorMosaico(
-            canalesIniciales = extraerCanales(intent),
+            canalesIniciales = canales,
             posicionInicial = preferencias.leerPosicion(),
             calidadInicialSecundarios = calidadInicial,
             chatVisibleInicial = preferencias.leerChatVisible(),
@@ -431,11 +456,56 @@ class MosaicoActivity : ComponentActivity() {
         player.prepare()
     }
 
+    private fun abrirMenuOpciones(login: String) {
+        detectorDobleOk.reiniciar()
+        gestor.abrirMenuOpciones(login)
+    }
+
+    /**
+     * OK corto en un recuadro: actúa al instante dándole el sonido (nunca silencia) y, si es el
+     * segundo OK en el mismo secundario, lo hace principal.
+     */
+    private fun alPulsarOk(login: String) {
+        val estado = gestor.estado.value
+        val recuadro = estado.buscarPorLogin(login) ?: return
+        if (gestor.darSonido(login)) sincronizarVolumenes()
+        if (recuadro.esPrincipal) {
+            detectorDobleOk.reiniciar()
+        } else if (detectorDobleOk.registrar(login, SystemClock.elapsedRealtime())) {
+            intercambiarConPrincipal(login)
+        }
+    }
+
     private fun intercambiarConPrincipal(loginSecundario: String) {
         if (!gestor.intercambiarConPrincipal(loginSecundario)) return
+        detectorDobleOk.reiniciar()
         detectorTirones.registrarIntercambio(SystemClock.elapsedRealtime())
-        val estadoActual = gestor.estado.value
+        reaplicarPuestos()
+    }
 
+    /** Quita un directo a mano: libera su player; no cuenta como fallo del aparato. */
+    private fun quitarDirecto(login: String) {
+        val eraPrincipal = gestor.estado.value.principal?.login == login
+        if (!gestor.quitar(login)) return
+        detectorDobleOk.reiniciar()
+        liberarPlayer(login)
+        if (gestor.estado.value.todosLosRecuadros.isEmpty()) {
+            finish()
+            return
+        }
+        detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        if (eraPrincipal) {
+            reaplicarPuestos()
+        } else {
+            sincronizarVolumenes()
+        }
+        actualizarPantallaEncendida()
+        reiniciarTemporizadorEstabilidad()
+    }
+
+    /** Tras cambiar quién es principal: volúmenes, calidad del puesto y vigilancia de buffering. */
+    private fun reaplicarPuestos() {
+        val estadoActual = gestor.estado.value
         estadoActual.principal?.let { principal ->
             cancelarTemporizadorBuffering(principal.login)
         }
@@ -730,9 +800,12 @@ class MosaicoActivity : ComponentActivity() {
         }
     }
 
-    private fun extraerCanales(intent: Intent?): List<CanalMosaico> {
-        val logins = intent?.getStringArrayListExtra(EXTRA_LOGINS).orEmpty()
-        val nombres = intent?.getStringArrayListExtra(EXTRA_NOMBRES).orEmpty()
+    private fun extraerCanales(
+        loginsCrudos: List<String>?,
+        nombresCrudos: List<String>?,
+    ): List<CanalMosaico> {
+        val logins = loginsCrudos.orEmpty()
+        val nombres = nombresCrudos.orEmpty()
         return logins.mapIndexedNotNull { indice, loginRaw ->
             val login = loginRaw.trim()
             if (login.isBlank()) return@mapIndexedNotNull null

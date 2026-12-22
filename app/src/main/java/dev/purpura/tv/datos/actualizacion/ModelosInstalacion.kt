@@ -46,6 +46,9 @@ sealed interface EstadoActualizacion {
     data class Descargando(val porcentaje: Int) : EstadoActualizacion
     data object Comprobando : EstadoActualizacion
     data object Instalando : EstadoActualizacion
+
+    /** Android pidió confirmar en su ventana; si se cerró, se puede volver a pulsar «Actualizar». */
+    data object EsperandoConfirmacion : EstadoActualizacion
     data class Fallo(val motivo: MotivoFallo) : EstadoActualizacion
 
     val ocupado: Boolean

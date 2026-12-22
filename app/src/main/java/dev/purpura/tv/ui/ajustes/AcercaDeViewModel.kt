@@ -76,6 +76,9 @@ class AcercaDeViewModel(
         controlador.iniciar(disponible.apk)
     }
 
+    /** De vuelta de la pantalla del permiso: el controlador sigue solo si ya se dio. */
+    fun alVolver() = controlador.alVolver()
+
     fun cambiarAvisar(activado: Boolean) {
         almacen.guardarAvisar(activado)
         _estado.update { it.copy(avisar = activado) }
@@ -130,5 +133,5 @@ internal fun rememberAcercaDe(): Pair<EstadoAcercaDe, AccionesAcercaDe> {
         ),
     )
     val estado by viewModel.estado.collectAsState()
-    return estado to AccionesAcercaDe(viewModel::buscar, viewModel::cambiarAvisar, viewModel::actualizar)
+    return estado to AccionesAcercaDe(viewModel::buscar, viewModel::cambiarAvisar, viewModel::actualizar, viewModel::alVolver)
 }

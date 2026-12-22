@@ -24,9 +24,13 @@ class ControladorActualizacion(
     private val _estado = MutableStateFlow<EstadoActualizacion>(EstadoActualizacion.Inactivo)
     val estado: StateFlow<EstadoActualizacion> = _estado.asStateFlow()
 
+    @Volatile
+    private var apkPedido: ApkPublicado? = null
+
     /** Pulsar «Actualizar»; no hace nada si ya está trabajando. */
     fun iniciar(apk: ApkPublicado) {
         if (!reservar()) return
+        apkPedido = apk
         // El permiso se comprueba antes de bajar nada.
         if (!sistema.tienePermiso()) {
             val abierta = sistema.pedirPermiso()
@@ -36,10 +40,19 @@ class ControladorActualizacion(
         alcance.launch { ejecutar(apk) }
     }
 
+    /**
+     * Al volver de la pantalla del permiso: sigue sola si el permiso ya está dado.
+     * Sin permiso, o en cualquier otro estado, no hace nada (y no vuelve a abrir la pantalla).
+     */
+    fun alVolver() {
+        val apk = apkPedido ?: return
+        if (_estado.value is EstadoActualizacion.NecesitaPermiso && sistema.tienePermiso()) iniciar(apk)
+    }
+
     /** Resultado que entrega `PackageInstaller` al receptor. */
     fun alEstadoDelSistema(estado: EstadoDelSistema) {
         when (estado) {
-            EstadoDelSistema.PideConfirmacion -> Unit
+            EstadoDelSistema.PideConfirmacion -> _estado.value = EstadoActualizacion.EsperandoConfirmacion
             EstadoDelSistema.Exito -> _estado.value = EstadoActualizacion.Inactivo
             is EstadoDelSistema.Fallo -> _estado.value = EstadoActualizacion.Fallo(estado.motivo)
         }

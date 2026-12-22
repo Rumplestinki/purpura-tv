@@ -4,10 +4,27 @@ class EstadoCapaReproductor(
     private val ahoraMs: () -> Long = { System.currentTimeMillis() },
     val duracionAutoOcultadoMs: Long = DURACION_AUTO_OCULTADO_MS,
 ) {
+    private enum class ListaAbierta {
+        NINGUNA,
+        CALIDAD,
+        CHAT,
+    }
+
     var capaVisible: Boolean = false
         private set
 
-    var listaCalidadAbierta: Boolean = false
+    private var listaAbierta: ListaAbierta = ListaAbierta.NINGUNA
+
+    val listaCalidadAbierta: Boolean
+        get() = listaAbierta == ListaAbierta.CALIDAD
+
+    val listaChatAbierta: Boolean
+        get() = listaAbierta == ListaAbierta.CHAT
+
+    val hayListaAbierta: Boolean
+        get() = listaAbierta != ListaAbierta.NINGUNA
+
+    var silenciado: Boolean = false
         private set
 
     var ultimaInteraccionMs: Long = 0L
@@ -16,7 +33,7 @@ class EstadoCapaReproductor(
     fun pulsarOk(): Boolean {
         if (!capaVisible) {
             capaVisible = true
-            listaCalidadAbierta = false
+            listaAbierta = ListaAbierta.NINGUNA
             ultimaInteraccionMs = ahoraMs()
             return true
         }
@@ -26,23 +43,46 @@ class EstadoCapaReproductor(
 
     fun abrirListaCalidad() {
         capaVisible = true
-        listaCalidadAbierta = true
+        listaAbierta = ListaAbierta.CALIDAD
         ultimaInteraccionMs = ahoraMs()
     }
 
     fun cerrarListaCalidad() {
-        if (listaCalidadAbierta) {
-            listaCalidadAbierta = false
+        if (listaAbierta == ListaAbierta.CALIDAD) {
+            listaAbierta = ListaAbierta.NINGUNA
+            ultimaInteraccionMs = ahoraMs()
+        }
+    }
+
+    fun abrirListaChat() {
+        capaVisible = true
+        listaAbierta = ListaAbierta.CHAT
+        ultimaInteraccionMs = ahoraMs()
+    }
+
+    fun cerrarListaChat() {
+        if (listaAbierta == ListaAbierta.CHAT) {
+            listaAbierta = ListaAbierta.NINGUNA
             ultimaInteraccionMs = ahoraMs()
         }
     }
 
     fun alElegirCalidad() {
-        listaCalidadAbierta = false
+        listaAbierta = ListaAbierta.NINGUNA
         if (capaVisible) {
             ultimaInteraccionMs = ahoraMs()
         }
     }
+
+    fun alternarSilencio(): Boolean {
+        silenciado = !silenciado
+        if (capaVisible) {
+            ultimaInteraccionMs = ahoraMs()
+        }
+        return silenciado
+    }
+
+    fun volumenReproductor(): Float = if (silenciado) 0f else 1f
 
     fun registrarInteraccion() {
         if (capaVisible) {
@@ -52,14 +92,14 @@ class EstadoCapaReproductor(
 
     fun ocultar() {
         capaVisible = false
-        listaCalidadAbierta = false
+        listaAbierta = ListaAbierta.NINGUNA
     }
 
-    fun debeInterceptarAtras(): Boolean = capaVisible || listaCalidadAbierta
+    fun debeInterceptarAtras(): Boolean = capaVisible || hayListaAbierta
 
     fun atras(): Boolean {
-        if (listaCalidadAbierta) {
-            listaCalidadAbierta = false
+        if (hayListaAbierta) {
+            listaAbierta = ListaAbierta.NINGUNA
             ultimaInteraccionMs = ahoraMs()
             return true
         }
@@ -72,12 +112,13 @@ class EstadoCapaReproductor(
 
     fun tiempoRestanteOcultadoMs(): Long {
         if (!capaVisible) return 0L
+        if (hayListaAbierta) return duracionAutoOcultadoMs
         val transcurrido = (ahoraMs() - ultimaInteraccionMs).coerceAtLeast(0L)
         return (duracionAutoOcultadoMs - transcurrido).coerceAtLeast(0L)
     }
 
     fun evaluarTemporizador(): Boolean {
-        if (!capaVisible) return false
+        if (!capaVisible || hayListaAbierta) return false
         if (tiempoRestanteOcultadoMs() == 0L) {
             ocultar()
             return true

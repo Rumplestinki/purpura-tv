@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +84,7 @@ fun PantallaExplorar(
     viewModel: ExplorarViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     gridState: LazyGridState = rememberLazyGridState(),
     onClickCategoria: (Categoria) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
@@ -115,7 +116,7 @@ fun PantallaExplorar(
     estado: EstadoExplorar,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     gridState: LazyGridState = rememberLazyGridState(),
     idCategoriaParaRestaurarFoco: String? = null,
     onFocoRestaurado: () -> Unit = {},
@@ -132,6 +133,9 @@ fun PantallaExplorar(
         is EstadoExplorar.Listo -> if (estado.categorias.isEmpty()) "listo_vacio" else "listo"
     }
 
+    val focoEnMenuAlCambiarEstado = remember(claveEstado) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     var claveAnterior by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
@@ -140,10 +144,10 @@ fun PantallaExplorar(
             previa != claveEstado &&
             claveEstado != "cargando" &&
             idCategoriaParaRestaurarFoco == null &&
-            !focoEnMenu
+            !focoEnMenuAlCambiarEstado
         ) {
             withFrameNanos { }
-            if (runCatching { focoInicial.requestFocus() }.isFailure) {
+            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
                 withFrameNanos { }
                 runCatching { focoInicial.requestFocus() }
             }
@@ -220,7 +224,7 @@ fun PantallaExplorar(
 private fun ContenidoExplorar(
     estado: EstadoExplorar.Listo,
     focoInicial: FocusRequester,
-    focoEnMenu: Boolean,
+    focoEnMenu: () -> Boolean,
     gridState: LazyGridState,
     idCategoriaParaRestaurarFoco: String?,
     onFocoRestaurado: () -> Unit,
@@ -256,6 +260,9 @@ private fun ContenidoExplorar(
     val focosActivos = remember { mutableMapOf<String, FocusRequester>() }
     var algunaTarjetaConFoco by remember { mutableStateOf(false) }
 
+    val focoEnMenuAlRestaurar = remember(idCategoriaParaRestaurarFoco) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(idCategoriaParaRestaurarFoco) {
         val idObjetivo = idCategoriaParaRestaurarFoco ?: return@LaunchedEffect
         val destinoFoco = resolverDestinoFocoCategoria(estado.categorias, idObjetivo)
@@ -263,7 +270,7 @@ private fun ContenidoExplorar(
             onFocoRestaurado()
             return@LaunchedEffect
         }
-        if (!focoEnMenu) {
+        if (!focoEnMenuAlRestaurar) {
             withFrameNanos { }
             val visible = gridState.layoutInfo.visibleItemsInfo.any { it.key == destinoFoco.id }
             if (!visible || focosActivos[destinoFoco.id] == null) {
@@ -276,10 +283,13 @@ private fun ContenidoExplorar(
         onFocoRestaurado()
     }
 
+    val focoEnMenuAlMontar = remember {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(Unit) {
-        if (idCategoriaParaRestaurarFoco == null && !focoEnMenu && !algunaTarjetaConFoco) {
+        if (idCategoriaParaRestaurarFoco == null && !focoEnMenuAlMontar && !algunaTarjetaConFoco) {
             withFrameNanos { }
-            if (!algunaTarjetaConFoco && !focoEnMenu) {
+            if (!algunaTarjetaConFoco) {
                 runCatching { focoInicial.requestFocus() }
             }
         }

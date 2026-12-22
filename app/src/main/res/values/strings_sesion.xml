@@ -9,6 +9,8 @@
     <string name="sesion_cancelar">Cancelar</string>
     <string name="sesion_conectado_como">Conectado como %1$s</string>
     <string name="sesion_cerrar">Cerrar sesión</string>
+    <string name="sesion_confirmar_cerrar_titulo">¿Cerrar sesión?</string>
+    <string name="sesion_confirmar_cerrar_mensaje">Dejarás de ver los canales que sigues hasta volver a iniciar sesión.</string>
     <string name="sesion_reintentar">Reintentar</string>
     <string name="sesion_restaurando">Comprobando sesión…</string>
     <string name="sesion_falta_client_id">Falta configurar TWITCH_CLIENT_ID</string>

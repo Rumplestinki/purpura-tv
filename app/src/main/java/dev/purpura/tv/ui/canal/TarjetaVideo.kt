@@ -37,14 +37,13 @@ import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.formatearEspectadores
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val FondoTarjetaVideo = Color(0xFF0A0A0D)
 private val FondoDuracion = Color(0xCC000000)
-private val FondoMarcadorTop = Color(0xFF23183A)
-private val FondoMarcadorBottom = Color(0xFF12101A)
 
 @Composable
 fun TarjetaVod(
@@ -147,7 +146,7 @@ fun TarjetaVideo(
                     .aspectRatio(16f / 9f)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(FondoMarcadorTop, FondoMarcadorBottom),
+                            colors = listOf(AcentoTenue, SuperficieOscura),
                         ),
                     ),
             ) {

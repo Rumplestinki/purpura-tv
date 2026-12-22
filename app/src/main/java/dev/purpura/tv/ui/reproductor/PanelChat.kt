@@ -48,6 +48,7 @@ import dev.purpura.tv.datos.chat.Segmento
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
+import dev.purpura.tv.ui.theme.AcentoTenue
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -57,7 +58,6 @@ private val BordeIzquierdoChat = Color.White.copy(alpha = 0.12f)
 private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
 private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
 private val ColorMensajeTexto = Color(0xFFF2F2F2)
-private val FondoBannerReconectando = Color(0xCC2A1F3D)
 
 private const val LUMINANCIA_MINIMA = 0.35f
 private const val LUMINANCIA_OBJETIVO = 0.50f
@@ -150,7 +150,7 @@ fun PanelChat(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(FondoBannerReconectando)
+                        .background(AcentoTenue.copy(alpha = 0.8f))
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }

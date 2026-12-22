@@ -34,12 +34,13 @@ import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 private val FondoPestanaReposo = Color(0xFF16161F)
-private val FondoPestanaSeleccionada = Color(0xFF281C40)
 
 @Composable
 internal fun BarraPestanasCanal(
@@ -103,12 +104,12 @@ internal fun BarraPestanasCanal(
                     colors = SelectableSurfaceDefaults.colors(
                         containerColor = FondoPestanaReposo,
                         contentColor = TextoSecundario,
-                        selectedContainerColor = FondoPestanaSeleccionada,
+                        selectedContainerColor = AcentoTenue,
                         selectedContentColor = TextoClaro,
                         focusedContainerColor = AcentoPurpura,
-                        focusedContentColor = Color.White,
+                        focusedContentColor = TextoSobreAcento,
                         focusedSelectedContainerColor = AcentoPurpura,
-                        focusedSelectedContentColor = Color.White,
+                        focusedSelectedContentColor = TextoSobreAcento,
                     ),
                     scale = SelectableSurfaceDefaults.scale(focusedScale = 1.05f),
                     border = SelectableSurfaceDefaults.border(

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -61,6 +65,9 @@ fun PantallaSiguiendo(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onAbrirMosaico: () -> Unit = {},
+    enfocarBotonMosaico: Boolean = false,
+    onFocoMosaicoConsumido: () -> Unit = {},
     onIrAAjustes: () -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -92,6 +99,9 @@ fun PantallaSiguiendo(
         modifier = modifier,
         focoInicial = focoInicial,
         onClickDirecto = onClickDirecto,
+        onAbrirMosaico = onAbrirMosaico,
+        enfocarBotonMosaico = enfocarBotonMosaico,
+        onFocoMosaicoConsumido = onFocoMosaicoConsumido,
         onIrAAjustes = onIrAAjustes,
         onReintentar = viewModel::reintentar,
     )
@@ -103,6 +113,9 @@ fun PantallaSiguiendo(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onAbrirMosaico: () -> Unit = {},
+    enfocarBotonMosaico: Boolean = false,
+    onFocoMosaicoConsumido: () -> Unit = {},
     onIrAAjustes: () -> Unit = {},
     onReintentar: () -> Unit = {},
 ) {
@@ -122,7 +135,7 @@ fun PantallaSiguiendo(
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null && previa != claveEstado && claveEstado != "cargando") {
+        if (previa != null && previa != claveEstado && claveEstado != "cargando" && !enfocarBotonMosaico) {
             withFrameNanos { }
             if (runCatching { focoInicial.requestFocus() }.isFailure) {
                 withFrameNanos { }
@@ -182,6 +195,9 @@ fun PantallaSiguiendo(
                 recomendados = estado.recomendados,
                 focoInicial = focoInicial,
                 onClickDirecto = onClickDirecto,
+                onAbrirMosaico = onAbrirMosaico,
+                enfocarBotonMosaico = enfocarBotonMosaico,
+                onFocoMosaicoConsumido = onFocoMosaicoConsumido,
                 modifier = modifier,
             )
         }
@@ -194,9 +210,13 @@ private fun ContenidoSiguiendo(
     recomendados: List<Directo>,
     focoInicial: FocusRequester,
     onClickDirecto: (Directo) -> Unit,
+    onAbrirMosaico: () -> Unit,
+    enfocarBotonMosaico: Boolean,
+    onFocoMosaicoConsumido: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     if (enVivo.isEmpty() && recomendados.isEmpty()) {
         Box(
@@ -222,6 +242,30 @@ private fun ContenidoSiguiendo(
     }
 
     val focoRecomendados = remember { FocusRequester() }
+    val focoBotonMosaico = remember { FocusRequester() }
+    var contadorReanudacion by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) {
+                contadorReanudacion++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observador)
+        }
+    }
+
+    LaunchedEffect(enfocarBotonMosaico, enVivo.isNotEmpty(), contadorReanudacion) {
+        if (enfocarBotonMosaico && enVivo.isNotEmpty()) {
+            withFrameNanos { }
+            if (runCatching { focoBotonMosaico.requestFocus() }.isFailure) {
+                withFrameNanos { }
+                runCatching { focoBotonMosaico.requestFocus() }
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -246,6 +290,38 @@ private fun ContenidoSiguiendo(
                 )
             }
         } else {
+            item(key = "boton_mosaico") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dimensiones.margenHorizontal),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = onAbrirMosaico,
+                        modifier = Modifier
+                            .focusRequester(focoBotonMosaico)
+                            .onFocusChanged { estadoFoco ->
+                                val enResumen = lifecycleOwner.lifecycle.currentState.isAtLeast(
+                                    Lifecycle.State.RESUMED,
+                                )
+                                if (estadoFoco.isFocused && enfocarBotonMosaico && enResumen) {
+                                    onFocoMosaicoConsumido()
+                                }
+                            },
+                        colors = ButtonDefaults.colors(
+                            containerColor = SuperficieOscura,
+                            contentColor = TextoClaro,
+                            focusedContainerColor = AcentoPurpura,
+                            focusedContentColor = Color.White,
+                        ),
+                    ) {
+                        Text(text = stringResource(R.string.mosaico_boton))
+                    }
+                }
+            }
+
             item(key = "fila_en_vivo") {
                 FilaDirectos(
                     titulo = stringResource(R.string.siguiendo_en_vivo_ahora),

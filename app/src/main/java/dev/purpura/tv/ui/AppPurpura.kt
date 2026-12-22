@@ -31,6 +31,7 @@ import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.player.ReproductorActivity
+import dev.purpura.tv.player.mosaico.MosaicoActivity
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.buscar.BuscarViewModel
@@ -42,10 +43,13 @@ import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
 import dev.purpura.tv.ui.inicio.PantallaInicio
+import dev.purpura.tv.ui.mosaico.PantallaSeleccionMosaico
+import dev.purpura.tv.ui.mosaico.SeleccionMosaicoViewModel
 import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.DestinoCanal
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
+import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
 
@@ -62,6 +66,8 @@ fun AppPurpura(
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
     var destinoCanal by remember { mutableStateOf<DestinoCanal?>(null) }
     var idCanalRetornoBuscar by remember { mutableStateOf<String?>(null) }
+    var seleccionMosaicoAbierta by remember { mutableStateOf(false) }
+    var enfocarBotonMosaicoSiguiendo by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
@@ -82,6 +88,8 @@ fun AppPurpura(
             } else {
                 destinoCanal = null
                 idCanalRetornoBuscar = null
+                seleccionMosaicoAbierta = false
+                enfocarBotonMosaicoSiguiendo = false
                 solicitudFocoContenido++
             }
         }
@@ -89,6 +97,11 @@ fun AppPurpura(
 
     BackHandler(enabled = !focoEnMenu && destinoCanal != null) {
         destinoCanal = null
+    }
+
+    BackHandler(enabled = !focoEnMenu && seleccionMosaicoAbierta) {
+        seleccionMosaicoAbierta = false
+        enfocarBotonMosaicoSiguiendo = true
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
@@ -103,6 +116,8 @@ fun AppPurpura(
                     onSeleccionarDestino = { destino ->
                         destinoCanal = null
                         idCanalRetornoBuscar = null
+                        seleccionMosaicoAbierta = false
+                        enfocarBotonMosaicoSiguiendo = false
                         if (destino == Destino.Explorar && destinoActual == Destino.Explorar) {
                             reiniciarExplorar++
                         }
@@ -116,7 +131,7 @@ fun AppPurpura(
                 )
             },
         ) {
-            key(destinoActual, destinoCanal) {
+            key(destinoActual, destinoCanal, seleccionMosaicoAbierta) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -192,18 +207,43 @@ fun AppPurpura(
                                     repositorio = app.repositorioDirectos,
                                 ),
                             )
-                            PantallaSiguiendo(
-                                viewModel = viewModel,
-                                focoInicial = focoContenidoInicial,
-                                onClickDirecto = { directo ->
-                                    context.startActivity(ReproductorActivity.intent(context, directo.login))
-                                },
-                                onIrAAjustes = {
-                                    estadoNavegacion.ir(Destino.Ajustes)
-                                    destinoActual = estadoNavegacion.destinoActual
-                                    solicitudFocoContenido++
-                                },
-                            )
+                            if (seleccionMosaicoAbierta) {
+                                val estadoSiguiendo by viewModel.estado.collectAsState()
+                                val directosEnVivo = (estadoSiguiendo as? EstadoSiguiendo.Listo)?.enVivo.orEmpty()
+                                val viewModelSeleccion: SeleccionMosaicoViewModel = viewModel()
+                                PantallaSeleccionMosaico(
+                                    viewModel = viewModelSeleccion,
+                                    directosEnVivo = directosEnVivo,
+                                    focoInicial = focoContenidoInicial,
+                                    onConfirmarMosaico = { canales ->
+                                        viewModelSeleccion.reiniciar()
+                                        seleccionMosaicoAbierta = false
+                                        enfocarBotonMosaicoSiguiendo = true
+                                        context.startActivity(MosaicoActivity.intent(context, canales))
+                                    },
+                                )
+                            } else {
+                                PantallaSiguiendo(
+                                    viewModel = viewModel,
+                                    focoInicial = focoContenidoInicial,
+                                    onClickDirecto = { directo ->
+                                        context.startActivity(ReproductorActivity.intent(context, directo.login))
+                                    },
+                                    onAbrirMosaico = {
+                                        enfocarBotonMosaicoSiguiendo = false
+                                        seleccionMosaicoAbierta = true
+                                    },
+                                    enfocarBotonMosaico = enfocarBotonMosaicoSiguiendo,
+                                    onFocoMosaicoConsumido = {
+                                        enfocarBotonMosaicoSiguiendo = false
+                                    },
+                                    onIrAAjustes = {
+                                        estadoNavegacion.ir(Destino.Ajustes)
+                                        destinoActual = estadoNavegacion.destinoActual
+                                        solicitudFocoContenido++
+                                    },
+                                )
+                            }
                         }
                         Destino.Ajustes -> PantallaAjustes(
                             gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,

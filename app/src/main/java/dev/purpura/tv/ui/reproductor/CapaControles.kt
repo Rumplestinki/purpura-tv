@@ -113,6 +113,20 @@ internal fun calcularAnchoDisponibleControles(
     return (anchoPantalla - reserva - margenes).coerceAtLeast(0.dp)
 }
 
+/**
+ * Ancho de los degradados: con el chat superpuesto cubren toda la pantalla (quedan bajo las letras
+ * del chat); en lado a lado terminan donde empieza el panel.
+ */
+internal fun calcularAnchoScrimControles(
+    anchoPantalla: Dp,
+    anchoReservadoFin: Dp,
+    scrimAnchoCompleto: Boolean,
+): Dp = if (scrimAnchoCompleto) {
+    anchoPantalla.coerceAtLeast(0.dp)
+} else {
+    (anchoPantalla - anchoReservadoFin.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+}
+
 internal fun decidirFilaCompacta(
     anchoPantalla: Dp,
     anchoReservadoFin: Dp,
@@ -226,6 +240,7 @@ fun CapaControles(
     velocidad: VelocidadVideo = VelocidadVideo.X1,
     onCiclarVelocidad: () -> Unit = {},
     anchoReservadoFin: Dp = 0.dp,
+    scrimAnchoCompleto: Boolean = false,
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
     val focoBotonPausa = remember { FocusRequester() }
@@ -292,23 +307,26 @@ fun CapaControles(
 
     val dimensiones = LocalDimensionesPantalla.current
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(end = anchoReservadoFin.coerceAtLeast(0.dp)),
-    ) {
+    val reservaFin = anchoReservadoFin.coerceAtLeast(0.dp)
+    val anchoScrim = calcularAnchoScrimControles(
+        anchoPantalla = dimensiones.anchoPantalla,
+        anchoReservadoFin = anchoReservadoFin,
+        scrimAnchoCompleto = scrimAnchoCompleto,
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
+                .align(Alignment.TopStart)
+                .width(anchoScrim)
                 .height(dimensiones.altoScrimSuperior)
                 .background(ScrimSuperior),
         )
 
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .width(anchoScrim)
                 .height(
                     if (permiteControlTiempo) {
                         dimensiones.altoScrimInferior + 72.dp
@@ -327,6 +345,7 @@ fun CapaControles(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .padding(end = reservaFin)
                 .padding(
                     horizontal = dimensiones.margenHorizontal,
                     vertical = dimensiones.margenVertical,
@@ -336,6 +355,7 @@ fun CapaControles(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .padding(end = reservaFin)
                 .then(if (permiteControlTiempo) Modifier.fillMaxWidth() else Modifier)
                 .padding(
                     horizontal = dimensiones.margenHorizontal,

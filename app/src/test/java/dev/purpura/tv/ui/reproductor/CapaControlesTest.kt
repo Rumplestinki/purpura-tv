@@ -166,6 +166,102 @@ class CapaControlesTest {
     }
 
     @Test
+    fun anchoReservadoEnSuperpuestoSumaElMargenDerechoDelPanel() {
+        assertEquals(
+            348.dp,
+            calcularAnchoReservadoControles(
+                mostrarChat = true,
+                tieneChat = true,
+                modoChat = ModoChat.SUPERPUESTO,
+                anchoPanelChat = 300.dp,
+                margenDerechoSuperpuesto = 48.dp,
+            ),
+        )
+        // En lado a lado el panel llega al borde: el margen no cuenta.
+        assertEquals(
+            300.dp,
+            calcularAnchoReservadoControles(
+                mostrarChat = true,
+                tieneChat = true,
+                modoChat = ModoChat.LADO_A_LADO,
+                anchoPanelChat = 300.dp,
+                margenDerechoSuperpuesto = 48.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            calcularAnchoReservadoControles(
+                mostrarChat = true,
+                tieneChat = true,
+                modoChat = ModoChat.OCULTO,
+                anchoPanelChat = 300.dp,
+                margenDerechoSuperpuesto = 48.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            calcularAnchoReservadoControles(
+                mostrarChat = true,
+                tieneChat = false,
+                modoChat = ModoChat.SUPERPUESTO,
+                anchoPanelChat = 300.dp,
+                margenDerechoSuperpuesto = 48.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun degradadoCubreTodoElAnchoEnSuperpuesto() {
+        assertEquals(
+            1920.dp,
+            calcularAnchoScrimControles(
+                anchoPantalla = 1920.dp,
+                anchoReservadoFin = 348.dp,
+                scrimAnchoCompleto = true,
+            ),
+        )
+    }
+
+    @Test
+    fun degradadoTerminaDondeEmpiezaElPanelEnLadoALadoOcultoYSinChat() {
+        // Lado a lado: termina en el borde del panel.
+        assertEquals(
+            1620.dp,
+            calcularAnchoScrimControles(
+                anchoPantalla = 1920.dp,
+                anchoReservadoFin = 300.dp,
+                scrimAnchoCompleto = false,
+            ),
+        )
+        // Oculto o sin chat: no hay reserva, ocupa todo el ancho.
+        assertEquals(
+            1920.dp,
+            calcularAnchoScrimControles(
+                anchoPantalla = 1920.dp,
+                anchoReservadoFin = 0.dp,
+                scrimAnchoCompleto = false,
+            ),
+        )
+        // Reserva negativa o mayor que la pantalla no produce anchos inválidos.
+        assertEquals(
+            1920.dp,
+            calcularAnchoScrimControles(
+                anchoPantalla = 1920.dp,
+                anchoReservadoFin = (-5).dp,
+                scrimAnchoCompleto = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            calcularAnchoScrimControles(
+                anchoPantalla = 100.dp,
+                anchoReservadoFin = 300.dp,
+                scrimAnchoCompleto = false,
+            ),
+        )
+    }
+
+    @Test
     fun ordenBotonesEnDirectoYSinVelocidadNiBotonesSueltosDeChat() {
         assertEquals(
             listOf(

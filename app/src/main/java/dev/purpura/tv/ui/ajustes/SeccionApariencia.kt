@@ -17,8 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,6 +194,17 @@ private fun FilaTamanoInterfaz(
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val opciones = TamanoInterfaz.entries
+    val requesterFila = remember { BringIntoViewRequester() }
+    var tamanoAnterior by remember { mutableStateOf(seleccionado) }
+    // Al cambiar la densidad el contenido crece o se encoge y la opción enfocada puede quedar
+    // fuera de la pantalla: una vez recalculados los tamaños se vuelve a traer a la vista.
+    LaunchedEffect(seleccionado) {
+        if (seleccionado == tamanoAnterior) return@LaunchedEffect
+        tamanoAnterior = seleccionado
+        withFrameNanos { }
+        withFrameNanos { }
+        requesterFila.bringIntoView()
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -201,6 +220,7 @@ private fun FilaTamanoInterfaz(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(requesterFila)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

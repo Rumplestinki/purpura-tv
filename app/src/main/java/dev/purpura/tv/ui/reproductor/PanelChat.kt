@@ -117,6 +117,7 @@ fun PanelChat(
     modifier: Modifier = Modifier,
     ancho: AnchoChat = AnchoChat.MEDIANO,
     letra: LetraChat = LetraChat.MEDIANA,
+    titulo: String? = null,
 ) {
     if (modo == ModoChat.OCULTO) return
 
@@ -158,7 +159,7 @@ fun PanelChat(
                 .focusProperties { canFocus = false },
         ) {
             Text(
-                text = stringResource(R.string.chat_titulo),
+                text = titulo ?: stringResource(R.string.chat_titulo),
                 style = MaterialTheme.typography.titleSmall,
                 color = ColorCabeceraChat,
                 fontWeight = FontWeight.SemiBold,

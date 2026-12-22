@@ -297,7 +297,7 @@ fun PantallaBuscar(
                                 containerColor = SuperficieOscura,
                                 contentColor = TextoClaro,
                                 focusedContainerColor = AcentoPurpura,
-                                focusedContentColor = Color.White,
+                                focusedContentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                         ) {
                             Text(text = stringResource(R.string.buscar_reintentar))
@@ -511,7 +511,7 @@ private fun BarraBusqueda(
                     containerColor = SuperficieOscura,
                     contentColor = TextoClaro,
                     focusedContainerColor = AcentoPurpura,
-                    focusedContentColor = Color.White,
+                    focusedContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
                 Text(text = stringResource(R.string.buscar_limpiar))
@@ -608,7 +608,7 @@ private fun ContenidoInicialBuscar(
                             containerColor = FondoChipReciente,
                             contentColor = TextoClaro,
                             focusedContainerColor = AcentoPurpura,
-                            focusedContentColor = Color.White,
+                            focusedContentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
                         border = ClickableSurfaceDefaults.border(
@@ -904,7 +904,7 @@ private fun PantallaEstadoAccionBuscar(
                 containerColor = SuperficieOscura,
                 contentColor = TextoClaro,
                 focusedContainerColor = AcentoPurpura,
-                focusedContentColor = Color.White,
+                focusedContentColor = MaterialTheme.colorScheme.onPrimary,
             ),
         ) {
             Text(text = textoBoton)
@@ -927,6 +927,8 @@ private fun IndicadorCargaBuscar(
         ),
         label = "angulo_carga_buscar",
     )
+    val colorPista = SuperficieOscura
+    val colorAcento = AcentoPurpura
     Canvas(
         modifier = modifier
             .size(tamano)
@@ -934,14 +936,14 @@ private fun IndicadorCargaBuscar(
     ) {
         val grosor = 4.dp.toPx()
         drawArc(
-            color = SuperficieOscura,
+            color = colorPista,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
             style = Stroke(width = grosor, cap = StrokeCap.Round),
         )
         drawArc(
-            color = AcentoPurpura,
+            color = colorAcento,
             startAngle = angulo,
             sweepAngle = 110f,
             useCenter = false,

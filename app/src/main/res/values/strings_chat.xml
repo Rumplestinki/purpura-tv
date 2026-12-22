@@ -21,4 +21,8 @@
     <string name="chat_reconectando">Reconectando…</string>
     <string name="chat_reconectando_segundos">Reconectando en %1$d s…</string>
     <string name="chat_sin_mensajes">Sin mensajes todavía</string>
+    <string name="chat_mensajes_anteriores">Mensajes anteriores</string>
+    <string name="chat_ajustes_seccion">Chat</string>
+    <string name="chat_historial_titulo">Cargar mensajes anteriores</string>
+    <string name="chat_historial_descripcion">Los da recent-messages.robotty.de, un servicio ajeno a Twitch. Solo recibe el nombre del canal.</string>
 </resources>

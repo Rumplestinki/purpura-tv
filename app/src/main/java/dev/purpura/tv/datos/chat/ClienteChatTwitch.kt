@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ class ClienteChatTwitch(
     private val cliente: OkHttpClient,
     private val credenciales: suspend () -> CredencialesChat?,
     private val emotes: ProveedorEmotes,
+    private val historial: HistorialChat? = null,
     private val urlIrc: String = URL_IRC_TWITCH,
     private val esperarReintento: suspend (Long) -> Unit = { delay(it) },
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
@@ -47,6 +49,14 @@ class ClienteChatTwitch(
                 throw e
             } catch (_: Exception) {
                 // El chat sigue funcionando aunque fallen los emotes globales
+            }
+        }
+
+        val primerIntentoEmotesCanal = CompletableDeferred<Unit>()
+
+        if (historial != null) {
+            launch(dispatcherIo) {
+                cargarHistorial(historial, canal, primerIntentoEmotesCanal)
             }
         }
 
@@ -76,6 +86,7 @@ class ClienteChatTwitch(
                         intentoActivoEmotes = null
                     }
                     primerIntentoTerminado.complete(Unit)
+                    primerIntentoEmotesCanal.complete(Unit)
                 }
 
                 if (!falloInicial) {
@@ -270,6 +281,41 @@ class ClienteChatTwitch(
         }
     }
 
+    private suspend fun ProducerScope<EventoChat>.cargarHistorial(
+        historial: HistorialChat,
+        canal: String,
+        primerIntentoEmotesCanal: CompletableDeferred<Unit>,
+    ) {
+        val lineas = try {
+            historial.cargar(canal)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (lineas.isEmpty()) {
+            // Se avisa igualmente para que el ViewModel deje de esperar el historial
+            send(EventoChat.Historial(emptyList()))
+            return
+        }
+
+        withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
+            primerIntentoEmotesCanal.await()
+        }
+
+        val mensajes = lineas.mapNotNull { linea ->
+            try {
+                val parseado = ParserIrc.parsear(linea, emotes::buscar) as? MensajeIrc.PrivMsg
+                parseado?.mensaje?.copy(esHistorico = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        send(EventoChat.Historial(mensajes))
+    }
+
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
         withContext(dispatcherIo) {
             try {
@@ -322,6 +368,7 @@ class ClienteChatTwitch(
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
+        internal const val ESPERA_MAX_EMOTES_HISTORIAL_MS = 4_000L
         internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
             10_000L,
             60_000L,

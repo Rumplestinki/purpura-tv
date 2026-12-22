@@ -59,6 +59,9 @@ private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
 private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
 private val ColorMensajeTexto = Color(0xFFF2F2F2)
 
+internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
+private const val TIPO_MENSAJE_CHAT = "mensaje"
+private const val TIPO_SEPARADOR_CHAT = "separador"
 private const val LUMINANCIA_MINIMA = 0.35f
 private const val LUMINANCIA_OBJETIVO = 0.50f
 private const val FACTOR_ALTO_EMOTE = 1.6f
@@ -237,7 +240,7 @@ private fun ListaMensajesChat(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val mensajesInvertidos = remember(mensajes) { mensajes.asReversed() }
+    val tramos = remember(mensajes) { repartirTramosChat(mensajes) }
     val ultimoId = mensajes.lastOrNull()?.id
 
     LaunchedEffect(ultimoId) {
@@ -255,15 +258,58 @@ private fun ListaMensajesChat(
         modifier = modifier.focusProperties { canFocus = false },
     ) {
         items(
-            items = mensajesInvertidos,
+            items = tramos.directos,
             key = { it.id },
+            contentType = { TIPO_MENSAJE_CHAT },
         ) { mensaje ->
-            FilaMensajeChat(
-                mensaje = mensaje,
-                tamanoFuente = tamanoFuente,
-            )
+            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
+        }
+        if (tramos.hayDeAmbosTipos) {
+            item(key = CLAVE_SEPARADOR_HISTORIAL, contentType = TIPO_SEPARADOR_CHAT) {
+                SeparadorMensajesAnteriores(tamanoFuente = tamanoFuente)
+            }
+        }
+        items(
+            items = tramos.anteriores,
+            key = { it.id },
+            contentType = { TIPO_MENSAJE_CHAT },
+        ) { mensaje ->
+            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
         }
     }
+}
+
+/** Mensajes ya invertidos (el más nuevo primero) para la lista con reverseLayout. */
+internal data class TramosChat(
+    val directos: List<MensajeChat>,
+    val anteriores: List<MensajeChat>,
+) {
+    val hayDeAmbosTipos: Boolean get() = directos.isNotEmpty() && anteriores.isNotEmpty()
+}
+
+internal fun repartirTramosChat(mensajes: List<MensajeChat>): TramosChat {
+    if (mensajes.isEmpty()) return TramosChat(emptyList(), emptyList())
+    val (anteriores, directos) = mensajes.partition { it.esHistorico }
+    return TramosChat(directos = directos.asReversed(), anteriores = anteriores.asReversed())
+}
+
+@Composable
+private fun SeparadorMensajesAnteriores(
+    tamanoFuente: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = stringResource(R.string.chat_mensajes_anteriores),
+        fontSize = tamanoFuente * 0.8f,
+        lineHeight = tamanoFuente * 1.1f,
+        color = ColorEstadoChat,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+    )
 }
 
 @Composable

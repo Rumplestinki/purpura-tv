@@ -190,13 +190,18 @@ fun PantallaReproductor(
         player?.let { marcarSonando(it.isPlaying) }
         onDispose { player?.removeListener(oyente) }
     }
-    val almacenandoTrasRetraso = rememberActivoTrasRetraso(almacenandoBuffer, RETRASO_ANILLO_BUFFER_MS)
+    val sonandoEstable = rememberActivoTrasRetraso(sonando, RETRASO_SONANDO_ESTABLE_MS)
+    // Los 500 ms del anillo de búfer cuentan desde que hay algo que ver, no desde la carga inicial.
+    val almacenandoTrasRetraso = rememberActivoTrasRetraso(
+        almacenandoBuffer && hayAlgoQueVer(primerFotograma, sonandoEstable, soloAudioActual, sonando),
+        RETRASO_ANILLO_BUFFER_MS,
+    )
     val cargaVisible = decidirCargaVisible(
         buscando = buscando,
         primerFotograma = primerFotograma,
         soloAudio = soloAudioActual,
         sonando = sonando,
-        sonandoEstable = rememberActivoTrasRetraso(sonando, RETRASO_SONANDO_ESTABLE_MS),
+        sonandoEstable = sonandoEstable,
         almacenandoTrasRetraso = almacenandoTrasRetraso,
     )
     val modoChat = if (mostrarChat) {

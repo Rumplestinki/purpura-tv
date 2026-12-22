@@ -2,6 +2,7 @@ package dev.purpura.tv.ui.reproductor
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,5 +99,14 @@ class IndicadorCargaTest {
     @Test
     fun `el tiempo de seguridad es de 2 segundos`() {
         assertEquals(2000L, RETRASO_SONANDO_ESTABLE_MS)
+    }
+
+    @Test
+    fun `el anillo de buffer solo empieza a contar cuando hay algo que ver`() {
+        assertFalse(hayAlgoQueVer(primerFotograma = false, sonandoEstable = false, soloAudio = false, sonando = true))
+        assertTrue(hayAlgoQueVer(primerFotograma = true, sonandoEstable = false, soloAudio = false, sonando = false))
+        assertTrue(hayAlgoQueVer(primerFotograma = false, sonandoEstable = true, soloAudio = false, sonando = true))
+        assertTrue(hayAlgoQueVer(primerFotograma = false, sonandoEstable = false, soloAudio = true, sonando = true))
+        assertFalse(hayAlgoQueVer(primerFotograma = false, sonandoEstable = false, soloAudio = true, sonando = false))
     }
 }

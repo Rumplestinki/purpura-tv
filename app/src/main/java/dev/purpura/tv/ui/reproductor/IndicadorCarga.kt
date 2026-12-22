@@ -65,6 +65,14 @@ private val ANILLO_MAX = 88.dp
 /** Qué pantalla de carga se dibuja encima del video; nunca las dos a la vez. */
 internal enum class CargaVisible { NINGUNA, INICIAL, BUFFER }
 
+/** Ya hay imagen o sonido: desde aquí se cuentan los 500 ms del anillo de búfer. */
+internal fun hayAlgoQueVer(
+    primerFotograma: Boolean,
+    sonandoEstable: Boolean,
+    soloAudio: Boolean,
+    sonando: Boolean,
+): Boolean = primerFotograma || sonandoEstable || (soloAudio && sonando)
+
 /**
  * Decide la carga visible.
  *
@@ -80,7 +88,7 @@ internal fun decidirCargaVisible(
     sonandoEstable: Boolean,
     almacenandoTrasRetraso: Boolean,
 ): CargaVisible {
-    val hayAlgoQueVer = primerFotograma || sonandoEstable || (soloAudio && sonando)
+    val hayAlgoQueVer = hayAlgoQueVer(primerFotograma, sonandoEstable, soloAudio, sonando)
     return when {
         buscando || !hayAlgoQueVer -> CargaVisible.INICIAL
         almacenandoTrasRetraso && !soloAudio -> CargaVisible.BUFFER

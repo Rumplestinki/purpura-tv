@@ -11,22 +11,24 @@ Cliente ligero y **no oficial** de Twitch para **Android TV / Google TV**, pensa
 - Ajustes: tamaño de los menús, color de la app y aviso de directos.
 
 ## Instalar
-Descarga la última versión desde <https://github.com/Rumplestinki/purpura-tv/releases/latest>. El archivo es `purpura-tv-X.Y.Z.apk` (pesa unos 3 MB) y requiere **Android 8.0 o posterior**.
+Descarga la última versión desde <https://github.com/Rumplestinki/purpura-tv/releases/latest>. El archivo es `purpura-tv.apk` (pesa unos 3 MB) y requiere **Android 8.0 o posterior**.
 
 Purpura TV no está en Google Play, así que Android puede avisar de que viene de fuera de la tienda. Descárgala solo desde esta página.
 
 ### Desde la tele
 1. Instala **Downloader by AFTVnews** desde Google Play en la tele (si no aparece, busca «aftvnews»).
-2. Abre Downloader y entra al enlace de arriba: `https://github.com/Rumplestinki/purpura-tv/releases/latest`.
-3. Elige el archivo `.apk` e instálalo.
-4. La primera vez, Android pide permitir que Downloader instale apps: actívalo y vuelve atrás.
+2. Abre Downloader, escribe el código **1008970** y pulsa «Go». Puede salir unos segundos una página con el enlace: espera y la descarga empieza sola.
+3. La primera vez, Android pide permitir que Downloader instale apps: actívalo y vuelve atrás.
+4. Pulsa «Instalar».
+
+El código abre `https://github.com/Rumplestinki/purpura-tv/releases/latest/download/purpura-tv.apk`, que siempre es la última versión.
 
 ### Desde una computadora
 Con la depuración activada en la tele, descarga el `.apk` e instálalo con `adb`:
 
 ```sh
 adb connect <ip-de-la-tele>:5555
-adb install purpura-tv-X.Y.Z.apk
+adb install purpura-tv.apk
 ```
 
 ### Iniciar sesión

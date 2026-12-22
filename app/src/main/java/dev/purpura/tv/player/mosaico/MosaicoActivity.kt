@@ -22,8 +22,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.purpura.tv.R
 import dev.purpura.tv.player.ClienteHttp
+import dev.purpura.tv.player.MedidorRed
 import dev.purpura.tv.player.extraerPistasVideo
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
@@ -177,7 +180,19 @@ class MosaicoActivity : ComponentActivity() {
             )
             .build()
 
+        val trackSelector = DefaultTrackSelector(
+            this,
+            AdaptiveTrackSelection.Factory(
+                MIN_BUFFER_SUBIR_CALIDAD_MS,
+                AdaptiveTrackSelection.DEFAULT_MAX_DURATION_FOR_QUALITY_DECREASE_MS,
+                AdaptiveTrackSelection.DEFAULT_MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS,
+                AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION,
+            ),
+        )
+
         val player = ExoPlayer.Builder(this)
+            .setBandwidthMeter(MedidorRed.obtener(this))
+            .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build()
 
@@ -647,10 +662,12 @@ class MosaicoActivity : ComponentActivity() {
         const val TAG_TIRONES = "MosaicoTirones"
         const val TAG_RED = "MosaicoRed"
 
-        private const val BUFFER_MIN_MS = 2_500
-        private const val BUFFER_MAX_MS = 8_000
+        internal const val BUFFER_MIN_MS = 2_500
+        internal const val BUFFER_MAX_MS = 8_000
         private const val BUFFER_INICIO_MS = 1_500
         private const val BUFFER_REBUFFER_MS = 2_500
+        // Menor que BUFFER_MAX_MS para que el adaptativo pueda subir de calidad con el búfer del mosaico.
+        internal const val MIN_BUFFER_SUBIR_CALIDAD_MS = 4_000
         private const val DURACION_AVISO_DEGRADACION_MS = 5_000L
 
         fun intent(

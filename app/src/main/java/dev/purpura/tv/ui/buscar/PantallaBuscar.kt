@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,7 +99,7 @@ fun PantallaBuscar(
     viewModel: BuscarViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     onClickCanalEnVivo: (CanalBusqueda) -> Unit = {},
     onAbrirPaginaCanal: (CanalBusqueda) -> Unit = {},
     onClickCategoria: (Categoria) -> Unit = {},
@@ -134,7 +135,7 @@ fun PantallaBuscar(
     recientes: List<String>,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     onCambioConsulta: (String) -> Unit = {},
     onBuscarAhora: () -> Unit = {},
     onLimpiarConsulta: () -> Unit = {},
@@ -159,14 +160,17 @@ fun PantallaBuscar(
         is EstadoBusqueda.Resultados -> "resultados_${estado.canales.isNotEmpty()}_${estado.categorias.isNotEmpty()}"
     }
 
+    val focoEnMenuAlCambiarEstado = remember(claveEstado) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     var claveAnterior by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null && previa != claveEstado && !focoEnMenu) {
+        if (previa != null && previa != claveEstado && !focoEnMenuAlCambiarEstado) {
             withFrameNanos { }
-            if (!focoEnPantalla && !focoEnMenu) {
-                if (runCatching { focoInicial.requestFocus() }.isFailure) {
+            if (!focoEnPantalla) {
+                if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
                     withFrameNanos { }
                     runCatching { focoInicial.requestFocus() }
                 }

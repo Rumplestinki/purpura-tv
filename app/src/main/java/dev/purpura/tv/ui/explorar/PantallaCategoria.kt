@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,7 @@ fun PantallaCategoria(
     viewModel: ExplorarViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     onClickDirecto: (Directo) -> Unit = {},
     onMantenerDirecto: ((Directo) -> Unit)? = null,
     onIrAAjustes: () -> Unit = {},
@@ -79,7 +80,7 @@ fun PantallaCategoria(
     estado: EstadoCategoriaDirectos,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     onClickDirecto: (Directo) -> Unit = {},
     onMantenerDirecto: ((Directo) -> Unit)? = null,
     onCargarMas: () -> Unit = {},
@@ -95,20 +96,29 @@ fun PantallaCategoria(
         is EstadoCategoriaDirectos.Listo -> if (estado.directos.isEmpty()) "listo_vacio" else "listo"
     }
 
+    val focoEnMenuAlAbrir = remember(categoria.id) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(categoria.id) {
-        if (!focoEnMenu) {
+        if (!focoEnMenuAlAbrir) {
             withFrameNanos { }
-            runCatching { focoInicial.requestFocus() }
+            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                runCatching { focoInicial.requestFocus() }
+            }
         }
     }
 
+    val focoEnMenuAlCambiarEstado = remember(categoria.id, claveEstado) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     var claveAnterior by remember(categoria.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(categoria.id, claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null && previa != claveEstado && claveEstado != "cargando" && !focoEnMenu) {
+        if (previa != null && previa != claveEstado && claveEstado != "cargando" && !focoEnMenuAlCambiarEstado) {
             withFrameNanos { }
-            if (runCatching { focoInicial.requestFocus() }.isFailure) {
+            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
                 withFrameNanos { }
                 runCatching { focoInicial.requestFocus() }
             }

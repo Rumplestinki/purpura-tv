@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -75,8 +78,29 @@ private val FondoPanelCalidad = Color(0xEB121212)
 private val FondoBotonInactivo = Color(0xCC1E1E1E)
 private val FondoBarraProgreso = Color(0xCC16161E)
 private val FondoPistaProgreso = Color(0x55FFFFFF)
-private val UMBRAL_FILA_COMPACTA_DP = 800.dp
+internal val UMBRAL_FILA_COMPACTA_DP = 800.dp
 
+internal fun calcularAnchoDisponibleControles(
+    anchoPantalla: Dp,
+    anchoReservadoFin: Dp,
+    margenHorizontal: Dp,
+): Dp {
+    val reserva = anchoReservadoFin.coerceAtLeast(0.dp)
+    val margenes = margenHorizontal.coerceAtLeast(0.dp) * 2
+    return (anchoPantalla - reserva - margenes).coerceAtLeast(0.dp)
+}
+
+internal fun decidirFilaCompacta(
+    anchoPantalla: Dp,
+    anchoReservadoFin: Dp,
+    margenHorizontal: Dp,
+): Boolean = calcularAnchoDisponibleControles(
+    anchoPantalla = anchoPantalla,
+    anchoReservadoFin = anchoReservadoFin,
+    margenHorizontal = margenHorizontal,
+) < UMBRAL_FILA_COMPACTA_DP
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CapaControles(
     canal: String,
@@ -104,6 +128,7 @@ fun CapaControles(
     onEscribir: () -> Unit = {},
     velocidad: VelocidadVideo = VelocidadVideo.X1,
     onCiclarVelocidad: () -> Unit = {},
+    anchoReservadoFin: Dp = 0.dp,
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
     val focoBotonCalidad = remember { FocusRequester() }
@@ -156,7 +181,11 @@ fun CapaControles(
 
     val dimensiones = LocalDimensionesPantalla.current
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(end = anchoReservadoFin.coerceAtLeast(0.dp)),
+    ) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -227,10 +256,15 @@ fun CapaControles(
                 )
             }
 
-            val filaCompacta = dimensiones.anchoPantalla < UMBRAL_FILA_COMPACTA_DP
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(if (filaCompacta) 8.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val filaCompacta = decidirFilaCompacta(
+                anchoPantalla = dimensiones.anchoPantalla,
+                anchoReservadoFin = anchoReservadoFin,
+                margenHorizontal = dimensiones.margenHorizontal,
+            )
+            val espaciadoBotones = if (filaCompacta) 8.dp else 12.dp
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(espaciadoBotones),
+                verticalArrangement = Arrangement.spacedBy(espaciadoBotones),
             ) {
                 if (opciones.isNotEmpty()) {
                     BotonControlReproductor(

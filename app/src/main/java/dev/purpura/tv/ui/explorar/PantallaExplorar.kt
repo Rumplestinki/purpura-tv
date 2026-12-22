@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +62,8 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.ui.comun.EstadoConAccion
@@ -80,7 +84,7 @@ fun PantallaExplorar(
     viewModel: ExplorarViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     gridState: LazyGridState = rememberLazyGridState(),
     onClickCategoria: (Categoria) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
@@ -112,7 +116,7 @@ fun PantallaExplorar(
     estado: EstadoExplorar,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     gridState: LazyGridState = rememberLazyGridState(),
     idCategoriaParaRestaurarFoco: String? = null,
     onFocoRestaurado: () -> Unit = {},
@@ -129,6 +133,9 @@ fun PantallaExplorar(
         is EstadoExplorar.Listo -> if (estado.categorias.isEmpty()) "listo_vacio" else "listo"
     }
 
+    val focoEnMenuAlCambiarEstado = remember(claveEstado) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     var claveAnterior by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
@@ -137,10 +144,10 @@ fun PantallaExplorar(
             previa != claveEstado &&
             claveEstado != "cargando" &&
             idCategoriaParaRestaurarFoco == null &&
-            !focoEnMenu
+            !focoEnMenuAlCambiarEstado
         ) {
             withFrameNanos { }
-            if (runCatching { focoInicial.requestFocus() }.isFailure) {
+            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
                 withFrameNanos { }
                 runCatching { focoInicial.requestFocus() }
             }
@@ -217,7 +224,7 @@ fun PantallaExplorar(
 private fun ContenidoExplorar(
     estado: EstadoExplorar.Listo,
     focoInicial: FocusRequester,
-    focoEnMenu: Boolean,
+    focoEnMenu: () -> Boolean,
     gridState: LazyGridState,
     idCategoriaParaRestaurarFoco: String?,
     onFocoRestaurado: () -> Unit,
@@ -253,33 +260,36 @@ private fun ContenidoExplorar(
     val focosActivos = remember { mutableMapOf<String, FocusRequester>() }
     var algunaTarjetaConFoco by remember { mutableStateOf(false) }
 
+    val focoEnMenuAlRestaurar = remember(idCategoriaParaRestaurarFoco) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(idCategoriaParaRestaurarFoco) {
         val idObjetivo = idCategoriaParaRestaurarFoco ?: return@LaunchedEffect
-        val indiceObjetivo = estado.categorias.indexOfFirst { it.id == idObjetivo }
-        if (indiceObjetivo < 0) {
+        val destinoFoco = resolverDestinoFocoCategoria(estado.categorias, idObjetivo)
+        if (destinoFoco == null) {
             onFocoRestaurado()
             return@LaunchedEffect
         }
-        if (!focoEnMenu) {
-            val estaVisible = gridState.layoutInfo.visibleItemsInfo.any { it.key == idObjetivo }
-            if (!estaVisible) {
-                gridState.scrollToItem(indiceObjetivo + 1)
-            }
+        if (!focoEnMenuAlRestaurar) {
             withFrameNanos { }
-            val destino = focosActivos[idObjetivo]
-            val ok = destino != null && runCatching { destino.requestFocus() }.isSuccess
-            if (!ok) {
+            val visible = gridState.layoutInfo.visibleItemsInfo.any { it.key == destinoFoco.id }
+            if (!visible || focosActivos[destinoFoco.id] == null) {
+                val indiceEnGrid = if (destinoFoco.indice == 0) 0 else destinoFoco.indice + 1
+                gridState.scrollToItem(indiceEnGrid)
                 withFrameNanos { }
-                runCatching { (focosActivos[idObjetivo] ?: focoInicial).requestFocus() }
             }
+            (focosActivos[destinoFoco.id] ?: focoInicial).requestFocus()
         }
         onFocoRestaurado()
     }
 
+    val focoEnMenuAlMontar = remember {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(Unit) {
-        if (idCategoriaParaRestaurarFoco == null && !focoEnMenu && !algunaTarjetaConFoco) {
+        if (idCategoriaParaRestaurarFoco == null && !focoEnMenuAlMontar && !algunaTarjetaConFoco) {
             withFrameNanos { }
-            if (!algunaTarjetaConFoco && !focoEnMenu) {
+            if (!algunaTarjetaConFoco) {
                 runCatching { focoInicial.requestFocus() }
             }
         }
@@ -385,9 +395,18 @@ fun TarjetaCategoria(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val contexto = LocalContext.current
     val formaTarjeta = RoundedCornerShape(12.dp)
     val urlCaratula = categoria.caratulaUrl?.takeIf { it.isNotBlank() }
-    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
+    val solicitudCaratula = remember(contexto, urlCaratula) {
+        urlCaratula?.let { url ->
+            ImageRequest.Builder(contexto)
+                .data(url)
+                .crossfade(false)
+                .build()
+        }
+    }
+    var falloCargaCaratula by remember(urlCaratula) { mutableStateOf(false) }
 
     Card(
         onClick = onClick,
@@ -414,30 +433,35 @@ fun TarjetaCategoria(
                     .aspectRatio(3f / 4f)
                     .background(SuperficieOscura),
             ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                        .background(AcentoTenue, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = inicial,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                        ),
-                        color = AcentoPurpuraClaro,
+                if (solicitudCaratula != null) {
+                    AsyncImage(
+                        model = solicitudCaratula,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { falloCargaCaratula = false },
+                        onError = { falloCargaCaratula = true },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
-                if (urlCaratula != null) {
-                    AsyncImage(
-                        model = urlCaratula,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                if (solicitudCaratula == null || falloCargaCaratula) {
+                    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(52.dp)
+                            .background(AcentoTenue, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = inicial,
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 24.sp,
+                                lineHeight = 28.sp,
+                            ),
+                            color = AcentoPurpuraClaro,
+                        )
+                    }
                 }
             }
 
@@ -456,6 +480,25 @@ fun TarjetaCategoria(
             )
         }
     }
+}
+
+internal data class DestinoFocoCategoria(
+    val id: String,
+    val indice: Int,
+)
+
+internal fun resolverDestinoFocoCategoria(
+    categorias: List<Categoria>,
+    idCategoriaObjetivo: String?,
+): DestinoFocoCategoria? {
+    if (categorias.isEmpty()) return null
+    if (idCategoriaObjetivo != null) {
+        val indice = categorias.indexOfFirst { it.id == idCategoriaObjetivo }
+        if (indice >= 0) {
+            return DestinoFocoCategoria(id = categorias[indice].id, indice = indice)
+        }
+    }
+    return DestinoFocoCategoria(id = categorias.first().id, indice = 0)
 }
 
 internal fun obtenerInicialCategoria(nombre: String): String =

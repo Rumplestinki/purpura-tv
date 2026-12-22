@@ -1,5 +1,9 @@
 package dev.purpura.tv.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -53,12 +58,23 @@ import dev.purpura.tv.ui.explorar.PantallaExplorar
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.mosaico.PantallaSeleccionMosaico
 import dev.purpura.tv.ui.mosaico.SeleccionMosaicoViewModel
+import dev.purpura.tv.ui.navegacion.AccionAtras
 import dev.purpura.tv.ui.navegacion.Destino
+import dev.purpura.tv.ui.navegacion.DialogoSalir
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
+import kotlinx.coroutines.launch
+
+private const val PAUSA_ENTRE_ATRAS_MS = 350L
+
+private tailrec fun Context.buscarActividad(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.buscarActividad()
+    else -> null
+}
 
 @Composable
 fun AppPurpura(
@@ -76,6 +92,10 @@ fun AppPurpura(
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     val focoEnMenuEstado = remember { mutableStateOf(false) }
     val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
+    val salirPendiente = remember { mutableStateOf(false) }
+    val leerSalirPendiente: () -> Boolean = remember(salirPendiente) { { salirPendiente.value } }
+    val ultimoAtrasMs = remember { longArrayOf(0L) }
+    val ambito = rememberCoroutineScope()
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
@@ -124,17 +144,40 @@ fun AppPurpura(
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
+    val enfocarMenu: () -> Unit = {
+        runCatching { focosPorDestino.getValue(estadoNavegacion.destinoActual).requestFocus() }
+    }
+    val cancelarSalida: () -> Unit = {
+        salirPendiente.value = false
+        ambito.launch {
+            withFrameNanos { }
+            enfocarMenu()
+        }
+    }
+    // Mantener Atrás pulsado no debe encadenar menú y diálogo en una sola pulsación.
+    val atrasPermitido: () -> Boolean = {
+        val ahora = SystemClock.uptimeMillis()
+        val permitido = ahora - ultimoAtrasMs[0] >= PAUSA_ENTRE_ATRAS_MS
+        if (permitido) ultimoAtrasMs[0] = ahora
+        permitido
+    }
+
     ManejadoresAtrasApp(
         estadoNavegacion = estadoNavegacion,
-        destinoActual = destinoActual,
         seleccionMosaicoAbierta = seleccionMosaicoAbierta,
         focoEnMenu = leerFocoEnMenu,
-        onAtrasDesdeMenu = restaurarFocoContenido,
-        onAtrasADestino = { nuevoDestino ->
-            destinoActual = nuevoDestino
-            seleccionMosaicoAbierta = false
-            enfocarBotonMosaicoSiguiendo = false
-            solicitudFocoContenido++
+        salirPendiente = leerSalirPendiente,
+        onAtras = { accion ->
+            if (atrasPermitido()) {
+                when (accion) {
+                    AccionAtras.AbrirMenu -> {
+                        focoGrupoContenido.saveFocusedChild()
+                        enfocarMenu()
+                    }
+                    AccionAtras.PedirSalida -> salirPendiente.value = true
+                    AccionAtras.CancelarSalida -> cancelarSalida()
+                }
+            }
         },
         onCerrarSeleccionMosaico = {
             seleccionMosaicoAbierta = false
@@ -153,6 +196,7 @@ fun AppPurpura(
                 1.0f to colorScrim.copy(alpha = 0.15f),
             )
         }
+        Box(modifier = Modifier.fillMaxSize()) {
         ModalNavigationDrawer(
             modifier = Modifier.fillMaxSize(),
             drawerState = drawerState,
@@ -410,31 +454,36 @@ fun AppPurpura(
                 }
             }
         }
+        DialogoSalir(
+            visible = leerSalirPendiente,
+            onCancelar = cancelarSalida,
+            onAtras = { if (atrasPermitido()) cancelarSalida() },
+            onAceptar = {
+                salirPendiente.value = false
+                context.buscarActividad()?.finish()
+            },
+        )
+        }
     }
 }
 
 @Composable
 private fun ManejadoresAtrasApp(
     estadoNavegacion: EstadoNavegacion,
-    destinoActual: Destino,
     seleccionMosaicoAbierta: Boolean,
     focoEnMenu: () -> Boolean,
-    onAtrasDesdeMenu: () -> Unit,
-    onAtrasADestino: (Destino) -> Unit,
+    salirPendiente: () -> Boolean,
+    onAtras: (AccionAtras) -> Unit,
     onCerrarSeleccionMosaico: () -> Unit,
 ) {
     val enMenu = focoEnMenu()
-    BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(enMenu)) {
-        val estabaEnMenu = focoEnMenu()
-        if (estadoNavegacion.atras(focoEnMenu = estabaEnMenu)) {
-            val nuevoDestino = estadoNavegacion.destinoActual
-            val cambioDestino = destinoActual != nuevoDestino
-            if (estabaEnMenu && !cambioDestino) {
-                onAtrasDesdeMenu()
-            } else {
-                onAtrasADestino(nuevoDestino)
-            }
-        }
+    BackHandler {
+        onAtras(
+            estadoNavegacion.atras(
+                focoEnMenu = focoEnMenu(),
+                dialogoSalirAbierto = salirPendiente(),
+            ),
+        )
     }
 
     BackHandler(enabled = !enMenu && seleccionMosaicoAbierta) {

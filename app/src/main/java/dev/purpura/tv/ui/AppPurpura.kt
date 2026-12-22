@@ -1,5 +1,9 @@
 package dev.purpura.tv.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,12 +57,22 @@ import dev.purpura.tv.ui.explorar.PantallaExplorar
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.mosaico.PantallaSeleccionMosaico
 import dev.purpura.tv.ui.mosaico.SeleccionMosaicoViewModel
+import dev.purpura.tv.ui.navegacion.AccionAtras
 import dev.purpura.tv.ui.navegacion.Destino
+import dev.purpura.tv.ui.navegacion.DialogoSalir
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
+
+private const val PAUSA_ENTRE_ATRAS_MS = 350L
+
+private tailrec fun Context.buscarActividad(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.buscarActividad()
+    else -> null
+}
 
 @Composable
 fun AppPurpura(
@@ -76,6 +90,13 @@ fun AppPurpura(
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     val focoEnMenuEstado = remember { mutableStateOf(false) }
     val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
+    val salirPendiente = remember { mutableStateOf(false) }
+    val leerSalirPendiente: () -> Boolean = remember(salirPendiente) { { salirPendiente.value } }
+    // Las pantallas no deben pedir el foco mientras el menú o el diálogo de salir lo tienen.
+    val leerFocoEnMenuPantallas: () -> Boolean = remember(focoEnMenuEstado, salirPendiente) {
+        { focoEnMenuEstado.value || salirPendiente.value }
+    }
+    val ultimoAtrasMs = remember { longArrayOf(0L) }
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
@@ -124,17 +145,38 @@ fun AppPurpura(
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
+    val enfocarMenu: () -> Unit = {
+        runCatching { focosPorDestino.getValue(estadoNavegacion.destinoActual).requestFocus() }
+    }
+    val cancelarSalida: () -> Unit = {
+        // Primero el foco al menú y luego cerrar el diálogo, para que Inicio no lo recupere entre medias.
+        enfocarMenu()
+        salirPendiente.value = false
+    }
+    // Mantener Atrás pulsado no debe encadenar menú y diálogo en una sola pulsación.
+    val atrasPermitido: () -> Boolean = {
+        val ahora = SystemClock.uptimeMillis()
+        val permitido = ahora - ultimoAtrasMs[0] >= PAUSA_ENTRE_ATRAS_MS
+        if (permitido) ultimoAtrasMs[0] = ahora
+        permitido
+    }
+
     ManejadoresAtrasApp(
         estadoNavegacion = estadoNavegacion,
-        destinoActual = destinoActual,
         seleccionMosaicoAbierta = seleccionMosaicoAbierta,
         focoEnMenu = leerFocoEnMenu,
-        onAtrasDesdeMenu = restaurarFocoContenido,
-        onAtrasADestino = { nuevoDestino ->
-            destinoActual = nuevoDestino
-            seleccionMosaicoAbierta = false
-            enfocarBotonMosaicoSiguiendo = false
-            solicitudFocoContenido++
+        salirPendiente = leerSalirPendiente,
+        onAtras = { accion ->
+            if (atrasPermitido()) {
+                when (accion) {
+                    AccionAtras.AbrirMenu -> {
+                        focoGrupoContenido.saveFocusedChild()
+                        enfocarMenu()
+                    }
+                    AccionAtras.PedirSalida -> salirPendiente.value = true
+                    AccionAtras.CancelarSalida -> cancelarSalida()
+                }
+            }
         },
         onCerrarSeleccionMosaico = {
             seleccionMosaicoAbierta = false
@@ -153,6 +195,7 @@ fun AppPurpura(
                 1.0f to colorScrim.copy(alpha = 0.15f),
             )
         }
+        Box(modifier = Modifier.fillMaxSize()) {
         ModalNavigationDrawer(
             modifier = Modifier.fillMaxSize(),
             drawerState = drawerState,
@@ -206,7 +249,7 @@ fun AppPurpura(
                                 siguiendoViewModel = siguiendoViewModel,
                                 gestorSesion = app.gestorSesion,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 solicitarFocoAlIniciar = false,
                                 onAbrirVod = { progreso ->
                                     context.startActivity(
@@ -327,7 +370,7 @@ fun AppPurpura(
 
                             ManejadorAtrasCategoria(
                                 categoriaAbierta = categoriaSeleccionada != null,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 onCerrarCategoria = viewModel::cerrarCategoria,
                             )
 
@@ -337,7 +380,7 @@ fun AppPurpura(
                                     categoria = categoriaActiva,
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenu,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },
@@ -355,7 +398,7 @@ fun AppPurpura(
                                 PantallaExplorar(
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenu,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     gridState = gridStateCategorias,
                                     onClickCategoria = viewModel::abrirCategoria,
                                     onIrAAjustes = {
@@ -386,7 +429,7 @@ fun AppPurpura(
                             PantallaBuscar(
                                 viewModel = viewModel,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 onClickCanalEnVivo = { canal ->
                                     context.startActivity(ReproductorActivity.intent(context, canal.login))
                                 },
@@ -410,34 +453,39 @@ fun AppPurpura(
                 }
             }
         }
+        DialogoSalir(
+            visible = leerSalirPendiente,
+            onCancelar = cancelarSalida,
+            onAtras = { if (atrasPermitido()) cancelarSalida() },
+            onAceptar = {
+                salirPendiente.value = false
+                context.buscarActividad()?.finish()
+            },
+        )
+        }
     }
 }
 
 @Composable
 private fun ManejadoresAtrasApp(
     estadoNavegacion: EstadoNavegacion,
-    destinoActual: Destino,
     seleccionMosaicoAbierta: Boolean,
     focoEnMenu: () -> Boolean,
-    onAtrasDesdeMenu: () -> Unit,
-    onAtrasADestino: (Destino) -> Unit,
+    salirPendiente: () -> Boolean,
+    onAtras: (AccionAtras) -> Unit,
     onCerrarSeleccionMosaico: () -> Unit,
 ) {
     val enMenu = focoEnMenu()
-    BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(enMenu)) {
-        val estabaEnMenu = focoEnMenu()
-        if (estadoNavegacion.atras(focoEnMenu = estabaEnMenu)) {
-            val nuevoDestino = estadoNavegacion.destinoActual
-            val cambioDestino = destinoActual != nuevoDestino
-            if (estabaEnMenu && !cambioDestino) {
-                onAtrasDesdeMenu()
-            } else {
-                onAtrasADestino(nuevoDestino)
-            }
-        }
+    BackHandler {
+        onAtras(
+            estadoNavegacion.atras(
+                focoEnMenu = focoEnMenu(),
+                dialogoSalirAbierto = salirPendiente(),
+            ),
+        )
     }
 
-    BackHandler(enabled = !enMenu && seleccionMosaicoAbierta) {
+    BackHandler(enabled = !enMenu && !salirPendiente() && seleccionMosaicoAbierta) {
         onCerrarSeleccionMosaico()
     }
 }

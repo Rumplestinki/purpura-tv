@@ -1,8 +1,6 @@
 package dev.purpura.tv.ui.navegacion
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EstadoNavegacionTest {
@@ -24,35 +22,34 @@ class EstadoNavegacionTest {
     }
 
     @Test
-    fun atrasDesdeExplorarVuelveAInicioYDevuelveConsumido() {
-        val estado = EstadoNavegacion()
-        estado.ir(Destino.Explorar)
+    fun atrasEnElContenidoAbreElMenuSinCambiarDeSeccion() {
+        Destino.entries.forEach { destino ->
+            val estado = EstadoNavegacion(destino)
 
-        val consumido = estado.atras()
+            val accion = estado.atras(focoEnMenu = false)
 
-        assertTrue(consumido)
-        assertEquals(Destino.Inicio, estado.destinoActual)
+            assertEquals(AccionAtras.AbrirMenu, accion)
+            assertEquals(destino, estado.destinoActual)
+        }
     }
 
     @Test
-    fun atrasDesdeInicioDevuelveNoConsumido() {
-        val estado = EstadoNavegacion()
+    fun atrasEnElMenuPideLaSalida() {
+        val estado = EstadoNavegacion(Destino.Explorar)
 
-        val consumido = estado.atras()
+        val accion = estado.atras(focoEnMenu = true)
 
-        assertFalse(consumido)
-        assertEquals(Destino.Inicio, estado.destinoActual)
-    }
-
-    @Test
-    fun atrasConFocoEnMenuDevuelveConsumidoSinCambiarDestino() {
-        val estado = EstadoNavegacion()
-        estado.ir(Destino.Explorar)
-
-        val consumido = estado.atras(focoEnMenu = true)
-
-        assertTrue(consumido)
+        assertEquals(AccionAtras.PedirSalida, accion)
         assertEquals(Destino.Explorar, estado.destinoActual)
+    }
+
+    @Test
+    fun atrasConElDialogoAbiertoLoCancela() {
+        val estado = EstadoNavegacion(Destino.Buscar)
+
+        assertEquals(AccionAtras.CancelarSalida, estado.atras(focoEnMenu = false, dialogoSalirAbierto = true))
+        assertEquals(AccionAtras.CancelarSalida, estado.atras(focoEnMenu = true, dialogoSalirAbierto = true))
+        assertEquals(Destino.Buscar, estado.destinoActual)
     }
 
     @Test

@@ -2,13 +2,13 @@ param([switch]$Rapida)
 
 $ErrorActionPreference = 'Continue'
 
-if (-not $env:GRADLE_USER_HOME -or ($env:GRADLE_USER_HOME -notmatch '^[Ee]:\\')) {
-    Write-Output "ERROR: GRADLE_USER_HOME debe apuntar a E:\ (actual: '$env:GRADLE_USER_HOME')"
+if (-not $env:GRADLE_USER_HOME) {
+    Write-Output "ERROR: falta la variable de entorno GRADLE_USER_HOME (carpeta de cache y configuracion de Gradle)."
     exit 1
 }
 
-if (-not $env:ANDROID_HOME -or ($env:ANDROID_HOME -notmatch '^[Ee]:\\')) {
-    Write-Output "ERROR: ANDROID_HOME debe apuntar a E:\ (actual: '$env:ANDROID_HOME')"
+if (-not $env:ANDROID_HOME -or -not (Test-Path -LiteralPath $env:ANDROID_HOME -PathType Container)) {
+    Write-Output "ERROR: falta la variable de entorno ANDROID_HOME o no es una carpeta existente (SDK de Android; actual: '$env:ANDROID_HOME')."
     exit 1
 }
 

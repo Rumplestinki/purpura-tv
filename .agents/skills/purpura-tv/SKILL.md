@@ -1,14 +1,14 @@
-﻿---
+---
 name: purpura-tv
 description: >
   Guía de una página del proyecto Purpura Android TV: arquitectura, comandos
-  cortos, entorno en E:\Android, reglas de foco D-pad y qué no tocar.
+  cortos, entorno por variables, reglas de foco D-pad y qué no tocar.
 ---
 
 # Purpura TV — Guía rápida del repo
 
 ## Qué es
-Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.tv`, Kotlin + Jetpack Compose for TV + Media3). Referencia funcional (solo lectura): `C:\Users\rumpl\Dev\purpura` (NO copiar código Windows/egui/Streamlink/DPAPI).
+Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.tv`, Kotlin + Jetpack Compose for TV + Media3). Hermano de Purpura (Windows): no copiar código de escritorio (egui/Streamlink/DPAPI).
 
 ## Estructura y paquetes
 - Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
@@ -31,16 +31,16 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.player.mosaico` y `ui.mosaico`: `MosaicoActivity`, `GestorMosaico`/`EstadoMosaico`/`PreferenciasMosaico`/`CapacidadDispositivo`/`DetectorTirones`, `PantallaMosaico`/`DisposicionMosaico`, `PantallaSeleccionMosaico` (hasta 4 directos, 1 principal con audio, calidad secundaria, `mosaico_max_estable`, `mosaico_posicion`).
 - `EtiquetasMosaicoActividad`/`ControladorEtiquetasMosaico`: etiquetas de los directos del mosaico (5 s, leídas de forma diferida). `ui.mosaico.ChatMosaico`: columna de chat del mosaico (usa `PanelChat` con título `Chat · canal`, sin foco; solo el directo con sonido).
 - `dev.purpura.tv.player.stream`: `StreamResolver` (`OrigenStream`: directo, VOD y clip), `ResolvedorTwitchGql` (GQL + Usher HLS para directos/VODs y MP4 firmado para clips) y `ParserPlaylistMaestra`.
+- `dev.purpura.tv.datos.actualizacion`: `ClienteActualizaciones`, `DescargadorApk`, `InstaladorApk` y `ControladorActualizacion` (buscar, descargar e instalar versiones). La versión vive en `gradle.properties`.
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
 
-## Entorno (todo pesado en `E:\`)
-- `JAVA_HOME=E:\Android\jdk-21` · `ANDROID_HOME=E:\Android\Sdk` · `GRADLE_USER_HOME=E:\Android\.gradle` · `ANDROID_AVD_HOME=E:\Android\.android\avd`.
+## Entorno
+- Variables: `JAVA_HOME` (JDK 21), `ANDROID_HOME`, `GRADLE_USER_HOME`, `ANDROID_AVD_HOME`; apuntan a un disco con espacio, no al de sistema.
 - `TWITCH_CLIENT_ID`: Gradle lo lee de la variable de entorno `TWITCH_CLIENT_ID` (o respaldo en `local.properties`) hacia `BuildConfig.TWITCH_CLIENT_ID`; si falta compila con `""`. Nunca imprimir ni registrar su valor.
-- Nunca escribir cachés, SDKs ni emuladores en `C:\`.
-- `android` CLI disponible en `E:\Android\cli\android.exe`.
+- No escribir cachés, SDKs ni emuladores en el disco de sistema.
 
 ## Comandos (usar salida corta)
-- Verificación obligatoria: `.\verificar.ps1` (o `powershell -ExecutionPolicy Bypass -File .\verificar.ps1`). Valida `E:\`, ejecuta `assembleDebug lintDebug testDebugUnitTest`, guarda el log en `build\verificar.log` e imprime solo `OK` o las primeras 30 líneas de error.
+- Verificación obligatoria: `.\verificar.ps1` (o `powershell -ExecutionPolicy Bypass -File .\verificar.ps1`). Valida el entorno, ejecuta `assembleDebug lintDebug testDebugUnitTest`, guarda el log en `build\verificar.log` e imprime solo `OK` o las primeras 30 líneas de error.
 - APK debug resultante: `app\build\outputs\apk\debug\`.
 - Si corres Gradle a mano: `.\gradlew.bat <tarea> --console=plain --quiet` y lee **solo los errores**, nunca el log completo.
 
@@ -53,9 +53,9 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 6. Endpoints no oficiales de Twitch solo detrás de `StreamResolver` (nunca dispersos por UI o reproductor).
 7. UI responsiva: toda UI usa `DimensionesPantalla`; nada de anchos fijos grandes; probar en 720p, 1080p y 4K.
 
-## Emulador y sesión del dueño
-- `purpura_tv_36` corre en `5554` (`-no-snapshot`) con la sesión real del dueño. Nunca reiniciar, apagar ni matar el emulador (`adb emu kill`), ni usar `-read-only`, `-wipe-data` o una segunda instancia; si alguna vez hay que apagarlo, usar `adb -s emulator-5554 shell reboot -p`.
-- Instalar siempre con `adb -s emulator-5554 install -r <apk>`. Prohibido desinstalar, `pm clear`, borrar datos o pulsar «Cerrar sesión». Dejarlo encendido al terminar.
+## Pruebas en emulador o TV con sesión
+- No reiniciar, apagar ni matar el emulador (`adb emu kill`), ni usar `-read-only`, `-wipe-data` o una segunda instancia; si hay que apagarlo, `adb -s <serial> shell reboot -p`.
+- Instalar siempre con `adb -s <serial> install -r <apk>`. Prohibido desinstalar, `pm clear`, borrar datos, pulsar «Cerrar sesión» o correr `connectedAndroidTest` en un aparato con sesión iniciada.
 - Comprobar con `uiautomator dump` que Ajustes muestra «Conectado» antes y después de cada prueba, y restaurar siempre `wm size reset` y `wm density reset`.
 - Probar siempre OK largo con `input keyevent --duration 1500 DPAD_CENTER`, además de Menú.
 

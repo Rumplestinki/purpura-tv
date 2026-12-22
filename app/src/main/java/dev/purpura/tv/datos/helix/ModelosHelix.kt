@@ -285,3 +285,20 @@ internal data class VacacionesHelixDto(
     @SerialName("start_time") val startTime: String? = null,
     @SerialName("end_time") val endTime: String? = null,
 )
+
+@Serializable
+internal data class RespuestaInsigniasHelixDto(
+    @SerialName("data") val data: List<ConjuntoInsigniasHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class ConjuntoInsigniasHelixDto(
+    @SerialName("set_id") val setId: String? = null,
+    @SerialName("versions") val versions: List<VersionInsigniaHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class VersionInsigniaHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("image_url_2x") val imageUrl2x: String? = null,
+)

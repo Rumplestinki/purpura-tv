@@ -8,7 +8,37 @@ data class MensajeChat(
     val segmentos: List<Segmento>,
     val esAccion: Boolean,
     val esHistorico: Boolean = false,
+    val login: String = "",
+    val esBot: Boolean = false,
+    val respondeA: String? = null,
+    val aviso: AvisoChat? = null,
 )
+
+enum class PlanSuscripcion { PRIME, NIVEL_1, NIVEL_2, NIVEL_3 }
+
+enum class ColorAnuncio { PRINCIPAL, AZUL, VERDE, NARANJA, MORADO }
+
+sealed interface AvisoChat {
+    data class Suscripcion(
+        val plan: PlanSuscripcion,
+        val meses: Int,
+        val mesesSeguidos: Int?,
+    ) : AvisoChat
+
+    data class RegaloSuscripcion(
+        val plan: PlanSuscripcion,
+        val cantidad: Int,
+        val destinatario: String?,
+        val anonimo: Boolean,
+    ) : AvisoChat
+
+    data class Racha(val directos: Int) : AvisoChat
+    data class Raid(val espectadores: Int) : AvisoChat
+    data class Anuncio(val color: ColorAnuncio) : AvisoChat
+    data class Sancion(val segundos: Long?) : AvisoChat
+    data object ChatBorrado : AvisoChat
+    data class Otro(val textoTwitch: String) : AvisoChat
+}
 
 sealed interface Segmento {
     data class Texto(val texto: String) : Segmento

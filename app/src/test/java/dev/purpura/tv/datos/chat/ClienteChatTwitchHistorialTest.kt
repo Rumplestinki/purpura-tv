@@ -173,4 +173,33 @@ class ClienteChatTwitchHistorialTest {
         assertTrue(evento.mensajes.isEmpty())
         assertEquals(0, servidorHistorial.requestCount)
     }
+
+    @Test
+    fun historialIncluyeAvisosUserNoticeComoHistoricosYConservaParametrosUrl() = runTest(timeout = 20.seconds) {
+        val cuerpoConAviso = """
+            {
+              "messages": [
+                "@badges=;color=#FF0000;display-name=UsuarioUno;emotes=;id=id-hist-1;room-id=555;tmi-sent-ts=1700000000000 :usuariouno!usuariouno@usuariouno.tmi.twitch.tv PRIVMSG #canalprueba :hola",
+                "@badges=moderator/1;color=#00FF00;display-name=Mod;emotes=;id=id-aviso-1;login=mod;msg-id=announcement;msg-param-color=BLUE;tmi-sent-ts=1700000001000 :tmi.twitch.tv USERNOTICE #canalprueba :Bienvenidos al directo",
+                "@room-id=555;tmi-sent-ts=1700000002000 :tmi.twitch.tv CLEARCHAT #canalprueba :usuariotres"
+              ],
+              "error": null
+            }
+        """.trimIndent()
+        servidorHistorial.enqueue(MockResponse(code = 200, body = cuerpoConAviso))
+        encolarSocket { it.send(roomState) }
+
+        val evento = cliente().mensajes("canalprueba").first { it is EventoChat.Historial } as EventoChat.Historial
+
+        assertEquals(listOf("id-hist-1", "id-aviso-1"), evento.mensajes.map { it.id })
+        assertTrue(evento.mensajes.all { it.esHistorico })
+        assertEquals(AvisoChat.Anuncio(ColorAnuncio.AZUL), evento.mensajes[1].aviso)
+        assertEquals(listOf(Segmento.Texto("Bienvenidos al directo")), evento.mensajes[1].segmentos)
+
+        val peticion = servidorHistorial.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("/api/v2/recent-messages/canalprueba", peticion.url.encodedPath)
+        assertEquals("80", peticion.url.queryParameter("limit"))
+        assertEquals("true", peticion.url.queryParameter("hide_moderated_messages"))
+        assertEquals("true", peticion.url.queryParameter("hide_moderation_messages"))
+    }
 }

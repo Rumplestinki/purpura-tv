@@ -174,6 +174,7 @@ class CanalViewModel internal constructor(
                     it.copy(perfil = EstadoPerfilCanal.SesionCaducada)
                 }
                 is ResultadoListaCanal.Error -> _estado.update { actual ->
+                    cursoresVodsPedidos.remove(cursor)
                     val lista = actual.vods as? EstadoListaCanal.Lista<Vod> ?: return@update actual
                     actual.copy(
                         vods = lista.copy(
@@ -226,6 +227,7 @@ class CanalViewModel internal constructor(
                     it.copy(perfil = EstadoPerfilCanal.SesionCaducada)
                 }
                 is ResultadoListaCanal.Error -> _estado.update { actual ->
+                    cursoresClipsPedidos.remove(cursor)
                     val lista = actual.clips as? EstadoListaCanal.Lista<Clip> ?: return@update actual
                     actual.copy(
                         clips = lista.copy(
@@ -299,8 +301,8 @@ class CanalViewModel internal constructor(
                 is ResultadoCanal.Ok -> _estado.update {
                     it.copy(
                         perfil = EstadoPerfilCanal.Cargado(resultado.perfil),
-                        vods = mapearResultadoLista(resultado.vods),
-                        clips = mapearResultadoLista(resultado.clips),
+                        vods = mapearResultadoLista(resultado.vods, RepositorioCanal.MENSAJE_ERROR_VODS),
+                        clips = mapearResultadoLista(resultado.clips, RepositorioCanal.MENSAJE_ERROR_CLIPS),
                     )
                 }
                 ResultadoCanal.SinSesion -> _estado.update {
@@ -316,11 +318,14 @@ class CanalViewModel internal constructor(
         }
     }
 
-    private fun <T> mapearResultadoLista(resultado: ResultadoListaCanal<T>): EstadoListaCanal<T> =
+    private fun <T> mapearResultadoLista(
+        resultado: ResultadoListaCanal<T>,
+        mensajeError: String,
+    ): EstadoListaCanal<T> =
         when (resultado) {
             is ResultadoListaCanal.Ok -> mapearListaInicial(resultado)
-            ResultadoListaCanal.SinSesion -> EstadoListaCanal.Error(RepositorioCanal.MENSAJE_ERROR_VODS)
-            ResultadoListaCanal.SesionCaducada -> EstadoListaCanal.Error(RepositorioCanal.MENSAJE_ERROR_VODS)
+            ResultadoListaCanal.SinSesion -> EstadoListaCanal.Error(mensajeError)
+            ResultadoListaCanal.SesionCaducada -> EstadoListaCanal.Error(mensajeError)
             is ResultadoListaCanal.Error -> EstadoListaCanal.Error(resultado.mensaje)
         }
 

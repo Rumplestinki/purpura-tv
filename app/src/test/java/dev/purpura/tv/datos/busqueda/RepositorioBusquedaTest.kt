@@ -228,6 +228,25 @@ class RepositorioBusquedaTest {
         assertEquals(ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_ERROR_GENERICO), res500)
     }
 
+    @Test
+    fun siUnaFallaYLaOtraVieneVaciaDevuelveError() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok", "token_ok")),
+        )
+        val canalesFallaCategoriasVacias = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> ResultadoHelix.Error("500") },
+        )
+        val res1 = RepositorioBusqueda(proveedor, canalesFallaCategoriasVacias).buscar("zzz")
+        assertEquals(ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_ERROR_GENERICO), res1)
+
+        val categoriasLimiteCanalesVacios = HelixBusquedaFalso(
+            respuestaCategorias = { _, _, _ -> ResultadoHelix.LimiteExcedido(10L) },
+        )
+        val res2 = RepositorioBusqueda(proveedor, categoriasLimiteCanalesVacios).buscar("zzz")
+        assertEquals(ResultadoBusqueda.Error(RepositorioBusqueda.MENSAJE_LIMITE_EXCEDIDO), res2)
+    }
+
     private fun canal(id: String, login: String, enVivo: Boolean) = CanalBusqueda(
         id = id,
         login = login,

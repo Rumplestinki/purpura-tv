@@ -30,6 +30,7 @@ import dev.purpura.tv.datos.busqueda.RepositorioBusqueda
 import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.player.mosaico.MosaicoActivity
 import dev.purpura.tv.player.stream.OrigenStream
@@ -37,6 +38,7 @@ import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.buscar.BuscarViewModel
 import dev.purpura.tv.ui.buscar.PantallaBuscar
 import dev.purpura.tv.ui.canal.CanalViewModel
+import dev.purpura.tv.ui.canal.EstadoPerfilCanal
 import dev.purpura.tv.ui.canal.PantallaCanal
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
@@ -168,11 +170,15 @@ fun AppPurpura(
                                 context.startActivity(ReproductorActivity.intent(context, login))
                             },
                             onVerVod = { vod ->
+                                val perfilCargado = (viewModel.estado.value.perfil as? EstadoPerfilCanal.Cargado)?.perfil
+                                val nombreCanal = perfilCargado?.nombreVisible?.ifBlank { perfilCargado.login }.orEmpty()
                                 context.startActivity(
                                     ReproductorActivity.intent(
                                         context = context,
                                         origen = OrigenStream.Vod(vod.id),
                                         titulo = vod.titulo,
+                                        canal = nombreCanal,
+                                        miniaturaUrl = vod.miniaturaUrl,
                                     ),
                                 )
                             },
@@ -195,10 +201,33 @@ fun AppPurpura(
                         )
                     } else {
                         when (destinoActual) {
-                        Destino.Inicio -> PantallaInicio(
-                            focoInicial = focoContenidoInicial,
-                            solicitarFocoAlIniciar = false,
-                        )
+                        Destino.Inicio -> {
+                            val almacenProgreso = remember(context) {
+                                AlmacenProgreso.obtener(context)
+                            }
+                            PantallaInicio(
+                                almacenProgreso = almacenProgreso,
+                                focoInicial = focoContenidoInicial,
+                                focoEnMenu = focoEnMenu,
+                                solicitarFocoAlIniciar = false,
+                                onAbrirVod = { progreso ->
+                                    context.startActivity(
+                                        ReproductorActivity.intent(
+                                            context = context,
+                                            origen = OrigenStream.Vod(progreso.idVod),
+                                            titulo = progreso.titulo,
+                                            canal = progreso.canal,
+                                            miniaturaUrl = progreso.miniaturaUrl,
+                                        ),
+                                    )
+                                },
+                                onExplorarDirectos = {
+                                    estadoNavegacion.ir(Destino.Explorar)
+                                    destinoActual = estadoNavegacion.destinoActual
+                                    solicitudFocoContenido++
+                                },
+                            )
+                        }
                         Destino.Siguiendo -> {
                             val app = context.applicationContext as PurpuraApp
                             val viewModel: SiguiendoViewModel = viewModel(

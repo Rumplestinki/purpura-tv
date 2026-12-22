@@ -2,8 +2,14 @@ package dev.purpura.tv.ui.reproductor
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +39,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,6 +57,7 @@ import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.theme.AcentoPurpura
 
 private const val RELACION_VIDEO_16_9 = 16f / 9f
 
@@ -73,6 +81,7 @@ fun PantallaReproductor(
     posicionMs: Long = 0L,
     duracionMs: Long = 0L,
     reproduciendo: Boolean = true,
+    avisoContinuando: String? = null,
     onMostrarCapa: () -> Unit = {},
     onAbrirListaCalidad: () -> Unit = {},
     onSeleccionarCalidad: (OpcionCalidad) -> Unit = {},
@@ -295,6 +304,40 @@ fun PantallaReproductor(
                                 modo = modoChat,
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             )
+                        }
+
+                        AnimatedVisibility(
+                            visible = !avisoContinuando.isNullOrBlank() && !capaVisible,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(
+                                    horizontal = dimensiones.margenHorizontal,
+                                    vertical = dimensiones.margenVertical,
+                                ),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = Color(0xD9121218),
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .border(
+                                        border = BorderStroke(1.5.dp, AcentoPurpura),
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = avisoContinuando.orEmpty(),
+                                    style = MaterialTheme.typography.titleMedium.escalar(
+                                        dimensiones.escalaTitulos,
+                                    ),
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                )
+                            }
                         }
 
                         if (!capaVisible) {

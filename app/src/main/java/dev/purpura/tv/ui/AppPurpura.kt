@@ -20,9 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -73,7 +74,8 @@ fun AppPurpura(
     )
     val estadoNavegacion = remember { EstadoNavegacion() }
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
-    var focoEnMenu by remember { mutableStateOf(false) }
+    val focoEnMenuEstado = remember { mutableStateOf(false) }
+    val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
@@ -103,6 +105,11 @@ fun AppPurpura(
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
     val focoContenidoInicial = remember { FocusRequester() }
+    val restaurarFocoContenido: () -> Unit = {
+        if (!focoGrupoContenido.restoreFocusedChild()) {
+            focoContenidoInicial.requestFocus()
+        }
+    }
     val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
     var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
@@ -110,32 +117,30 @@ fun AppPurpura(
         if (!ventanaEnfocada) return@LaunchedEffect
         if (ultimaSolicitudFocoAplicada == solicitudFocoContenido) return@LaunchedEffect
         withFrameNanos { }
-        if (runCatching { focoContenidoInicial.requestFocus() }.isFailure) {
+        if (!runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
             runCatching { focoContenidoInicial.requestFocus() }
         }
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
-    BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(focoEnMenu)) {
-        val estabaEnMenu = focoEnMenu
-        if (estadoNavegacion.atras(focoEnMenu = estabaEnMenu)) {
-            val cambioDestino = destinoActual != estadoNavegacion.destinoActual
-            destinoActual = estadoNavegacion.destinoActual
-            if (estabaEnMenu && !cambioDestino) {
-                focoGrupoContenido.requestFocus()
-            } else {
-                seleccionMosaicoAbierta = false
-                enfocarBotonMosaicoSiguiendo = false
-                solicitudFocoContenido++
-            }
-        }
-    }
-
-    BackHandler(enabled = !focoEnMenu && seleccionMosaicoAbierta) {
-        seleccionMosaicoAbierta = false
-        enfocarBotonMosaicoSiguiendo = true
-    }
+    ManejadoresAtrasApp(
+        estadoNavegacion = estadoNavegacion,
+        destinoActual = destinoActual,
+        seleccionMosaicoAbierta = seleccionMosaicoAbierta,
+        focoEnMenu = leerFocoEnMenu,
+        onAtrasDesdeMenu = restaurarFocoContenido,
+        onAtrasADestino = { nuevoDestino ->
+            destinoActual = nuevoDestino
+            seleccionMosaicoAbierta = false
+            enfocarBotonMosaicoSiguiendo = false
+            solicitudFocoContenido++
+        },
+        onCerrarSeleccionMosaico = {
+            seleccionMosaicoAbierta = false
+            enfocarBotonMosaicoSiguiendo = true
+        },
+    )
 
     ProveedorDimensionesPantalla(modifier = modifier) {
         val dimensiones = LocalDimensionesPantalla.current
@@ -168,7 +173,7 @@ fun AppPurpura(
                         solicitudFocoContenido++
                     },
                     onCambioFocoMenu = { tieneFoco ->
-                        focoEnMenu = tieneFoco
+                        focoEnMenuEstado.value = tieneFoco
                     },
                 )
             },
@@ -179,7 +184,16 @@ fun AppPurpura(
                         .fillMaxSize()
                         .padding(start = dimensiones.anchoMenuCerrado)
                         .focusRequester(focoGrupoContenido)
-                        .focusRestorer(focoContenidoInicial)
+                        .focusProperties {
+                            onExit = {
+                                focoGrupoContenido.saveFocusedChild()
+                            }
+                            onEnter = {
+                                if (requestedFocusDirection == FocusDirection.Right) {
+                                    restaurarFocoContenido()
+                                }
+                            }
+                        }
                         .focusGroup(),
                 ) {
                     when (destinoActual) {
@@ -192,7 +206,7 @@ fun AppPurpura(
                                 siguiendoViewModel = siguiendoViewModel,
                                 gestorSesion = app.gestorSesion,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = focoEnMenu,
+                                focoEnMenu = leerFocoEnMenu,
                                 solicitarFocoAlIniciar = false,
                                 onAbrirVod = { progreso ->
                                     context.startActivity(
@@ -311,9 +325,11 @@ fun AppPurpura(
                                 }
                             }
 
-                            BackHandler(enabled = !focoEnMenu && categoriaSeleccionada != null) {
-                                viewModel.cerrarCategoria()
-                            }
+                            ManejadorAtrasCategoria(
+                                categoriaAbierta = categoriaSeleccionada != null,
+                                focoEnMenu = leerFocoEnMenu,
+                                onCerrarCategoria = viewModel::cerrarCategoria,
+                            )
 
                             val categoriaActiva = categoriaSeleccionada
                             if (categoriaActiva != null) {
@@ -321,7 +337,7 @@ fun AppPurpura(
                                     categoria = categoriaActiva,
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = focoEnMenu,
+                                    focoEnMenu = leerFocoEnMenu,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },
@@ -339,7 +355,7 @@ fun AppPurpura(
                                 PantallaExplorar(
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = focoEnMenu,
+                                    focoEnMenu = leerFocoEnMenu,
                                     gridState = gridStateCategorias,
                                     onClickCategoria = viewModel::abrirCategoria,
                                     onIrAAjustes = {
@@ -370,7 +386,7 @@ fun AppPurpura(
                             PantallaBuscar(
                                 viewModel = viewModel,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = focoEnMenu,
+                                focoEnMenu = leerFocoEnMenu,
                                 onClickCanalEnVivo = { canal ->
                                     context.startActivity(ReproductorActivity.intent(context, canal.login))
                                 },
@@ -394,5 +410,45 @@ fun AppPurpura(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ManejadoresAtrasApp(
+    estadoNavegacion: EstadoNavegacion,
+    destinoActual: Destino,
+    seleccionMosaicoAbierta: Boolean,
+    focoEnMenu: () -> Boolean,
+    onAtrasDesdeMenu: () -> Unit,
+    onAtrasADestino: (Destino) -> Unit,
+    onCerrarSeleccionMosaico: () -> Unit,
+) {
+    val enMenu = focoEnMenu()
+    BackHandler(enabled = estadoNavegacion.debeInterceptarAtras(enMenu)) {
+        val estabaEnMenu = focoEnMenu()
+        if (estadoNavegacion.atras(focoEnMenu = estabaEnMenu)) {
+            val nuevoDestino = estadoNavegacion.destinoActual
+            val cambioDestino = destinoActual != nuevoDestino
+            if (estabaEnMenu && !cambioDestino) {
+                onAtrasDesdeMenu()
+            } else {
+                onAtrasADestino(nuevoDestino)
+            }
+        }
+    }
+
+    BackHandler(enabled = !enMenu && seleccionMosaicoAbierta) {
+        onCerrarSeleccionMosaico()
+    }
+}
+
+@Composable
+private fun ManejadorAtrasCategoria(
+    categoriaAbierta: Boolean,
+    focoEnMenu: () -> Boolean,
+    onCerrarCategoria: () -> Unit,
+) {
+    BackHandler(enabled = !focoEnMenu() && categoriaAbierta) {
+        onCerrarCategoria()
     }
 }

@@ -12,12 +12,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Stable
 internal class EstadoFocoInicio(
@@ -167,7 +171,7 @@ internal fun EfectosFocoInicio(
     filasActuales: FilasInicio,
     cargandoDirectos: Boolean,
     focoInicial: FocusRequester,
-    focoEnMenu: Boolean,
+    focoEnMenu: () -> Boolean,
     solicitarFocoAlIniciar: Boolean,
     dialogoAbierto: Boolean,
     contenidoTieneFoco: Boolean,
@@ -203,16 +207,20 @@ internal fun EfectosFocoInicio(
         }
     }
 
-    LaunchedEffect(focoEnMenu, soloCargando, estadoFoco.cargaRecibioFoco) {
-        if (
-            debeRegistrarMenuAbiertoEnCarga(
-                soloCargando = soloCargando,
-                cargaTuvoFoco = estadoFoco.cargaRecibioFoco,
-                focoEnMenu = focoEnMenu,
-            )
-        ) {
-            estadoFoco.usuarioMovioFocoEnCarga = true
-        }
+    LaunchedEffect(soloCargando, estadoFoco.cargaRecibioFoco) {
+        snapshotFlow { focoEnMenuActual() }
+            .distinctUntilChanged()
+            .collect { enMenu ->
+                if (
+                    debeRegistrarMenuAbiertoEnCarga(
+                        soloCargando = soloCargando,
+                        cargaTuvoFoco = estadoFoco.cargaRecibioFoco,
+                        focoEnMenu = enMenu,
+                    )
+                ) {
+                    estadoFoco.usuarioMovioFocoEnCarga = true
+                }
+            }
     }
 
     if (solicitarFocoAlIniciar) {
@@ -252,8 +260,9 @@ internal fun EfectosFocoInicio(
         val ahoraSoloCargando = filasActuales.estaVacio && cargandoDirectos
         estadoFoco.estabaSoloCargando = ahoraSoloCargando
         if (ahoraSoloCargando) {
-            estadoFoco.cargaRecibioFoco = !focoEnMenuActual
-            estadoFoco.usuarioMovioFocoEnCarga = focoEnMenuActual
+            val enMenu = focoEnMenuActual()
+            estadoFoco.cargaRecibioFoco = !enMenu
+            estadoFoco.usuarioMovioFocoEnCarga = enMenu
         } else {
             estadoFoco.cargaRecibioFoco = false
             estadoFoco.usuarioMovioFocoEnCarga = false
@@ -261,10 +270,19 @@ internal fun EfectosFocoInicio(
         onPendienteConsumido()
     }
 
+    val focoEnMenuAlReanudar = remember(
+        contadorResume,
+        enPrimerPlano,
+        ventanaEnfocada,
+        filasActuales,
+        cargandoDirectos,
+    ) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(contadorResume, enPrimerPlano, ventanaEnfocada, filasActuales, cargandoDirectos) {
         val abierta = estadoFoco.tarjetaAbierta ?: return@LaunchedEffect
         if (contadorResume <= estadoFoco.resumeAlAbrir) return@LaunchedEffect
-        if (!enPrimerPlano || !ventanaEnfocada || focoEnMenu || dialogoAbierto) return@LaunchedEffect
+        if (!enPrimerPlano || !ventanaEnfocada || focoEnMenuAlReanudar || dialogoAbierto) return@LaunchedEffect
         val destino = calcularFocoAlVolver(
             filasAnteriores = estadoFoco.filasAlAbrir ?: estadoFoco.filasAnteriores,
             filasActuales = filasActuales,
@@ -279,6 +297,16 @@ internal fun EfectosFocoInicio(
         estadoFoco.filasAnteriores = filasActuales
     }
 
+    val focoEnMenuAlCambiarFilas = remember(
+        filasActuales,
+        cargandoDirectos,
+        enPrimerPlano,
+        ventanaEnfocada,
+        dialogoAbierto,
+        destinoFocoPendiente,
+    ) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     LaunchedEffect(
         filasActuales,
         cargandoDirectos,
@@ -305,7 +333,7 @@ internal fun EfectosFocoInicio(
             val destino = calcularFocoAlLlegarContenidoInicial(
                 estabaSoloCargando = true,
                 usuarioMovioFoco = estadoFoco.usuarioMovioFocoEnCarga,
-                focoEnMenu = focoEnMenuActual,
+                focoEnMenu = focoEnMenuAlCambiarFilas,
                 filas = filasActuales,
                 cargandoDirectos = cargandoDirectos,
                 cargaTuvoFoco = estadoFoco.cargaRecibioFoco,
@@ -322,7 +350,7 @@ internal fun EfectosFocoInicio(
         if (estadoFoco.filasAnteriores != filasActuales) {
             val anteriores = estadoFoco.filasAnteriores
             estadoFoco.filasAnteriores = filasActuales
-            if (!focoEnMenuActual) {
+            if (!focoEnMenuAlCambiarFilas) {
                 val destino = calcularFocoTrasCambioDatos(
                     filasAnteriores = anteriores,
                     filasActuales = filasActuales,
@@ -341,7 +369,6 @@ internal fun EfectosFocoInicio(
         filasActuales,
         cargandoDirectos,
         contenidoTieneFoco,
-        focoEnMenu,
         dialogoAbierto,
         enPrimerPlano,
         ventanaEnfocada,
@@ -350,7 +377,6 @@ internal fun EfectosFocoInicio(
         if (
             !enPrimerPlano ||
             !ventanaEnfocada ||
-            focoEnMenu ||
             dialogoAbierto ||
             contenidoTieneFoco ||
             destinoFocoPendiente != null ||
@@ -358,26 +384,31 @@ internal fun EfectosFocoInicio(
         ) {
             return@LaunchedEffect
         }
-        withFrameNanos { }
-        withFrameNanos { }
-        if (
-            estadoFoco.enPrimerPlano &&
-            ventanaEnfocada &&
-            !focoEnMenu &&
-            !dialogoAbierto &&
-            !contenidoTieneFoco &&
-            destinoFocoPendiente == null &&
-            estadoFoco.tarjetaAbierta == null
-        ) {
-            val destino = calcularFocoAlVolver(
-                filasAnteriores = estadoFoco.filasAnteriores,
-                filasActuales = filasActuales,
-                tarjetaAbierta = null,
-                ultimaTarjetaEnfocada = estadoFoco.ultimaTarjeta,
-                ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-                cargandoDirectos = cargandoDirectos,
-            )
-            estadoFoco.enfocar(destino, filasActuales, focoInicial)
-        }
+        snapshotFlow { focoEnMenuActual() }
+            .distinctUntilChanged()
+            .collectLatest { enMenu ->
+                if (enMenu) return@collectLatest
+                withFrameNanos { }
+                withFrameNanos { }
+                if (
+                    estadoFoco.enPrimerPlano &&
+                    ventanaEnfocada &&
+                    !focoEnMenuActual() &&
+                    !dialogoAbierto &&
+                    !contenidoTieneFoco &&
+                    destinoFocoPendiente == null &&
+                    estadoFoco.tarjetaAbierta == null
+                ) {
+                    val destino = calcularFocoAlVolver(
+                        filasAnteriores = estadoFoco.filasAnteriores,
+                        filasActuales = filasActuales,
+                        tarjetaAbierta = null,
+                        ultimaTarjetaEnfocada = estadoFoco.ultimaTarjeta,
+                        ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
+                        cargandoDirectos = cargandoDirectos,
+                    )
+                    estadoFoco.enfocar(destino, filasActuales, focoInicial)
+                }
+            }
     }
 }

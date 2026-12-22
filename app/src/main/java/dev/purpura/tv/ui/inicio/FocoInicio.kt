@@ -37,11 +37,6 @@ sealed interface DestinoFocoInicio {
     data object IndicadorCarga : DestinoFocoInicio
 }
 
-sealed interface DestinoFocoTrasQuitar {
-    data class Tarjeta(val idVod: String) : DestinoFocoTrasQuitar
-    data object EstadoVacio : DestinoFocoTrasQuitar
-}
-
 fun calcularFocoInicial(
     filas: FilasInicio,
     cargandoDirectos: Boolean = false,
@@ -150,38 +145,6 @@ fun calcularFocoAlVolver(
         )
     }
     return calcularFocoInicial(filas = filasActuales, cargandoDirectos = cargandoDirectos)
-}
-
-fun calcularFocoTrasQuitar(
-    idsActuales: List<String>,
-    idEliminado: String,
-): DestinoFocoTrasQuitar {
-    return when (
-        val destino = calcularFocoTrasQuitarVod(
-            filas = FilasInicio(continuarViendo = idsActuales),
-            idEliminado = idEliminado,
-        )
-    ) {
-        is DestinoFocoInicio.Tarjeta -> DestinoFocoTrasQuitar.Tarjeta(destino.id)
-        DestinoFocoInicio.EstadoVacio,
-        DestinoFocoInicio.IndicadorCarga,
-        -> DestinoFocoTrasQuitar.EstadoVacio
-    }
-}
-
-fun calcularIdFocoAlVolver(
-    idsActuales: List<String>,
-    idVodAbierto: String?,
-    ultimoIdEnfocado: String?,
-): String? {
-    if (idsActuales.isEmpty()) return null
-    if (idVodAbierto != null && idVodAbierto in idsActuales) {
-        return idVodAbierto
-    }
-    if (ultimoIdEnfocado != null && ultimoIdEnfocado in idsActuales) {
-        return ultimoIdEnfocado
-    }
-    return idsActuales.first()
 }
 
 private fun resolverFallbackDesdeTarjeta(

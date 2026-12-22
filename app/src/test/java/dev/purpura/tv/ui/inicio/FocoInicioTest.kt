@@ -8,63 +8,77 @@ class FocoInicioTest {
 
     @Test
     fun `al quitar la primera tarjeta el foco pasa a la siguiente`() {
-        val destino = calcularFocoTrasQuitar(
-            idsActuales = listOf("a", "b", "c"),
+        val destino = calcularFocoTrasQuitarVod(
+            filas = FilasInicio(continuarViendo = listOf("a", "b", "c")),
             idEliminado = "a",
         )
-        assertEquals(DestinoFocoTrasQuitar.Tarjeta("b"), destino)
+        assertEquals(DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "b"), destino)
     }
 
     @Test
     fun `al quitar una tarjeta del medio el foco pasa a la vecina derecha`() {
-        val destino = calcularFocoTrasQuitar(
-            idsActuales = listOf("a", "b", "c"),
+        val destino = calcularFocoTrasQuitarVod(
+            filas = FilasInicio(continuarViendo = listOf("a", "b", "c")),
             idEliminado = "b",
         )
-        assertEquals(DestinoFocoTrasQuitar.Tarjeta("c"), destino)
+        assertEquals(DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "c"), destino)
     }
 
     @Test
     fun `al quitar la ultima tarjeta el foco pasa a la anterior`() {
-        val destino = calcularFocoTrasQuitar(
-            idsActuales = listOf("a", "b", "c"),
+        val destino = calcularFocoTrasQuitarVod(
+            filas = FilasInicio(continuarViendo = listOf("a", "b", "c")),
             idEliminado = "c",
         )
-        assertEquals(DestinoFocoTrasQuitar.Tarjeta("b"), destino)
+        assertEquals(DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "b"), destino)
     }
 
     @Test
     fun `al quitar la unica tarjeta el foco pasa al estado vacio`() {
-        val destino = calcularFocoTrasQuitar(
-            idsActuales = listOf("a"),
+        val destino = calcularFocoTrasQuitarVod(
+            filas = FilasInicio(continuarViendo = listOf("a")),
             idEliminado = "a",
         )
-        assertEquals(DestinoFocoTrasQuitar.EstadoVacio, destino)
+        assertEquals(DestinoFocoInicio.EstadoVacio, destino)
     }
 
     @Test
     fun `al volver del reproductor mantiene foco en vod reordenado o cae al primero`() {
+        val tarjetaB = DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "b")
         assertEquals(
-            "b",
-            calcularIdFocoAlVolver(
-                idsActuales = listOf("b", "a", "c"),
-                idVodAbierto = "b",
-                ultimoIdEnfocado = "b",
+            tarjetaB,
+            calcularFocoAlVolver(
+                filasAnteriores = FilasInicio(continuarViendo = listOf("a", "b", "c")),
+                filasActuales = FilasInicio(continuarViendo = listOf("b", "a", "c")),
+                tarjetaAbierta = tarjetaB,
+                ultimaTarjetaEnfocada = tarjetaB,
             ),
         )
         assertEquals(
-            "a",
-            calcularIdFocoAlVolver(
-                idsActuales = listOf("a", "c"),
-                idVodAbierto = "b",
-                ultimoIdEnfocado = "b",
+            DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "a"),
+            calcularFocoAlVolver(
+                filasAnteriores = FilasInicio(continuarViendo = listOf("b", "a", "c")),
+                filasActuales = FilasInicio(continuarViendo = listOf("a", "c")),
+                tarjetaAbierta = tarjetaB,
+                ultimaTarjetaEnfocada = tarjetaB,
             ),
         )
-        assertNull(
-            calcularIdFocoAlVolver(
-                idsActuales = emptyList(),
-                idVodAbierto = "b",
-                ultimoIdEnfocado = "b",
+        assertEquals(
+            DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, "a"),
+            calcularFocoAlVolver(
+                filasAnteriores = FilasInicio(continuarViendo = listOf("a", "c")),
+                filasActuales = FilasInicio(continuarViendo = listOf("a", "c")),
+                tarjetaAbierta = tarjetaB,
+                ultimaTarjetaEnfocada = tarjetaB,
+            ),
+        )
+        assertEquals(
+            DestinoFocoInicio.EstadoVacio,
+            calcularFocoAlVolver(
+                filasAnteriores = FilasInicio(continuarViendo = listOf("b")),
+                filasActuales = FilasInicio(),
+                tarjetaAbierta = tarjetaB,
+                ultimaTarjetaEnfocada = tarjetaB,
             ),
         )
     }

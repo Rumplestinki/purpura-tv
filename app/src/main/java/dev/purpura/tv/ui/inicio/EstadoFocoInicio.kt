@@ -121,6 +121,7 @@ internal class EstadoFocoInicio(
                     withFrameNanos { }
                     runCatching { focoObjetivo.requestFocus() }
                 }
+                registrarTarjetaEnfocada(fila = destino.fila, id = idObjetivo)
             }
         }
     }

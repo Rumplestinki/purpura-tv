@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,16 +48,14 @@ fun PantallaInicio(
     val estadoDirectos by siguiendoViewModel.estado.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(siguiendoViewModel) {
-        if (siguiendoViewModel.estado.value !is EstadoSiguiendo.Listo) {
-            siguiendoViewModel.alAbrirPantalla()
-        }
-    }
-
     DisposableEffect(lifecycleOwner, siguiendoViewModel) {
         val observador = LifecycleEventObserver { _, evento ->
             when (evento) {
-                Lifecycle.Event.ON_START -> siguiendoViewModel.establecerVisible(true)
+                Lifecycle.Event.ON_START -> {
+                    siguiendoViewModel.establecerVisible(true)
+                    siguiendoViewModel.alAbrirPantalla()
+                }
+
                 Lifecycle.Event.ON_STOP -> siguiendoViewModel.establecerVisible(false)
                 else -> Unit
             }

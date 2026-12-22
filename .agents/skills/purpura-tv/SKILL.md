@@ -48,6 +48,11 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 6. Endpoints no oficiales de Twitch solo detrás de `StreamResolver` (nunca dispersos por UI o reproductor).
 7. UI responsiva: toda UI usa `DimensionesPantalla`; nada de anchos fijos grandes; probar en 720p, 1080p y 4K.
 
+## Emulador y sesión del dueño
+- `purpura_tv_36` corre en `5554` (`-no-snapshot`) con la sesión real del dueño. Nunca reiniciar, apagar ni matar el emulador (`adb emu kill`), ni usar `-read-only`, `-wipe-data` o una segunda instancia; si alguna vez hay que apagarlo, usar `adb -s emulator-5554 shell reboot -p`.
+- Instalar siempre con `adb -s emulator-5554 install -r <apk>`. Prohibido desinstalar, `pm clear`, borrar datos o pulsar «Cerrar sesión». Dejarlo encendido al terminar.
+- Comprobar con `uiautomator dump` que Ajustes muestra «Conectado» antes y después de cada prueba, y restaurar siempre `wm size reset` y `wm density reset`.
+
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.
 - Archivos fuera de la lista exacta declarada en la spec.

@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -66,7 +65,6 @@ import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
-import kotlinx.coroutines.launch
 
 private const val PAUSA_ENTRE_ATRAS_MS = 350L
 
@@ -96,8 +94,11 @@ fun AppPurpura(
     val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
     val salirPendiente = remember { mutableStateOf(false) }
     val leerSalirPendiente: () -> Boolean = remember(salirPendiente) { { salirPendiente.value } }
+    // Las pantallas no deben pedir el foco mientras el menú o el diálogo de salir lo tienen.
+    val leerFocoEnMenuPantallas: () -> Boolean = remember(focoEnMenuEstado, salirPendiente) {
+        { focoEnMenuEstado.value || salirPendiente.value }
+    }
     val ultimoAtrasMs = remember { longArrayOf(0L) }
-    val ambito = rememberCoroutineScope()
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
@@ -150,11 +151,9 @@ fun AppPurpura(
         runCatching { focosPorDestino.getValue(estadoNavegacion.destinoActual).requestFocus() }
     }
     val cancelarSalida: () -> Unit = {
+        // Primero el foco al menú y luego cerrar el diálogo, para que Inicio no lo recupere entre medias.
+        enfocarMenu()
         salirPendiente.value = false
-        ambito.launch {
-            withFrameNanos { }
-            enfocarMenu()
-        }
     }
     // Mantener Atrás pulsado no debe encadenar menú y diálogo en una sola pulsación.
     val atrasPermitido: () -> Boolean = {
@@ -253,7 +252,7 @@ fun AppPurpura(
                                 siguiendoViewModel = siguiendoViewModel,
                                 gestorSesion = app.gestorSesion,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 solicitarFocoAlIniciar = false,
                                 onAbrirVod = { progreso ->
                                     context.startActivity(
@@ -374,7 +373,7 @@ fun AppPurpura(
 
                             ManejadorAtrasCategoria(
                                 categoriaAbierta = categoriaSeleccionada != null,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 onCerrarCategoria = viewModel::cerrarCategoria,
                             )
 
@@ -384,7 +383,7 @@ fun AppPurpura(
                                     categoria = categoriaActiva,
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenu,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },
@@ -402,7 +401,7 @@ fun AppPurpura(
                                 PantallaExplorar(
                                     viewModel = viewModel,
                                     focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenu,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     gridState = gridStateCategorias,
                                     onClickCategoria = viewModel::abrirCategoria,
                                     onIrAAjustes = {
@@ -433,7 +432,7 @@ fun AppPurpura(
                             PantallaBuscar(
                                 viewModel = viewModel,
                                 focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenu,
+                                focoEnMenu = leerFocoEnMenuPantallas,
                                 onClickCanalEnVivo = { canal ->
                                     context.startActivity(ReproductorActivity.intent(context, canal.login))
                                 },
@@ -489,7 +488,7 @@ private fun ManejadoresAtrasApp(
         )
     }
 
-    BackHandler(enabled = !enMenu && seleccionMosaicoAbierta) {
+    BackHandler(enabled = !enMenu && !salirPendiente() && seleccionMosaicoAbierta) {
         onCerrarSeleccionMosaico()
     }
 }

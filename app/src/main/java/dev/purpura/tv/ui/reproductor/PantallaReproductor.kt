@@ -55,6 +55,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.player.EstadoAvisoCanal
 import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
@@ -87,6 +88,7 @@ fun PantallaReproductor(
     duracionMs: Long = 0L,
     reproduciendo: Boolean = true,
     avisoContinuando: String? = null,
+    avisoCanal: EstadoAvisoCanal? = null,
     onMostrarCapa: () -> Unit = {},
     onAbrirListaCalidad: () -> Unit = {},
     onSeleccionarCalidad: (OpcionCalidad) -> Unit = {},
@@ -440,6 +442,11 @@ fun PantallaReproductor(
                     }
                 }
             }
+
+            AvisoCanal(
+                aviso = avisoCanal,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
         }
     }
 }

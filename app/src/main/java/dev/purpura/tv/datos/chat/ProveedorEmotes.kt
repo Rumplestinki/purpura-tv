@@ -13,7 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import kotlin.coroutines.coroutineContext
 
-class ProveedorEmotes(
+open class ProveedorEmotes(
     private val cliente: OkHttpClient,
     urlBase7Tv: String = URL_BASE_7TV,
     urlBaseBttv: String = URL_BASE_BTTV,
@@ -51,7 +51,7 @@ class ProveedorEmotes(
     @Volatile
     private var globalesFfz: Map<String, Segmento.Emote> = emptyMap()
 
-    suspend fun cargarGlobales() = coroutineScope {
+    open suspend fun cargarGlobales() = coroutineScope {
         val tarea7Tv = async(dispatcherIo) { cargar7TvGlobal() }
         val tareaBttv = async(dispatcherIo) { cargarBttvGlobal() }
         val tareaFfz = async(dispatcherIo) { cargarFfzGlobal() }
@@ -61,7 +61,7 @@ class ProveedorEmotes(
         tareaFfz.await()?.let { globalesFfz = it }
     }
 
-    suspend fun cargarCanal(idCanal: String) {
+    open suspend fun cargarCanal(idCanal: String) {
         val idLimpio = idCanal.trim()
         if (idLimpio.isEmpty()) return
 
@@ -89,7 +89,7 @@ class ProveedorEmotes(
         }
     }
 
-    fun buscar(nombre: String): Segmento.Emote? {
+    open fun buscar(nombre: String): Segmento.Emote? {
         if (nombre.isEmpty()) return null
         return canal7Tv[nombre]
             ?: canalBttv[nombre]

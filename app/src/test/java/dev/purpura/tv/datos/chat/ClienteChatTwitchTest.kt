@@ -1,10 +1,15 @@
 package dev.purpura.tv.datos.chat
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -22,9 +27,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -69,6 +76,42 @@ class ClienteChatTwitchTest {
     )
 
     private fun urlWsIrc(): String = servidorIrc.url("/").toString().replaceFirst("http://", "ws://")
+
+    private fun TestScope.esperarHasta(
+        timeoutMs: Long = 5_000L,
+        condicion: () -> Boolean,
+    ) {
+        val limite = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!condicion() && System.nanoTime() < limite) {
+            runCurrent()
+            if (!condicion()) {
+                Thread.sleep(10)
+            }
+        }
+        runCurrent()
+        assertTrue("Se agotó el tiempo esperando la condición en el test", condicion())
+    }
+
+    private inner class ProveedorEmotesControlado(
+        dispatcherIo: CoroutineDispatcher,
+        private val alCargarCanal: suspend (String, MutableMap<String, Segmento.Emote>) -> Unit,
+    ) : ProveedorEmotes(
+        cliente = clienteHttp,
+        urlBase7Tv = servidorEmotes.url("/7tv").toString(),
+        urlBaseBttv = servidorEmotes.url("/bttv").toString(),
+        urlBaseFfz = servidorEmotes.url("/ffz").toString(),
+        dispatcherIo = dispatcherIo,
+    ) {
+        private val emotesCanal = ConcurrentHashMap<String, Segmento.Emote>()
+
+        override suspend fun cargarGlobales() = Unit
+
+        override suspend fun cargarCanal(idCanal: String) {
+            alCargarCanal(idCanal, emotesCanal)
+        }
+
+        override fun buscar(nombre: String): Segmento.Emote? = emotesCanal[nombre]
+    }
 
     @Test
     fun enviaCapPassNickJoinEnOrdenConCredenciales() = runTest(timeout = 10.seconds) {
@@ -444,5 +487,135 @@ class ClienteChatTwitchTest {
             recibidosSegunda.toList(),
         )
         assertTrue(recibidosSegunda.none { it.startsWith("PASS") })
+    }
+
+    @Test
+    fun mensajeQueLlegaDuranteLaCargaDeEmotesSaleConSuEmote() = runTest(timeout = 10.seconds) {
+        val dispatcherPrueba = StandardTestDispatcher(testScheduler)
+        val emoteCanal = Segmento.Emote(
+            nombre = "KEKW",
+            url = "https://cdn.7tv.app/emote/emote-canal/2x.webp",
+            origen = OrigenEmote.SEVEN_TV,
+        )
+        val proveedor = ProveedorEmotesControlado(dispatcherPrueba) { _, mapa ->
+            delay(1_000L)
+            mapa[emoteCanal.nombre] = emoteCanal
+        }
+
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text == "JOIN #canal") {
+                            webSocket.send("@room-id=777 :tmi.twitch.tv ROOMSTATE #canal\r\n")
+                            webSocket.send(
+                                "@id=m1;display-name=Tester :tester!tester@tester.tmi.twitch.tv PRIVMSG #canal :Hola KEKW\r\n",
+                            )
+                        }
+                    }
+                })
+                .build(),
+        )
+
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = { null },
+            emotes = proveedor,
+            urlIrc = urlWsIrc(),
+            dispatcherIo = dispatcherPrueba,
+        )
+
+        val eventos = cliente.mensajes("canal").take(3).toList()
+
+        val mensaje = (eventos[2] as EventoChat.Mensaje).mensaje
+        assertEquals(
+            listOf(Segmento.Texto("Hola "), emoteCanal),
+            mensaje.segmentos,
+        )
+        assertEquals(1_000L, currentTime)
+    }
+
+    @Test
+    fun siLaCargaDeEmotesTardaMasDe2500MsLosMensajesSalenEnOrdenYLaCargaContinuaPorDetras() = runTest(timeout = 10.seconds) {
+        val dispatcherPrueba = StandardTestDispatcher(testScheduler)
+        val emoteCanal = Segmento.Emote(
+            nombre = "KEKW",
+            url = "https://cdn.7tv.app/emote/emote-lento/2x.webp",
+            origen = OrigenEmote.SEVEN_TV,
+        )
+        val cargaIniciada = CountDownLatch(1)
+        val pongRecibido = CountDownLatch(1)
+        val socketServidor = AtomicReference<WebSocket?>()
+
+        val proveedor = ProveedorEmotesControlado(dispatcherPrueba) { _, mapa ->
+            cargaIniciada.countDown()
+            delay(5_000L)
+            mapa[emoteCanal.nombre] = emoteCanal
+        }
+
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text == "JOIN #canal") {
+                            socketServidor.set(webSocket)
+                            webSocket.send("@room-id=777 :tmi.twitch.tv ROOMSTATE #canal\r\n")
+                            webSocket.send("@id=m1;display-name=U1 :u1!u1@u1.tmi.twitch.tv PRIVMSG #canal :primero\r\n")
+                            webSocket.send("@id=m2;display-name=U2 :u2!u2@u2.tmi.twitch.tv PRIVMSG #canal :segundo\r\n")
+                            webSocket.send("@id=m3;display-name=U3 :u3!u3@u3.tmi.twitch.tv PRIVMSG #canal :tercero\r\n")
+                        } else if (text == "PONG :vivo") {
+                            pongRecibido.countDown()
+                        }
+                    }
+                })
+                .build(),
+        )
+
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = { null },
+            emotes = proveedor,
+            urlIrc = urlWsIrc(),
+            dispatcherIo = dispatcherPrueba,
+        )
+
+        val mensajes = CopyOnWriteArrayList<MensajeChat>()
+        val trabajo = launch {
+            cliente.mensajes("canal").collect { evento ->
+                if (evento is EventoChat.Mensaje) {
+                    mensajes.add(evento.mensaje)
+                }
+            }
+        }
+
+        esperarHasta { cargaIniciada.count == 0L }
+
+        // Mientras espera los emotes, PING sigue respondiendo PONG de inmediato
+        socketServidor.get()?.send("PING :vivo\r\n")
+        assertTrue("El PONG debe enviarse sin esperar a los emotes", pongRecibido.await(5, TimeUnit.SECONDS))
+
+        // Antes de los 2.5 s los mensajes aún esperan
+        advanceTimeBy(2_499L)
+        runCurrent()
+        assertTrue("Los mensajes no deben salir antes del límite de 2.5 s", mensajes.isEmpty())
+
+        // Al cumplir 2.5 s los mensajes salen sin perderse y en orden
+        advanceTimeBy(1L)
+        esperarHasta { mensajes.size == 3 }
+        assertEquals(listOf("m1", "m2", "m3"), mensajes.map { it.id })
+        assertEquals(2_500L, currentTime)
+
+        // La carga continúa por detrás y termina a los 5 s
+        advanceTimeBy(2_500L)
+        runCurrent()
+        socketServidor.get()?.send("@id=m4;display-name=U4 :u4!u4@u4.tmi.twitch.tv PRIVMSG #canal :ahora KEKW\r\n")
+        esperarHasta { mensajes.size == 4 }
+        assertEquals(
+            listOf(Segmento.Texto("ahora "), emoteCanal),
+            mensajes[3].segmentos,
+        )
+
+        trabajo.cancel()
+        trabajo.join()
     }
 }

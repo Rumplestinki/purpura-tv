@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -152,7 +153,7 @@ class ClienteChatTwitch(
                                             val roomId = mensaje.roomId
                                             if (!roomId.isNullOrBlank() && roomId != ultimoRoomIdCargado) {
                                                 ultimoRoomIdCargado = roomId
-                                                launch(dispatcherIo) {
+                                                val cargaCanal = launch(dispatcherIo) {
                                                     try {
                                                         emotes.cargarCanal(roomId)
                                                     } catch (e: CancellationException) {
@@ -160,6 +161,9 @@ class ClienteChatTwitch(
                                                     } catch (_: Exception) {
                                                         // El chat sigue funcionando aunque fallen los emotes de canal
                                                     }
+                                                }
+                                                withTimeoutOrNull(ESPERA_MAX_EMOTES_CANAL_MS) {
+                                                    cargaCanal.join()
                                                 }
                                             }
                                         }
@@ -250,6 +254,7 @@ class ClienteChatTwitch(
         private const val CODIGO_CIERRE_NORMAL = 1000
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
+        internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
         internal val BACKOFF_REINTENTO_MS = longArrayOf(
             1_000L,
             2_000L,

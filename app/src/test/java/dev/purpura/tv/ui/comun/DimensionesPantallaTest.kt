@@ -2,6 +2,9 @@ package dev.purpura.tv.ui.comun
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.purpura.tv.ui.reproductor.AnchoChat
+import dev.purpura.tv.ui.reproductor.LetraChat
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -151,18 +154,100 @@ class DimensionesPantallaTest {
     fun panelChatYTipografiaDentroDeSusLimitesEnLosCincoTamanos() {
         escenarios.forEach { escenario ->
             val dim = calcularDimensionesPantalla(escenario.ancho, escenario.alto)
+            val limiteInferior = minOf(ANCHO_PANEL_CHAT_MIN_DP, escenario.ancho.value * 0.5f)
 
             assertTrue(
                 "${escenario.nombre}: anchoPanelChat=${dim.anchoPanelChat} fuera de limites",
-                dim.anchoPanelChat.value in ANCHO_PANEL_CHAT_MIN_DP..ANCHO_PANEL_CHAT_MAX_DP,
+                dim.anchoPanelChat.value in limiteInferior..ANCHO_PANEL_CHAT_MAX_DP,
             )
             assertTrue(
-                "${escenario.nombre}: anchoPanelChat=${dim.anchoPanelChat} debe ser menor que la pantalla (${escenario.ancho})",
-                dim.anchoPanelChat < escenario.ancho,
+                "${escenario.nombre}: anchoPanelChat=${dim.anchoPanelChat} debe dejar al menos la mitad al video (${escenario.ancho})",
+                dim.anchoPanelChat.value <= escenario.ancho.value * 0.5f + 0.01f,
             )
             assertTrue(
                 "${escenario.nombre}: tamanoTextoChat=${dim.tamanoTextoChat} fuera de limites",
                 dim.tamanoTextoChat.value in TAMANO_TEXTO_CHAT_MIN_SP..TAMANO_TEXTO_CHAT_MAX_SP,
+            )
+        }
+    }
+
+    @Test
+    fun calcularAnchoPanelChatRespetaLimitesYMitadParaVideoEn720p1080pY4k() {
+        val anchosTv = listOf(
+            "720p xhdpi" to 640.dp,
+            "1080p xhdpi / 4K xxxhdpi" to 960.dp,
+            "720p mdpi / 4K xxhdpi" to 1280.dp,
+            "1080p mdpi / 4K xhdpi" to 1920.dp,
+            "4K mdpi" to 3840.dp,
+        )
+
+        anchosTv.forEach { (nombre, anchoPantalla) ->
+            val chico = calcularAnchoPanelChat(anchoPantalla, AnchoChat.CHICO)
+            val mediano = calcularAnchoPanelChat(anchoPantalla, AnchoChat.MEDIANO)
+            val grande = calcularAnchoPanelChat(anchoPantalla, AnchoChat.GRANDE)
+
+            listOf(
+                AnchoChat.CHICO to chico,
+                AnchoChat.MEDIANO to mediano,
+                AnchoChat.GRANDE to grande,
+            ).forEach { (opcion, resultado) ->
+                val anchoVideo = anchoPantalla - resultado
+                assertTrue(
+                    "$nombre ($opcion): anchoVideo=$anchoVideo debe ser al menos la mitad de $anchoPantalla",
+                    anchoVideo.value >= anchoPantalla.value * 0.5f - 0.01f,
+                )
+            }
+
+            assertTrue("$nombre: CHICO ($chico) <= MEDIANO ($mediano)", chico <= mediano)
+            assertTrue("$nombre: MEDIANO ($mediano) <= GRANDE ($grande)", mediano <= grande)
+        }
+
+        // Valores exactos por resolucion
+        assertEquals(200f, calcularAnchoPanelChat(640.dp, AnchoChat.CHICO).value, 0.01f)
+        assertEquals(260f, calcularAnchoPanelChat(640.dp, AnchoChat.MEDIANO).value, 0.01f)
+        assertEquals(320f, calcularAnchoPanelChat(640.dp, AnchoChat.GRANDE).value, 0.01f)
+
+        assertEquals(211.2f, calcularAnchoPanelChat(960.dp, AnchoChat.CHICO).value, 0.01f)
+        assertEquals(268.8f, calcularAnchoPanelChat(960.dp, AnchoChat.MEDIANO).value, 0.01f)
+        assertEquals(345.6f, calcularAnchoPanelChat(960.dp, AnchoChat.GRANDE).value, 0.01f)
+
+        assertEquals(281.6f, calcularAnchoPanelChat(1280.dp, AnchoChat.CHICO).value, 0.01f)
+        assertEquals(358.4f, calcularAnchoPanelChat(1280.dp, AnchoChat.MEDIANO).value, 0.01f)
+        assertEquals(460.8f, calcularAnchoPanelChat(1280.dp, AnchoChat.GRANDE).value, 0.01f)
+
+        assertEquals(330f, calcularAnchoPanelChat(1920.dp, AnchoChat.CHICO).value, 0.01f)
+        assertEquals(420f, calcularAnchoPanelChat(1920.dp, AnchoChat.MEDIANO).value, 0.01f)
+        assertEquals(560f, calcularAnchoPanelChat(1920.dp, AnchoChat.GRANDE).value, 0.01f)
+
+        assertEquals(330f, calcularAnchoPanelChat(3840.dp, AnchoChat.CHICO).value, 0.01f)
+        assertEquals(420f, calcularAnchoPanelChat(3840.dp, AnchoChat.MEDIANO).value, 0.01f)
+        assertEquals(560f, calcularAnchoPanelChat(3840.dp, AnchoChat.GRANDE).value, 0.01f)
+    }
+
+    @Test
+    fun medianoYMedianaDanExactamenteLasMedidasDeHoy() {
+        listOf(
+            640.dp to 360.dp,
+            960.dp to 540.dp,
+            1280.dp to 720.dp,
+            1920.dp to 1080.dp,
+            3840.dp to 2160.dp,
+        ).forEach { (ancho, alto) ->
+            val dim = calcularDimensionesPantalla(ancho, alto)
+            val esperadoAnchoHoy = (ancho.value * 0.28f)
+                .coerceIn(ANCHO_PANEL_CHAT_MIN_DP, ANCHO_PANEL_CHAT_MAX_DP)
+            assertEquals(esperadoAnchoHoy, calcularAnchoPanelChat(ancho, AnchoChat.MEDIANO).value, 0.001f)
+            assertEquals(esperadoAnchoHoy, dim.anchoPanelChat.value, 0.001f)
+            assertEquals(dim.tamanoTextoChat, calcularTamanoTextoChat(dim.tamanoTextoChat, LetraChat.MEDIANA))
+            assertEquals(
+                dim.tamanoTextoChat.value * 0.85f,
+                calcularTamanoTextoChat(dim.tamanoTextoChat, LetraChat.CHICA).value,
+                0.001f,
+            )
+            assertEquals(
+                dim.tamanoTextoChat.value * 1.3f,
+                calcularTamanoTextoChat(dim.tamanoTextoChat, LetraChat.GRANDE).value,
+                0.001f,
             )
         }
     }

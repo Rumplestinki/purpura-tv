@@ -46,6 +46,8 @@ import dev.purpura.tv.R
 import dev.purpura.tv.datos.chat.MensajeChat
 import dev.purpura.tv.datos.chat.Segmento
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
+import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -89,16 +91,19 @@ fun PanelChat(
     estado: EstadoChat,
     modo: ModoChat,
     modifier: Modifier = Modifier,
+    ancho: AnchoChat = AnchoChat.MEDIANO,
+    letra: LetraChat = LetraChat.MEDIANA,
 ) {
     if (modo == ModoChat.OCULTO) return
 
     val dimensiones = LocalDimensionesPantalla.current
     val fondoPanel = if (modo == ModoChat.SUPERPUESTO) FondoSuperpuesto else FondoLadoALado
-    val tamanoFuente = dimensiones.tamanoTextoChat
+    val anchoPanel = calcularAnchoPanelChat(dimensiones.anchoPantalla, ancho)
+    val tamanoFuente = calcularTamanoTextoChat(dimensiones.tamanoTextoChat, letra)
 
     Row(
         modifier = modifier
-            .width(dimensiones.anchoPanelChat)
+            .width(anchoPanel)
             .fillMaxHeight()
             .background(fondoPanel)
             .focusProperties { canFocus = false },
@@ -139,6 +144,7 @@ fun PanelChat(
                 Text(
                     text = textoReconectando,
                     fontSize = tamanoFuente * 0.85f,
+                    lineHeight = tamanoFuente * 1.15f,
                     color = Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -217,6 +223,7 @@ private fun EstadoVacioChat(
         Text(
             text = texto,
             fontSize = tamanoFuente,
+            lineHeight = tamanoFuente * 1.35f,
             color = ColorEstadoChat,
             textAlign = TextAlign.Center,
         )

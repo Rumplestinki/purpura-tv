@@ -30,6 +30,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import dev.purpura.tv.ui.navegacion.debeRecuperarFocoTrasRechazo
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -71,6 +74,7 @@ import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
 
 private const val PAUSA_ENTRE_ATRAS_MS = 350L
+private const val PAUSA_RECUPERAR_FOCO_MS = 300L
 
 private tailrec fun Context.buscarActividad(): Activity? = when (this) {
     is Activity -> this
@@ -160,8 +164,25 @@ fun AppPurpura(
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
 
+    // El menú rechaza el foco que no pide el usuario; esta marca cubre la petición explícita.
+    val peticionMenu = remember { booleanArrayOf(false) }
     val enfocarMenu: () -> Unit = {
-        runCatching { focosPorDestino.getValue(estadoNavegacion.destinoActual).requestFocus() }
+        peticionMenu[0] = true
+        try {
+            runCatching { focosPorDestino.getValue(estadoNavegacion.destinoActual).requestFocus() }
+        } finally {
+            peticionMenu[0] = false
+        }
+    }
+    var algoEnfocado by remember { mutableStateOf(true) }
+    var rechazosFocoMenu by remember { mutableIntStateOf(0) }
+    LaunchedEffect(rechazosFocoMenu) {
+        if (rechazosFocoMenu == 0) return@LaunchedEffect
+        // Margen para que la pantalla pida su propio foco antes de recuperarlo desde aquí.
+        delay(PAUSA_RECUPERAR_FOCO_MS)
+        if (debeRecuperarFocoTrasRechazo(algoEnfocado, salirPendiente.value, ventanaEnfocada)) {
+            solicitudFocoContenido++
+        }
     }
     val cancelarSalida: () -> Unit = {
         // Primero el foco al menú y luego cerrar el diálogo, para que Inicio no lo recupere entre medias.
@@ -207,7 +228,11 @@ fun AppPurpura(
                 1.0f to colorScrim.copy(alpha = 0.15f),
             )
         }
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onFocusChanged { algoEnfocado = it.hasFocus },
+        ) {
         ModalNavigationDrawer(
             modifier = Modifier.fillMaxSize(),
             drawerState = drawerState,
@@ -232,6 +257,8 @@ fun AppPurpura(
                     onCambioFocoMenu = { tieneFoco ->
                         focoEnMenuEstado.value = tieneFoco
                     },
+                    peticionDelUsuario = { peticionMenu[0] },
+                    onFocoRechazado = { rechazosFocoMenu++ },
                 )
             },
         ) {

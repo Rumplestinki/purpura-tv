@@ -121,13 +121,12 @@ fun PantallaCategoria(
     LaunchedEffect(categoria.id, claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null && previa != claveEstado && claveEstado != "cargando" && !focoEnMenuAlCambiarEstado) {
-            withFrameNanos { }
-            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
-                withFrameNanos { }
-                runCatching { focoInicial.requestFocus() }
-            }
-        }
+        val peticion = decidirPeticionFocoAlCambiarEstado(
+            claveAnterior = previa,
+            claveNueva = claveEstado,
+            focoEnMenu = focoEnMenuAlCambiarEstado,
+        )
+        aplicarPeticionFoco(peticion, focoInicial)
     }
 
     Column(

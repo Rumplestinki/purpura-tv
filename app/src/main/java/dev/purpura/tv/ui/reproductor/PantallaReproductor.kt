@@ -557,7 +557,10 @@ fun PantallaReproductor(
                                     tieneChat = vmChat != null,
                                     modoChat = modoChat,
                                     anchoPanelChat = anchoPanelChat,
+                                    margenDerechoSuperpuesto = dimensiones.margenHorizontal,
                                 ),
+                                scrimAnchoCompleto = mostrarChat && vmChat != null &&
+                                    modoChat == ModoChat.SUPERPUESTO,
                             )
                         }
                     }
@@ -651,16 +654,22 @@ private fun CargaReconectando(
     }
 }
 
-/** Reserva el ancho del chat mientras haya panel visible para que los controles no lo pisen. */
+/**
+ * Reserva el ancho del chat mientras haya panel visible para que los controles no lo pisen.
+ * El panel superpuesto deja además un margen a la derecha que también cuenta como ocupado.
+ */
 internal fun calcularAnchoReservadoControles(
     mostrarChat: Boolean,
     tieneChat: Boolean,
     modoChat: ModoChat,
     anchoPanelChat: Dp,
-): Dp = if (mostrarChat && tieneChat && modoChat != ModoChat.OCULTO) {
-    anchoPanelChat.coerceAtLeast(0.dp)
-} else {
-    0.dp
+    margenDerechoSuperpuesto: Dp = 0.dp,
+): Dp = when {
+    !mostrarChat || !tieneChat -> 0.dp
+    modoChat == ModoChat.LADO_A_LADO -> anchoPanelChat.coerceAtLeast(0.dp)
+    modoChat == ModoChat.SUPERPUESTO ->
+        anchoPanelChat.coerceAtLeast(0.dp) + margenDerechoSuperpuesto.coerceAtLeast(0.dp)
+    else -> 0.dp
 }
 
 /** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */

@@ -3,8 +3,6 @@ package dev.purpura.tv.ui.mosaico
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,13 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
@@ -79,23 +72,13 @@ internal fun ChatMosaico(
             .background(SuperficieOscura)
             .focusProperties { canFocus = false },
     ) {
-        Text(
-            text = stringResource(R.string.mosaico_chat_encabezado, nombreCanal),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
         PanelChat(
             estado = estadoChat,
             modo = ModoChat.LADO_A_LADO,
             modifier = Modifier.weight(1f),
             ancho = anchoChat,
             letra = letraChat,
+            titulo = stringResource(R.string.mosaico_chat_encabezado, nombreCanal),
         )
     }
 }

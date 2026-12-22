@@ -1,13 +1,16 @@
 package dev.purpura.tv.player
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +23,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
 import dev.purpura.tv.player.stream.FormatoStream
@@ -29,10 +34,13 @@ import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
 import dev.purpura.tv.ui.reproductor.PantallaReproductor
+import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReproductorActivity : ComponentActivity() {
 
@@ -45,6 +53,19 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private val estadoCapa = EstadoCapaReproductor(ahoraMs = SystemClock::elapsedRealtime)
+
+    private val controlCambioCanal: ControlCambioCanal by lazy {
+        val app = applicationContext as? PurpuraApp
+        ControlCambioCanal(
+            scope = lifecycleScope,
+            cargarLista = {
+                val repo = app?.repositorioDirectos ?: return@ControlCambioCanal EstadoSiguiendo.SinSesion
+                withContext(Dispatchers.IO) { repo.cargar() }
+            },
+            onCambiarCanal = ::cambiarADirecto,
+            ahoraMs = SystemClock::elapsedRealtime,
+        )
+    }
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
     private var tituloMostrado by mutableStateOf("")
@@ -158,6 +179,7 @@ class ReproductorActivity : ComponentActivity() {
             PurpuraTvTheme {
                 val origen = origenActual
                 val canalChat = (origen as? OrigenStream.Directo)?.login.orEmpty()
+                val avisoCanal by controlCambioCanal.aviso.collectAsState()
                 PantallaReproductor(
                     canal = canalChat,
                     titulo = tituloMostrado,
@@ -174,6 +196,7 @@ class ReproductorActivity : ComponentActivity() {
                     duracionMs = duracionMs,
                     reproduciendo = reproduciendoAhora,
                     avisoContinuando = avisoContinuando,
+                    avisoCanal = avisoCanal,
                     onMostrarCapa = ::mostrarCapa,
                     onAbrirListaCalidad = ::abrirListaCalidad,
                     onSeleccionarCalidad = ::seleccionarCalidad,
@@ -192,20 +215,37 @@ class ReproductorActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val playerAnterior = reproductorActivo
-        if (
-            origenActual is OrigenStream.Vod &&
-            playerAnterior != null &&
-            reproduccionVodIniciada &&
-            playerAnterior.playbackState != Player.STATE_ENDED
-        ) {
-            capturarYGuardarProgresoVod(playerAnterior)
+        controlCambioCanal.cancelar()
+        abrirIntent(intent)
+        sincronizarControlCambioCanal()
+    }
+
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val tecla = when (event.keyCode) {
+            KeyEvent.KEYCODE_CHANNEL_UP -> TeclaCambioCanal.CANAL_ARRIBA
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> TeclaCambioCanal.CANAL_ABAJO
+            KeyEvent.KEYCODE_DPAD_UP -> TeclaCambioCanal.DPAD_ARRIBA
+            KeyEvent.KEYCODE_DPAD_DOWN -> TeclaCambioCanal.DPAD_ABAJO
+            else -> TeclaCambioCanal.OTRA
         }
-        cancelarGuardadoPeriodicoVod()
-        setIntent(intent)
-        aplicarIntent(intent)
-        if (reproductorActivo != null) {
-            iniciarResolucion()
+        val decision = decidirTeclaCanal(
+            tecla = tecla,
+            esAccionDown = event.action == KeyEvent.ACTION_DOWN,
+            esAccionUp = event.action == KeyEvent.ACTION_UP,
+            repeatCount = event.repeatCount,
+            origen = origenActual,
+            estadoReproductor = estado,
+            capaVisible = capaVisible,
+            listaCalidadAbierta = listaCalidadAbierta,
+        )
+        return when (decision) {
+            DecisionTeclaCanal.Ignorar -> super.dispatchKeyEvent(event)
+            DecisionTeclaCanal.ConsumirSinAccion -> true
+            is DecisionTeclaCanal.Cambiar -> {
+                controlCambioCanal.solicitarCambio(decision.direccion)
+                true
+            }
         }
     }
 
@@ -216,6 +256,7 @@ class ReproductorActivity : ComponentActivity() {
         }
         reproductorActivo = player
         iniciarResolucion()
+        sincronizarControlCambioCanal()
     }
 
     override fun onPause() {
@@ -243,6 +284,7 @@ class ReproductorActivity : ComponentActivity() {
         }
         trabajoResolucion?.cancel()
         trabajoResolucion = null
+        controlCambioCanal.cancelar()
         trabajoAutoOcultado?.cancel()
         trabajoAutoOcultado = null
         trabajoProgreso?.cancel()
@@ -259,6 +301,43 @@ class ReproductorActivity : ComponentActivity() {
         player?.removeListener(listenerReproductor)
         player?.release()
         super.onStop()
+    }
+
+    private fun abrirIntent(nuevoIntent: Intent) {
+        val playerAnterior = reproductorActivo
+        if (
+            origenActual is OrigenStream.Vod &&
+            playerAnterior != null &&
+            reproduccionVodIniciada &&
+            playerAnterior.playbackState != Player.STATE_ENDED
+        ) {
+            capturarYGuardarProgresoVod(playerAnterior)
+        }
+        cancelarGuardadoPeriodicoVod()
+        setIntent(nuevoIntent)
+        aplicarIntent(nuevoIntent)
+        if (reproductorActivo != null) {
+            iniciarResolucion()
+        }
+    }
+
+    private fun cambiarADirecto(directo: Directo) {
+        abrirIntent(
+            intent(
+                context = this,
+                origen = OrigenStream.Directo(directo.login),
+                titulo = directo.nombreVisible.ifBlank { directo.login },
+            ),
+        )
+    }
+
+    private fun sincronizarControlCambioCanal() {
+        val directo = origenActual as? OrigenStream.Directo
+        if (directo != null) {
+            controlCambioCanal.iniciarParaDirecto(directo.login)
+        } else {
+            controlCambioCanal.limpiarOrigen()
+        }
     }
 
     private fun aplicarIntent(intent: Intent?) {

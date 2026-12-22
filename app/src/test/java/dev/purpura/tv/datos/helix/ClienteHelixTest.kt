@@ -351,6 +351,84 @@ class ClienteHelixTest {
         assertTrue(resultado is ResultadoHelix.Error)
     }
 
+    @Test
+    fun categoriasTopCorrectoMapeaCaratula285x380YCursor() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/categorias-top.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.categoriasTop(
+            accessToken = TOKEN_PRUEBA,
+            cursor = "cursor-inicial",
+        )
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals("eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6NDB9fQ==", pagina.cursorSiguiente)
+        assertEquals(
+            listOf(
+                Categoria(
+                    id = "509658",
+                    nombre = "Just Chatting",
+                    caratulaUrl = "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg",
+                ),
+                Categoria(
+                    id = "21779",
+                    nombre = "League of Legends",
+                    caratulaUrl = "https://static-cdn.jtvnw.net/ttv-boxart/21779-285x380.jpg",
+                ),
+                Categoria(
+                    id = "32982",
+                    nombre = "Grand Theft Auto V",
+                    caratulaUrl = null,
+                ),
+            ),
+            pagina.categorias,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/helix/games/top", peticion.url.encodedPath)
+        assertEquals("40", peticion.url.queryParameter("first"))
+        assertEquals("cursor-inicial", peticion.url.queryParameter("after"))
+        assertEquals(CLIENT_ID_PRUEBA, peticion.headers["Client-Id"])
+        assertEquals("Bearer $TOKEN_PRUEBA", peticion.headers["Authorization"])
+    }
+
+    @Test
+    fun categoriasTop401DevuelveNoAutorizado() = runTest {
+        servidor.enqueue(MockResponse(code = 401, body = leerRecurso("helix/error_401.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.categoriasTop(accessToken = TOKEN_PRUEBA)
+
+        assertEquals(ResultadoHelix.NoAutorizado, resultado)
+    }
+
+    @Test
+    fun categoriasTopDescartaEntradasSinIdONombre() = runTest {
+        val cuerpo = """
+            {
+              "data": [
+                { "id": "", "name": "Sin id", "box_art_url": "https://cdn.test/{width}x{height}.jpg" },
+                { "id": "10", "name": "   ", "box_art_url": "https://cdn.test/{width}x{height}.jpg" },
+                { "id": "516575", "name": "VALORANT", "box_art_url": "https://cdn.test/val-{width}x{height}.jpg" }
+              ],
+              "pagination": {}
+            }
+        """.trimIndent()
+        servidor.enqueue(MockResponse(code = 200, body = cuerpo))
+        val cliente = crearCliente()
+
+        val resultado = cliente.categoriasTop(accessToken = TOKEN_PRUEBA)
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals(1, pagina.categorias.size)
+        assertEquals("516575", pagina.categorias.first().id)
+        assertEquals("https://cdn.test/val-285x380.jpg", pagina.categorias.first().caratulaUrl)
+        assertNull(pagina.cursorSiguiente)
+    }
+
     companion object {
         private const val CLIENT_ID_PRUEBA = "client-id-de-prueba"
         private const val TOKEN_PRUEBA = "token-ficticio-pr8"

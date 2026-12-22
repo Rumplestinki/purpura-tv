@@ -9,6 +9,17 @@ data class PaginaDirectos(
     val cursorSiguiente: String?,
 )
 
+data class Categoria(
+    val id: String,
+    val nombre: String,
+    val caratulaUrl: String?,
+)
+
+data class PaginaCategorias(
+    val categorias: List<Categoria>,
+    val cursorSiguiente: String?,
+)
+
 sealed interface ResultadoHelix<out T> {
     data class Ok<T>(val datos: T) : ResultadoHelix<T>
     data object NoAutorizado : ResultadoHelix<Nothing>
@@ -35,4 +46,17 @@ internal data class StreamHelixDto(
 @Serializable
 internal data class PaginacionHelixDto(
     @SerialName("cursor") val cursor: String? = null,
+)
+
+@Serializable
+internal data class RespuestaCategoriasHelixDto(
+    @SerialName("data") val data: List<CategoriaHelixDto> = emptyList(),
+    @SerialName("pagination") val pagination: PaginacionHelixDto? = null,
+)
+
+@Serializable
+internal data class CategoriaHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("box_art_url") val boxArtUrl: String? = null,
 )

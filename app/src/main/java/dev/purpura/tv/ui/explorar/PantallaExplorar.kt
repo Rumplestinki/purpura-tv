@@ -1,0 +1,540 @@
+package dev.purpura.tv.ui.explorar
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import dev.purpura.tv.R
+import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.theme.AcentoPurpura
+import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.FondoOled
+import dev.purpura.tv.ui.theme.SuperficieOscura
+import dev.purpura.tv.ui.theme.TextoClaro
+import dev.purpura.tv.ui.theme.TextoSecundario
+
+private val FondoTarjetaCategoria = Color(0xFF0A0A0D)
+private val FondoInicialCategoria = Color(0xFF1F1A2E)
+
+@Composable
+fun PantallaExplorar(
+    viewModel: ExplorarViewModel,
+    modifier: Modifier = Modifier,
+    focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: Boolean = false,
+    gridState: LazyGridState = rememberLazyGridState(),
+    onClickCategoria: (Categoria) -> Unit = {},
+    onIrAAjustes: () -> Unit = {},
+) {
+    val estado by viewModel.estado.collectAsState()
+    val idCategoriaParaRestaurarFoco by viewModel.idCategoriaParaRestaurarFoco.collectAsState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.alAbrirPantalla()
+    }
+
+    PantallaExplorar(
+        estado = estado,
+        modifier = modifier,
+        focoInicial = focoInicial,
+        focoEnMenu = focoEnMenu,
+        gridState = gridState,
+        idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
+        onFocoRestaurado = viewModel::consumirRestauracionFoco,
+        onClickCategoria = onClickCategoria,
+        onCargarMas = viewModel::cargarMasCategorias,
+        onIrAAjustes = onIrAAjustes,
+        onReintentar = viewModel::reintentarCategorias,
+    )
+}
+
+@Composable
+fun PantallaExplorar(
+    estado: EstadoExplorar,
+    modifier: Modifier = Modifier,
+    focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: Boolean = false,
+    gridState: LazyGridState = rememberLazyGridState(),
+    idCategoriaParaRestaurarFoco: String? = null,
+    onFocoRestaurado: () -> Unit = {},
+    onClickCategoria: (Categoria) -> Unit = {},
+    onCargarMas: () -> Unit = {},
+    onIrAAjustes: () -> Unit = {},
+    onReintentar: () -> Unit = {},
+) {
+    val claveEstado = when (estado) {
+        EstadoExplorar.Cargando -> "cargando"
+        EstadoExplorar.SinSesion -> "sin_sesion"
+        EstadoExplorar.SesionCaducada -> "sesion_caducada"
+        is EstadoExplorar.Error -> "error"
+        is EstadoExplorar.Listo -> if (estado.categorias.isEmpty()) "listo_vacio" else "listo"
+    }
+
+    var claveAnterior by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(claveEstado) {
+        val previa = claveAnterior
+        claveAnterior = claveEstado
+        if (previa != null &&
+            previa != claveEstado &&
+            claveEstado != "cargando" &&
+            idCategoriaParaRestaurarFoco == null &&
+            !focoEnMenu
+        ) {
+            withFrameNanos { }
+            if (runCatching { focoInicial.requestFocus() }.isFailure) {
+                withFrameNanos { }
+                runCatching { focoInicial.requestFocus() }
+            }
+        }
+    }
+
+    when (estado) {
+        EstadoExplorar.Cargando -> {
+            val descripcion = stringResource(R.string.explorar_cargando)
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(FondoOled)
+                    .focusRequester(focoInicial)
+                    .focusable(),
+                contentAlignment = Alignment.Center,
+            ) {
+                IndicadorCargaExplorar(descripcion = descripcion)
+            }
+        }
+
+        EstadoExplorar.SinSesion -> {
+            PantallaEstadoAccionExplorar(
+                mensaje = stringResource(R.string.explorar_sin_sesion),
+                textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+                focoBoton = focoInicial,
+                onClickBoton = onIrAAjustes,
+                modifier = modifier,
+            )
+        }
+
+        EstadoExplorar.SesionCaducada -> {
+            PantallaEstadoAccionExplorar(
+                mensaje = stringResource(R.string.explorar_sesion_caducada),
+                textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+                focoBoton = focoInicial,
+                onClickBoton = onIrAAjustes,
+                modifier = modifier,
+            )
+        }
+
+        is EstadoExplorar.Error -> {
+            PantallaEstadoAccionExplorar(
+                mensaje = estado.mensaje,
+                textoBoton = stringResource(R.string.explorar_reintentar),
+                focoBoton = focoInicial,
+                onClickBoton = onReintentar,
+                modifier = modifier,
+            )
+        }
+
+        is EstadoExplorar.Listo -> {
+            ContenidoExplorar(
+                estado = estado,
+                focoInicial = focoInicial,
+                focoEnMenu = focoEnMenu,
+                gridState = gridState,
+                idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
+                onFocoRestaurado = onFocoRestaurado,
+                onClickCategoria = onClickCategoria,
+                onCargarMas = onCargarMas,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContenidoExplorar(
+    estado: EstadoExplorar.Listo,
+    focoInicial: FocusRequester,
+    focoEnMenu: Boolean,
+    gridState: LazyGridState,
+    idCategoriaParaRestaurarFoco: String?,
+    onFocoRestaurado: () -> Unit,
+    onClickCategoria: (Categoria) -> Unit,
+    onCargarMas: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+
+    if (estado.categorias.isEmpty()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(FondoOled)
+                .focusRequester(focoInicial)
+                .focusable()
+                .padding(
+                    horizontal = dimensiones.margenHorizontal,
+                    vertical = dimensiones.margenVertical,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.explorar_vacio),
+                style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
+                color = TextoSecundario,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
+
+    val focosActivos = remember { mutableMapOf<String, FocusRequester>() }
+    var algunaTarjetaConFoco by remember { mutableStateOf(false) }
+
+    LaunchedEffect(idCategoriaParaRestaurarFoco) {
+        val idObjetivo = idCategoriaParaRestaurarFoco ?: return@LaunchedEffect
+        val indiceObjetivo = estado.categorias.indexOfFirst { it.id == idObjetivo }
+        if (indiceObjetivo < 0) {
+            onFocoRestaurado()
+            return@LaunchedEffect
+        }
+        if (!focoEnMenu) {
+            val estaVisible = gridState.layoutInfo.visibleItemsInfo.any { it.key == idObjetivo }
+            if (!estaVisible) {
+                gridState.scrollToItem(indiceObjetivo + 1)
+            }
+            withFrameNanos { }
+            val destino = focosActivos[idObjetivo]
+            val ok = destino != null && runCatching { destino.requestFocus() }.isSuccess
+            if (!ok) {
+                withFrameNanos { }
+                runCatching { (focosActivos[idObjetivo] ?: focoInicial).requestFocus() }
+            }
+        }
+        onFocoRestaurado()
+    }
+
+    LaunchedEffect(Unit) {
+        if (idCategoriaParaRestaurarFoco == null && !focoEnMenu && !algunaTarjetaConFoco) {
+            withFrameNanos { }
+            if (!algunaTarjetaConFoco && !focoEnMenu) {
+                runCatching { focoInicial.requestFocus() }
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FondoOled),
+    ) {
+        val columnas = remember(maxWidth) { columnasCategorias(maxWidth.value) }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columnas),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = dimensiones.margenHorizontal,
+                vertical = dimensiones.margenVertical,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+            verticalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+        ) {
+            item(
+                key = "titulo_explorar",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "titulo",
+            ) {
+                Text(
+                    text = stringResource(R.string.explorar_titulo),
+                    color = TextoClaro,
+                    fontSize = (28f * dimensiones.escalaTitulos).sp,
+                    lineHeight = (34f * dimensiones.escalaTitulos).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+
+            itemsIndexed(
+                items = estado.categorias,
+                key = { _, categoria -> categoria.id },
+                contentType = { _, _ -> "categoria" },
+            ) { indice, categoria ->
+                val focoTarjeta = remember(categoria.id, indice == 0, focoInicial) {
+                    if (indice == 0) focoInicial else FocusRequester()
+                }
+                DisposableEffect(categoria.id, focoTarjeta) {
+                    focosActivos[categoria.id] = focoTarjeta
+                    onDispose {
+                        if (focosActivos[categoria.id] === focoTarjeta) {
+                            focosActivos.remove(categoria.id)
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.onFocusChanged { estadoFoco ->
+                        if (estadoFoco.hasFocus) {
+                            algunaTarjetaConFoco = true
+                            val umbralUltimaFila = (estado.categorias.size - columnas).coerceAtLeast(0)
+                            if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {
+                                onCargarMas()
+                            }
+                        }
+                    },
+                ) {
+                    TarjetaCategoria(
+                        categoria = categoria,
+                        onClick = { onClickCategoria(categoria) },
+                        modifier = Modifier.focusRequester(focoTarjeta),
+                    )
+                }
+            }
+
+            if (estado.cargandoMas) {
+                item(
+                    key = "cargando_mas_categorias",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "cargando_mas",
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IndicadorCargaExplorar(
+                            descripcion = stringResource(R.string.explorar_cargando_mas),
+                            tamano = 32.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaCategoria(
+    categoria: Categoria,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val formaTarjeta = RoundedCornerShape(12.dp)
+    val urlCaratula = categoria.caratulaUrl?.takeIf { it.isNotBlank() }
+    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
+
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { contentDescription = categoria.nombre },
+        shape = CardDefaults.shape(shape = formaTarjeta),
+        colors = CardDefaults.colors(
+            containerColor = FondoTarjetaCategoria,
+            focusedContainerColor = SuperficieOscura,
+        ),
+        scale = CardDefaults.scale(focusedScale = 1.05f),
+        border = CardDefaults.border(
+            focusedBorder = Border(
+                border = BorderStroke(3.dp, AcentoPurpura),
+                shape = formaTarjeta,
+            ),
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .background(SuperficieOscura),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(52.dp)
+                        .background(FondoInicialCategoria, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = inicial,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 24.sp,
+                            lineHeight = 28.sp,
+                        ),
+                        color = AcentoPurpuraClaro,
+                    )
+                }
+
+                if (urlCaratula != null) {
+                    AsyncImage(
+                        model = urlCaratula,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            Text(
+                text = categoria.nombre,
+                color = TextoClaro,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+internal fun obtenerInicialCategoria(nombre: String): String =
+    nombre.trim().firstOrNull()?.uppercase() ?: "?"
+
+@Composable
+internal fun PantallaEstadoAccionExplorar(
+    mensaje: String,
+    textoBoton: String,
+    focoBoton: FocusRequester,
+    onClickBoton: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FondoOled)
+            .padding(
+                horizontal = dimensiones.margenHorizontal,
+                vertical = dimensiones.margenVertical,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            dimensiones.espaciadoSecciones,
+            Alignment.CenterVertically,
+        ),
+    ) {
+        Text(
+            text = mensaje,
+            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
+            color = TextoClaro,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = onClickBoton,
+            modifier = Modifier.focusRequester(focoBoton),
+            colors = ButtonDefaults.colors(
+                containerColor = SuperficieOscura,
+                contentColor = TextoClaro,
+                focusedContainerColor = AcentoPurpura,
+                focusedContentColor = Color.White,
+            ),
+        ) {
+            Text(text = textoBoton)
+        }
+    }
+}
+
+@Composable
+internal fun IndicadorCargaExplorar(
+    descripcion: String,
+    modifier: Modifier = Modifier,
+    tamano: Dp = 48.dp,
+) {
+    val transicion = rememberInfiniteTransition(label = "carga_explorar")
+    val angulo by transicion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_000, easing = LinearEasing),
+        ),
+        label = "angulo_carga_explorar",
+    )
+    Canvas(
+        modifier = modifier
+            .size(tamano)
+            .semantics { contentDescription = descripcion },
+    ) {
+        val grosor = 4.dp.toPx()
+        drawArc(
+            color = SuperficieOscura,
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            style = Stroke(width = grosor, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = AcentoPurpura,
+            startAngle = angulo,
+            sweepAngle = 110f,
+            useCenter = false,
+            style = Stroke(width = grosor, cap = StrokeCap.Round),
+        )
+    }
+}

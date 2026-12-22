@@ -84,6 +84,7 @@ class BuscarViewModel internal constructor(
             -> EstadoBusqueda.Inicial
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> EstadoBusqueda.SinSesion
         },
@@ -215,6 +216,7 @@ class BuscarViewModel internal constructor(
 
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoBusqueda?.cancel()

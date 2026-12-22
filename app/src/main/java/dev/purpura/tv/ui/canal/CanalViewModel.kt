@@ -52,6 +52,7 @@ class CanalViewModel internal constructor(
                 EstadoSesion.SinConexion -> EstadoPerfilCanal.Error(GestorSesion.MENSAJE_SIN_CONEXION)
                 is EstadoSesion.SinSesion,
                 is EstadoSesion.EsperandoAprobacion,
+                EstadoSesion.PidiendoCodigo,
                 is EstadoSesion.Error,
                 -> EstadoPerfilCanal.SinSesion
             },
@@ -269,6 +270,7 @@ class CanalViewModel internal constructor(
             EstadoSesion.SinConexion -> manejarSinConexion()
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoCargaInicial?.cancel()

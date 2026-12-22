@@ -259,6 +259,7 @@ class ExplorarViewModel internal constructor(
 
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoCategorias?.cancel()

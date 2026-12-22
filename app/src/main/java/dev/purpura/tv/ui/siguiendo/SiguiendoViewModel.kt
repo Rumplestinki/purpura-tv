@@ -110,6 +110,7 @@ class SiguiendoViewModel internal constructor(
 
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoCarga?.cancel()

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sin_conexion_mensaje">Sin conexión con Twitch. Revisa la red de la tele; lo seguimos intentando.</string>
+    <string name="sesion_pidiendo_codigo">Pidiendo el código a Twitch…</string>
 </resources>

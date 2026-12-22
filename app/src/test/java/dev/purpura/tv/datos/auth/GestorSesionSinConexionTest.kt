@@ -31,13 +31,16 @@ import java.util.concurrent.TimeUnit
 @OptIn(ExperimentalCoroutinesApi::class)
 class GestorSesionSinConexionTest {
 
-    private enum class Respuesta { Caida, Valida, RefreshInvalido }
+    private enum class Respuesta { Caida, Valida, RefreshInvalido, TokenCaducado }
 
     private class TwitchSimulada {
         @Volatile var respuesta: Respuesta = Respuesta.Caida
         @Volatile var reloj: () -> Long = { 0L }
         @Volatile var compuerta: CountDownLatch? = null
+        @Volatile var compuertaRefresco: CountDownLatch? = null
         val entrada = CountDownLatch(1)
+        val entradaRefresco = CountDownLatch(1)
+        @Volatile var refrescos = 0
         val instantes = CopyOnWriteArrayList<Long>()
         @Volatile var terminadas = 0
 
@@ -49,8 +52,22 @@ class GestorSesionSinConexionTest {
             }
             val solicitud = cadena.request()
             val esRefresco = solicitud.url.encodedPath.endsWith("/token")
+            if (esRefresco) {
+                refrescos++
+                compuertaRefresco?.let {
+                    entradaRefresco.countDown()
+                    it.await(10, TimeUnit.SECONDS)
+                }
+            }
             try {
                 when {
+                    respuesta == Respuesta.TokenCaducado && !esRefresco ->
+                        if (solicitud.header("Authorization")?.contains(TOKENS.access) == true) {
+                            construir(solicitud, 401, RECURSO_401)
+                        } else {
+                            construir(solicitud, 200, RECURSO_VALIDO)
+                        }
+                    respuesta == Respuesta.TokenCaducado -> construir(solicitud, 200, RECURSO_REFRESCO_OK)
                     respuesta == Respuesta.Caida -> throw IOException("sin red")
                     esRefresco && respuesta == Respuesta.RefreshInvalido ->
                         construir(solicitud, 400, RECURSO_REFRESH_INVALIDO)
@@ -201,6 +218,32 @@ class GestorSesionSinConexionTest {
             e.twitch.instantes.toList(),
         )
         assertEquals(EstadoSesion.SinConexion, e.gestor.estado.value)
+    }
+
+    @Test
+    fun reintentarConexionDuranteUnRefrescoAMediasLoDejaTerminar() = runTest {
+        val e = escenario()
+        e.twitch.respuesta = Respuesta.TokenCaducado
+        e.twitch.compuertaRefresco = CountDownLatch(1)
+        val trabajo: Job = launch { e.gestor.restaurar() }
+        repeat(500) {
+            runCurrent()
+            if (e.twitch.entradaRefresco.count == 0L) return@repeat
+            Thread.sleep(10)
+        }
+        assertEquals(0L, e.twitch.entradaRefresco.count)
+
+        e.gestor.reintentarConexion()
+        e.twitch.compuertaRefresco!!.countDown()
+        asentar(e, 3)
+        trabajo.join()
+        avanzar(e, 60_000)
+
+        assertEquals(1, e.twitch.refrescos)
+        assertEquals("access-token-renovado-002", e.almacen.leer()?.access)
+        assertEquals("refresh-token-renovado-002", e.almacen.leer()?.refresh)
+        assertTrue(e.gestor.estado.value is EstadoSesion.Conectado)
+        assertEquals(3, e.twitch.instantes.size)
     }
 
     @Test

@@ -92,6 +92,7 @@ fun resolverEstadoPantallaInicio(
             EstadoSesion.SinConexion -> EstadoPantallaInicio.SIN_CONEXION
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> EstadoPantallaInicio.BIENVENIDA
         }

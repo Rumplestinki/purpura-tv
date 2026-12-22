@@ -68,6 +68,7 @@ import dev.purpura.tv.ui.theme.AlmacenApariencia
 import dev.purpura.tv.ui.theme.EstadoApariencia
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.delay
+import kotlin.reflect.KClass
 import java.util.Locale
 
 private val ColorAviso = Color(0xFFFFB74D)
@@ -164,11 +165,17 @@ fun ContenidoAjustes(
             controladorCierre.cancelar()
         }
         val cambioDeEstado = estadoAnterior != estado::class
+        val estadoPrevio = estadoAnterior
         estadoAnterior = estado::class
         if (cambioDeEstado) {
             ultimoFoco = null
         }
-        runCatching { focoInicial.requestFocus() }
+        if (cambioDeEstado && debeEnfocarColorAlConectar(estadoPrevio, estado)) {
+            // El foco del grupo ya está dentro (en el botón que desaparece): no basta pedírselo al grupo.
+            runCatching { focoColorElegidoActual.requestFocus() }
+        } else {
+            runCatching { focoInicial.requestFocus() }
+        }
     }
 
     LaunchedEffect(mostrandoDialogoCierre) {
@@ -320,6 +327,14 @@ fun ContenidoAjustes(
                                     onPosicionado = registrarPosicionCuenta,
                                 )
 
+                                EstadoSesion.PidiendoCodigo -> SeccionPidiendoCodigo(
+                                    onCancelar = onCancelarInicio,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
+
                                 is EstadoSesion.EsperandoAprobacion -> SeccionEsperandoAprobacion(
                                     estado = estado,
                                     onCancelar = onCancelarInicio,
@@ -428,6 +443,37 @@ private fun SeccionRestaurando(
         )
     }
 }
+
+@Composable
+private fun SeccionPidiendoCodigo(
+    onCancelar: () -> Unit,
+    focoCuenta: FocusRequester,
+    focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.sesion_pidiendo_codigo),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        BotonAjustes(
+            texto = stringResource(R.string.sesion_cancelar),
+            onClick = onCancelar,
+            focoRequester = focoCuenta,
+            focoAbajo = focoAbajo,
+            onEnfocado = onEnfocado,
+            onPosicionado = onPosicionado,
+        )
+    }
+}
+
+/** Al quedar conectado el foco va al color elegido, como al entrar en Ajustes con sesión. */
+internal fun debeEnfocarColorAlConectar(anterior: KClass<out EstadoSesion>, actual: EstadoSesion): Boolean =
+    actual is EstadoSesion.Conectado && anterior != EstadoSesion.Conectado::class
 
 @Composable
 private fun SeccionSinSesion(

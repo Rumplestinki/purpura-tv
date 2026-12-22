@@ -1,6 +1,8 @@
 package dev.purpura.tv.datos.auth
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,12 +12,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class GestorSesion(
     private val cliente: ClienteDeviceCode,
@@ -26,6 +28,7 @@ class GestorSesion(
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
     private val ahoraMs: () -> Long = { System.currentTimeMillis() },
     private val mensajeFaltaClientId: String = MENSAJE_FALTA_CLIENT_ID,
+    private val esperaMaxCodigoMs: Long = ESPERA_MAX_CODIGO_MS,
 ) {
 
     private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Restaurando)
@@ -47,6 +50,10 @@ class GestorSesion(
     private var trabajoInicio: Job? = null
     private var trabajoAmpliacion: Job? = null
     private var trabajoRestauracion: Job? = null
+    private val señalReintento = Channel<Unit>(Channel.CONFLATED)
+
+    // Bajo bloqueoSesion: hay un intento de restauración en marcha.
+    private var intentoEnCurso = false
 
     // Ambos bajo bloqueoSesion: identifican el bucle de restauración vigente y sus fallos.
     private var epocaRestauracion = 0L
@@ -64,18 +71,34 @@ class GestorSesion(
             _estado.value = EstadoSesion.Restaurando
             generacionSesion
         }
-        if (intentarRestaurar(generacion, epoca) == ResultadoIntento.SinRed) {
+        if (intentarMarcado(generacion, epoca) == ResultadoIntento.SinRed) {
             seguirReintentando(generacion, epoca)
         }
     }
 
-    /** Intenta ya mismo reconectar; sustituye al bucle en curso, nunca hay dos a la vez. */
+    /**
+     * Acorta la espera del bucle y reintenta ya. Nunca cancela un intento en marcha: un refresco
+     * a medias debe terminar (el refresh token de Twitch solo sirve una vez).
+     */
     fun reintentarConexion() {
         val actual = _estado.value
         if (actual !is EstadoSesion.SinConexion && actual !is EstadoSesion.Restaurando) return
-        val epoca = nuevaEpocaRestauracion()
-        val generacion = synchronized(bloqueoSesion) { generacionSesion }
-        lanzarBucle(generacion, epoca, inmediato = true)
+        synchronized(bloqueoSesion) {
+            if (!intentoEnCurso) señalReintento.trySend(Unit)
+        }
+    }
+
+    // Marca el intento como en curso y descarta señales viejas, de forma atómica con reintentarConexion.
+    private suspend fun intentarMarcado(generacion: Long, epoca: Long): ResultadoIntento {
+        synchronized(bloqueoSesion) {
+            intentoEnCurso = true
+            señalReintento.tryReceive()
+        }
+        try {
+            return intentarRestaurar(generacion, epoca)
+        } finally {
+            synchronized(bloqueoSesion) { intentoEnCurso = false }
+        }
     }
 
     private suspend fun intentarRestaurar(generacion: Long, epoca: Long): ResultadoIntento {
@@ -186,7 +209,7 @@ class GestorSesion(
     }
 
     private fun seguirReintentando(generacion: Long, epoca: Long) {
-        if (registrarFallo(generacion, epoca)) lanzarBucle(generacion, epoca, inmediato = false)
+        if (registrarFallo(generacion, epoca)) lanzarBucle(generacion, epoca)
     }
 
     // Cuenta el fallo; desde el tercero pasa a SinConexion y ya no vuelve a Restaurando.
@@ -197,17 +220,16 @@ class GestorSesion(
         }
     }
 
-    private fun lanzarBucle(generacion: Long, epoca: Long, inmediato: Boolean) {
+    private fun lanzarBucle(generacion: Long, epoca: Long) {
         val trabajo = scope.launch {
-            var intentarYa = inmediato
             while (true) {
-                if (!intentarYa) delay(esperaReintento(intentosFallidos))
-                intentarYa = false
+                // La espera termina con el plazo o con la señal de «Reintentar», lo que llegue antes.
+                withTimeoutOrNull(esperaReintento(intentosFallidos)) { señalReintento.receive() }
                 val vigente = synchronized(bloqueoSesion) {
                     generacion == generacionSesion && epoca == epocaRestauracion
                 }
                 if (!vigente) return@launch
-                if (intentarRestaurar(generacion, epoca) == ResultadoIntento.Terminado) return@launch
+                if (intentarMarcado(generacion, epoca) == ResultadoIntento.Terminado) return@launch
                 if (!registrarFallo(generacion, epoca)) return@launch
             }
         }
@@ -223,6 +245,7 @@ class GestorSesion(
             return CompletableDeferred(Unit)
         }
 
+        _estado.value = EstadoSesion.PidiendoCodigo
         val nuevoTrabajo = scope.launch {
             ejecutarInicioSesion()
         }
@@ -234,7 +257,8 @@ class GestorSesion(
 
     fun cancelarInicio() {
         cancelarTrabajoActual()
-        if (_estado.value is EstadoSesion.EsperandoAprobacion) {
+        val actual = _estado.value
+        if (actual is EstadoSesion.EsperandoAprobacion || actual is EstadoSesion.PidiendoCodigo) {
             _estado.value = EstadoSesion.SinSesion()
         }
     }
@@ -388,7 +412,26 @@ class GestorSesion(
     }
 
     private suspend fun ejecutarInicioSesion() {
-        when (val inicio = cliente.iniciar(scopes)) {
+        // El tiempo límite de conexión no cubre el DNS: se acota aquí toda la petición.
+        // La petición bloquea un hilo de E/S sin poder cancelarse: se espera aparte (async) para
+        // que el límite de tiempo pueda cortar la espera y la respuesta tardía se descarte.
+        val peticion = scope.async { cliente.iniciar(scopes) }
+        val inicio = try {
+            if (esperaMaxCodigoMs > 0) {
+                withTimeoutOrNull(esperaMaxCodigoMs) { peticion.await() }
+            } else {
+                peticion.await()
+            }
+        } finally {
+            peticion.cancel()
+        }
+        currentCoroutineContext().ensureActive()
+        when (inicio) {
+            null -> {
+                _estado.value = EstadoSesion.Error(MENSAJE_SIN_RESPUESTA_CODIGO)
+                return
+            }
+
             is ResultadoInicio.Error -> {
                 _estado.value = EstadoSesion.Error(inicio.mensaje)
                 return
@@ -608,6 +651,8 @@ class GestorSesion(
         val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read", SCOPE_ESCRIBIR_CHAT)
         const val MENSAJE_SIN_CONEXION =
             "Sin conexión con Twitch. Revisa la red de la tele; lo seguimos intentando."
+        const val MENSAJE_SIN_RESPUESTA_CODIGO = "Error de red al iniciar el flujo de dispositivo"
+        const val ESPERA_MAX_CODIGO_MS = 15_000L
         const val MENSAJE_FALTA_CLIENT_ID = "Falta configurar TWITCH_CLIENT_ID"
         const val MENSAJE_CODIGO_EXPIRADO = "El código ha caducado. Inténtalo de nuevo."
         const val MENSAJE_AUTORIZACION_DENEGADA = "Autorización cancelada o denegada en Twitch."

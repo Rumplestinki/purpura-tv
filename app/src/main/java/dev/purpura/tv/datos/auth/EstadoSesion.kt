@@ -7,6 +7,9 @@ sealed interface EstadoSesion {
         val mensaje: String? = null,
     ) : EstadoSesion
 
+    /** Se pulsó iniciar sesión y Twitch aún no ha dado el código. */
+    data object PidiendoCodigo : EstadoSesion
+
     data class EsperandoAprobacion(
         val codigoUsuario: String,
         val urlVerificacion: String,

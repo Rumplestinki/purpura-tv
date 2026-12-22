@@ -36,6 +36,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -179,7 +181,11 @@ fun ContenidoAjustes(
     val dimensiones = LocalDimensionesPantalla.current
     val scrollState = rememberScrollState()
     var solicitudScrollArriba by remember { mutableIntStateOf(0) }
-    val margenScrollPx = with(LocalDensity.current) { 20.dp.toPx() }
+    var coordsViewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var coordsControlCuenta by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val densidad = LocalDensity.current
+    val margenScrollPx = with(densidad) { 20.dp.toPx() }
+    val margenBordeFocoPx = with(densidad) { 4.dp.toPx() }
     val bringIntoViewAjustes = remember(margenScrollPx) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(
@@ -198,8 +204,25 @@ fun ContenidoAjustes(
     LaunchedEffect(solicitudScrollArriba) {
         if (solicitudScrollArriba > 0 && scrollState.value > 0) {
             withFrameNanos { }
-            if (ultimoFocoActual == FocoAjustes.CUENTA && scrollState.value > 0) {
-                scrollState.animateScrollTo(0)
+            val viewport = coordsViewport
+            val control = coordsControlCuenta
+            if (
+                ultimoFocoActual == FocoAjustes.CUENTA &&
+                viewport != null && viewport.isAttached &&
+                control != null && control.isAttached
+            ) {
+                val rectEnViewport = viewport.localBoundingBoxOf(control, clipBounds = false)
+                val scrollActual = scrollState.value
+                val debeSubir = debeSubirAlTopeAjustes(
+                    scrollActual = scrollActual,
+                    topControlEnScrollCero = rectEnViewport.top + scrollActual,
+                    bottomControlEnScrollCero = rectEnViewport.bottom + scrollActual,
+                    altoViewport = viewport.size.height.toFloat(),
+                    margenInferior = margenBordeFocoPx,
+                )
+                if (debeSubir) {
+                    scrollState.animateScrollTo(0)
+                }
             }
         }
     }
@@ -210,11 +233,15 @@ fun ContenidoAjustes(
             solicitudScrollArriba++
         }
     }
+    val registrarPosicionCuenta: (LayoutCoordinates) -> Unit = { coords ->
+        coordsControlCuenta = coords
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coordsViewport = it }
                 .focusRequester(focoInicial)
                 .focusProperties {
                     onEnter = {
@@ -248,100 +275,105 @@ fun ContenidoAjustes(
                         ),
                     verticalArrangement = Arrangement.Top,
                 ) {
-                Text(
-                    text = stringResource(R.string.nav_ajustes),
-                    style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.sesion_seccion_cuenta),
-                    style = MaterialTheme.typography.titleLarge.escalar(dimensiones.escalaTitulos),
-                    color = MaterialTheme.colorScheme.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+                    Text(
+                        text = stringResource(R.string.nav_ajustes),
+                        style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.sesion_seccion_cuenta),
+                        style = MaterialTheme.typography.titleLarge.escalar(dimensiones.escalaTitulos),
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = SurfaceDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                    ),
-                ) {
-                    Box(modifier = Modifier.padding(dimensiones.paddingPanel)) {
-                        when (estado) {
-                            EstadoSesion.Restaurando -> SeccionRestaurando(
-                                focoCuenta = focoCuenta,
-                                focoAbajo = focoColorElegido,
-                                onEnfocado = registrarFocoCuenta,
-                            )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = SurfaceDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ),
+                    ) {
+                        Box(modifier = Modifier.padding(dimensiones.paddingPanel)) {
+                            when (estado) {
+                                EstadoSesion.Restaurando -> SeccionRestaurando(
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
 
-                            is EstadoSesion.SinSesion -> SeccionSinSesion(
-                                mensaje = estado.mensaje,
-                                onIniciarSesion = onIniciarSesion,
-                                focoCuenta = focoCuenta,
-                                focoAbajo = focoColorElegido,
-                                onEnfocado = registrarFocoCuenta,
-                            )
+                                is EstadoSesion.SinSesion -> SeccionSinSesion(
+                                    mensaje = estado.mensaje,
+                                    onIniciarSesion = onIniciarSesion,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
 
-                            is EstadoSesion.EsperandoAprobacion -> SeccionEsperandoAprobacion(
-                                estado = estado,
-                                onCancelar = onCancelarInicio,
-                                focoCuenta = focoCuenta,
-                                focoAbajo = focoColorElegido,
-                                onEnfocado = registrarFocoCuenta,
-                            )
+                                is EstadoSesion.EsperandoAprobacion -> SeccionEsperandoAprobacion(
+                                    estado = estado,
+                                    onCancelar = onCancelarInicio,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
 
-                            is EstadoSesion.Conectado -> SeccionConectado(
-                                login = estado.login,
-                                onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
-                                focoCuenta = focoCuenta,
-                                focoAbajo = focoColorElegido,
-                                onEnfocado = registrarFocoCuenta,
-                            )
+                                is EstadoSesion.Conectado -> SeccionConectado(
+                                    login = estado.login,
+                                    onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
 
-                            is EstadoSesion.Error -> SeccionError(
-                                mensaje = estado.mensaje,
-                                onReintentar = onReintentar,
-                                focoCuenta = focoCuenta,
-                                focoAbajo = focoColorElegido,
-                                onEnfocado = registrarFocoCuenta,
-                            )
+                                is EstadoSesion.Error -> SeccionError(
+                                    mensaje = estado.mensaje,
+                                    onReintentar = onReintentar,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
 
-                SeccionApariencia(
-                    apariencia = apariencia,
-                    focoCuenta = focoCuenta,
-                    focosColores = focosColores,
-                    focoInterruptorOled = focoInterruptorOled,
-                    onSeleccionarAcento = onSeleccionarAcento,
-                    onCambiarFondoOled = onCambiarFondoOled,
-                    focoAbajoOled = focoInterruptorHistorial,
-                    onFocoColor = { ultimoFoco = FocoAjustes.COLOR_ELEGIDO },
-                    onFocoOled = { ultimoFoco = FocoAjustes.INTERRUPTOR_OLED },
-                )
+                    SeccionApariencia(
+                        apariencia = apariencia,
+                        focoCuenta = focoCuenta,
+                        focosColores = focosColores,
+                        focoInterruptorOled = focoInterruptorOled,
+                        onSeleccionarAcento = onSeleccionarAcento,
+                        onCambiarFondoOled = onCambiarFondoOled,
+                        focoAbajoOled = focoInterruptorHistorial,
+                        onFocoColor = { ultimoFoco = FocoAjustes.COLOR_ELEGIDO },
+                        onFocoOled = { ultimoFoco = FocoAjustes.INTERRUPTOR_OLED },
+                    )
 
-                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
 
-                SeccionChat(
-                    historialActivado = historialActivado,
-                    focoInterruptor = focoInterruptorHistorial,
-                    focoArriba = focoInterruptorOled,
-                    focoAbajo = focoInterruptorAvisos,
-                    onCambiarHistorial = onCambiarHistorial,
-                    onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
-                )
+                    SeccionChat(
+                        historialActivado = historialActivado,
+                        focoInterruptor = focoInterruptorHistorial,
+                        focoArriba = focoInterruptorOled,
+                        focoAbajo = focoInterruptorAvisos,
+                        onCambiarHistorial = onCambiarHistorial,
+                        onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
+                    )
 
-                Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
 
                     SeccionAvisos(
                         avisosActivados = avisosActivados,
@@ -368,9 +400,11 @@ private fun SeccionRestaurando(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
     Box(
         modifier = Modifier
+            .onGloballyPositioned(onPosicionado)
             .focusRequester(focoCuenta)
             .onFocusChanged { if (it.hasFocus) onEnfocado() }
             .focusProperties { down = focoAbajo }
@@ -391,6 +425,7 @@ private fun SeccionSinSesion(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -414,6 +449,7 @@ private fun SeccionSinSesion(
             focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
             onEnfocado = onEnfocado,
+            onPosicionado = onPosicionado,
         )
     }
 }
@@ -425,6 +461,7 @@ private fun SeccionEsperandoAprobacion(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
     var segundosRestantes by remember(estado.codigoUsuario, estado.expiraEnSeg) {
         mutableIntStateOf(estado.expiraEnSeg.coerceAtLeast(0))
@@ -455,6 +492,7 @@ private fun SeccionEsperandoAprobacion(
                 focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
                 onEnfocado = onEnfocado,
+                onPosicionado = onPosicionado,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -475,6 +513,7 @@ private fun SeccionEsperandoAprobacion(
                 focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
                 onEnfocado = onEnfocado,
+                onPosicionado = onPosicionado,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -489,6 +528,7 @@ private fun DetalleAprobacion(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -532,6 +572,7 @@ private fun DetalleAprobacion(
             focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
             onEnfocado = onEnfocado,
+            onPosicionado = onPosicionado,
         )
     }
 }
@@ -543,6 +584,7 @@ private fun SeccionConectado(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     Column(
@@ -561,6 +603,7 @@ private fun SeccionConectado(
             focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
             onEnfocado = onEnfocado,
+            onPosicionado = onPosicionado,
         )
     }
 }
@@ -572,6 +615,7 @@ private fun SeccionError(
     focoCuenta: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -587,6 +631,7 @@ private fun SeccionError(
             focoRequester = focoCuenta,
             focoAbajo = focoAbajo,
             onEnfocado = onEnfocado,
+            onPosicionado = onPosicionado,
         )
     }
 }
@@ -598,10 +643,12 @@ private fun BotonAjustes(
     focoRequester: FocusRequester,
     focoAbajo: FocusRequester,
     onEnfocado: () -> Unit,
+    onPosicionado: (LayoutCoordinates) -> Unit = {},
 ) {
     Button(
         onClick = onClick,
         modifier = Modifier
+            .onGloballyPositioned(onPosicionado)
             .focusRequester(focoRequester)
             .onFocusChanged { if (it.hasFocus) onEnfocado() }
             .focusProperties { down = focoAbajo },
@@ -631,6 +678,21 @@ private enum class FocoAjustes {
     INTERRUPTOR_OLED,
     INTERRUPTOR_HISTORIAL,
     INTERRUPTOR_AVISOS,
+}
+
+internal fun debeSubirAlTopeAjustes(
+    scrollActual: Int,
+    topControlEnScrollCero: Float,
+    bottomControlEnScrollCero: Float,
+    altoViewport: Float,
+    margenInferior: Float = 0f,
+): Boolean {
+    if (scrollActual <= 0) return false
+    if (altoViewport <= 0f) return false
+    if (bottomControlEnScrollCero <= topControlEnScrollCero) return false
+    val margenSeguro = margenInferior.coerceAtLeast(0f)
+    return topControlEnScrollCero >= 0f &&
+        bottomControlEnScrollCero <= altoViewport - margenSeguro
 }
 
 internal fun calcularDesplazamientoAjustes(
@@ -677,6 +739,33 @@ private fun PreviewAjustesSinSesion1080p() {
         ProveedorDimensionesPantalla {
             ContenidoAjustes(
                 estado = EstadoSesion.SinSesion(),
+                onIniciarSesion = {},
+                onCancelarInicio = {},
+                onCerrarSesion = {},
+                onReintentar = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Ajustes esperando aprobación 720p fontScale 1.3",
+    widthDp = 640,
+    heightDp = 360,
+    fontScale = 1.3f,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewAjustesEsperandoAprobacion720p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            ContenidoAjustes(
+                estado = EstadoSesion.EsperandoAprobacion(
+                    codigoUsuario = "DEMO-1234",
+                    urlVerificacion = "https://example.invalid/activate",
+                    expiraEnSeg = 600,
+                ),
                 onIniciarSesion = {},
                 onCancelarInicio = {},
                 onCerrarSesion = {},

@@ -26,6 +26,7 @@ import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.comun.PantallaProvisional
+import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
@@ -65,69 +66,71 @@ fun AppPurpura(
         }
     }
 
-    NavigationDrawer(
-        modifier = modifier.fillMaxSize(),
-        drawerState = drawerState,
-        drawerContent = {
-            MenuLateral(
-                destinoActual = destinoActual,
-                focosPorDestino = focosPorDestino,
-                focoContenido = focoGrupoContenido,
-                onSeleccionarDestino = { destino ->
-                    estadoNavegacion.ir(destino)
-                    destinoActual = estadoNavegacion.destinoActual
-                    solicitudFocoContenido++
-                },
-                onCambioFocoMenu = { tieneFoco ->
-                    focoEnMenu = tieneFoco
-                },
-            )
-        },
-    ) {
-        key(destinoActual) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .focusRequester(focoGrupoContenido)
-                    .focusRestorer(focoContenidoInicial)
-                    .focusGroup(),
-            ) {
-                when (destinoActual) {
-                    Destino.Inicio -> PantallaInicio(
-                        focoInicial = focoContenidoInicial,
-                        solicitarFocoAlIniciar = false,
-                    )
-                    Destino.Siguiendo -> {
-                        val app = context.applicationContext as PurpuraApp
-                        val viewModel: SiguiendoViewModel = viewModel(
-                            factory = SiguiendoViewModel.factory(
-                                gestorSesion = app.gestorSesion,
-                                repositorio = app.repositorioDirectos,
-                            ),
-                        )
-                        PantallaSiguiendo(
-                            viewModel = viewModel,
+    ProveedorDimensionesPantalla(modifier = modifier) {
+        NavigationDrawer(
+            modifier = Modifier.fillMaxSize(),
+            drawerState = drawerState,
+            drawerContent = {
+                MenuLateral(
+                    destinoActual = destinoActual,
+                    focosPorDestino = focosPorDestino,
+                    focoContenido = focoGrupoContenido,
+                    onSeleccionarDestino = { destino ->
+                        estadoNavegacion.ir(destino)
+                        destinoActual = estadoNavegacion.destinoActual
+                        solicitudFocoContenido++
+                    },
+                    onCambioFocoMenu = { tieneFoco ->
+                        focoEnMenu = tieneFoco
+                    },
+                )
+            },
+        ) {
+            key(destinoActual) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusRequester(focoGrupoContenido)
+                        .focusRestorer(focoContenidoInicial)
+                        .focusGroup(),
+                ) {
+                    when (destinoActual) {
+                        Destino.Inicio -> PantallaInicio(
                             focoInicial = focoContenidoInicial,
-                            onClickDirecto = { directo ->
-                                context.startActivity(ReproductorActivity.intent(context, directo.login))
-                            },
-                            onIrAAjustes = {
-                                estadoNavegacion.ir(Destino.Ajustes)
-                                destinoActual = estadoNavegacion.destinoActual
-                                solicitudFocoContenido++
-                            },
+                            solicitarFocoAlIniciar = false,
+                        )
+                        Destino.Siguiendo -> {
+                            val app = context.applicationContext as PurpuraApp
+                            val viewModel: SiguiendoViewModel = viewModel(
+                                factory = SiguiendoViewModel.factory(
+                                    gestorSesion = app.gestorSesion,
+                                    repositorio = app.repositorioDirectos,
+                                ),
+                            )
+                            PantallaSiguiendo(
+                                viewModel = viewModel,
+                                focoInicial = focoContenidoInicial,
+                                onClickDirecto = { directo ->
+                                    context.startActivity(ReproductorActivity.intent(context, directo.login))
+                                },
+                                onIrAAjustes = {
+                                    estadoNavegacion.ir(Destino.Ajustes)
+                                    destinoActual = estadoNavegacion.destinoActual
+                                    solicitudFocoContenido++
+                                },
+                            )
+                        }
+                        Destino.Ajustes -> PantallaAjustes(
+                            gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
+                            focoInicial = focoContenidoInicial,
+                        )
+                        Destino.Explorar,
+                        Destino.Buscar,
+                        -> PantallaProvisional(
+                            titulo = stringResource(destinoActual.tituloRes),
+                            focoInicial = focoContenidoInicial,
                         )
                     }
-                    Destino.Ajustes -> PantallaAjustes(
-                        gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
-                        focoInicial = focoContenidoInicial,
-                    )
-                    Destino.Explorar,
-                    Destino.Buscar,
-                    -> PantallaProvisional(
-                        titulo = stringResource(destinoActual.tituloRes),
-                        focoInicial = focoContenidoInicial,
-                    )
                 }
             }
         }

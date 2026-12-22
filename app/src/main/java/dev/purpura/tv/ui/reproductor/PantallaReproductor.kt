@@ -38,6 +38,9 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.escalar
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -66,134 +69,147 @@ fun PantallaReproductor(
         onCerrar()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (estado) {
-            EstadoReproductor.Cargando -> {
-                IndicadorCargando()
-            }
+    ProveedorDimensionesPantalla(modifier = modifier) {
+        val dimensiones = LocalDimensionesPantalla.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (estado) {
+                EstadoReproductor.Cargando -> {
+                    IndicadorCargando()
+                }
 
-            is EstadoReproductor.Reproduciendo -> {
-                val focoReproductor = remember { FocusRequester() }
-                val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
+                is EstadoReproductor.Reproduciendo -> {
+                    val focoReproductor = remember { FocusRequester() }
+                    val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onPreviewKeyEvent { evento ->
-                            val esOk = evento.key == Key.DirectionCenter ||
-                                evento.key == Key.Enter ||
-                                evento.key == Key.NumPadEnter
-                            if (!capaVisible) {
-                                if (esOk) {
-                                    if (evento.type == KeyEventType.KeyUp) {
-                                        onMostrarCapa()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onPreviewKeyEvent { evento ->
+                                val esOk = evento.key == Key.DirectionCenter ||
+                                    evento.key == Key.Enter ||
+                                    evento.key == Key.NumPadEnter
+                                if (!capaVisible) {
+                                    if (esOk) {
+                                        if (evento.type == KeyEventType.KeyUp) {
+                                            onMostrarCapa()
+                                        }
+                                        true
+                                    } else {
+                                        false
                                     }
-                                    true
                                 } else {
+                                    if (evento.type == KeyEventType.KeyDown && evento.key != Key.Back) {
+                                        onActividadTecla()
+                                    }
                                     false
                                 }
-                            } else {
-                                if (evento.type == KeyEventType.KeyDown && evento.key != Key.Back) {
-                                    onActividadTecla()
-                                }
-                                false
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (player != null) {
-                        PlayerSurface(
-                            player = player,
-                            surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-
-                    if (soloAudio) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.calidad_solo_audio),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (player != null) {
+                            PlayerSurface(
+                                player = player,
+                                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
-                    } else if (almacenandoBuffer) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            IndicadorCargando()
+
+                        if (soloAudio) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black)
+                                    .padding(
+                                        horizontal = dimensiones.margenHorizontal,
+                                        vertical = dimensiones.margenVertical,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.calidad_solo_audio),
+                                    style = MaterialTheme.typography.headlineMedium.escalar(dimensiones.escalaTitulos),
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else if (almacenandoBuffer) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                IndicadorCargando()
+                            }
+                        }
+
+                        if (!capaVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .size(1.dp)
+                                    .focusRequester(focoReproductor)
+                                    .focusable(),
+                            )
+                            LaunchedEffect(Unit) {
+                                focoReproductor.requestFocus()
+                            }
+                        } else {
+                            CapaControles(
+                                canal = canal,
+                                opciones = opcionesCalidad,
+                                calidadSeleccionada = calidadSeleccionada,
+                                listaCalidadAbierta = listaCalidadAbierta,
+                                onAbrirListaCalidad = onAbrirListaCalidad,
+                                onSeleccionarCalidad = onSeleccionarCalidad,
+                            )
                         }
                     }
-
-                    if (!capaVisible) {
-                        Box(
-                            modifier = Modifier
-                                .size(1.dp)
-                                .focusRequester(focoReproductor)
-                                .focusable(),
-                        )
-                        LaunchedEffect(Unit) {
-                            focoReproductor.requestFocus()
-                        }
-                    } else {
-                        CapaControles(
-                            canal = canal,
-                            opciones = opcionesCalidad,
-                            calidadSeleccionada = calidadSeleccionada,
-                            listaCalidadAbierta = listaCalidadAbierta,
-                            onAbrirListaCalidad = onAbrirListaCalidad,
-                            onSeleccionarCalidad = onSeleccionarCalidad,
-                        )
-                    }
                 }
-            }
 
-            EstadoReproductor.Desconectado -> {
-                Text(
-                    text = stringResource(R.string.reproductor_desconectado, canal),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 48.dp),
-                )
-            }
-
-            is EstadoReproductor.Error -> {
-                val focusRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) {
-                    focusRequester.requestFocus()
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 48.dp),
-                ) {
+                EstadoReproductor.Desconectado -> {
                     Text(
-                        text = estado.motivo,
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = stringResource(R.string.reproductor_desconectado, canal),
+                        style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
                         color = Color.White,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(
+                            horizontal = dimensiones.margenHorizontal,
+                            vertical = dimensiones.margenVertical,
+                        ),
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(
-                        onClick = onReintentar,
-                        modifier = Modifier.focusRequester(focusRequester),
+                }
+
+                is EstadoReproductor.Error -> {
+                    val focusRequester = remember { FocusRequester() }
+                    LaunchedEffect(Unit) {
+                        focusRequester.requestFocus()
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(
+                            horizontal = dimensiones.margenHorizontal,
+                            vertical = dimensiones.margenVertical,
+                        ),
                     ) {
-                        Text(text = stringResource(R.string.reproductor_error_reintentar))
+                        Text(
+                            text = estado.motivo,
+                            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+                        Button(
+                            onClick = onReintentar,
+                            modifier = Modifier.focusRequester(focusRequester),
+                        ) {
+                            Text(text = stringResource(R.string.reproductor_error_reintentar))
+                        }
                     }
                 }
             }
@@ -203,10 +219,15 @@ fun PantallaReproductor(
 
 @Composable
 private fun IndicadorCargando() {
+    val dimensiones = LocalDimensionesPantalla.current
     Text(
         text = stringResource(R.string.reproductor_cargando),
-        style = MaterialTheme.typography.headlineSmall,
+        style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
         color = Color.White,
         textAlign = TextAlign.Center,
+        modifier = Modifier.padding(
+            horizontal = dimensiones.margenHorizontal,
+            vertical = dimensiones.margenVertical,
+        ),
     )
 }

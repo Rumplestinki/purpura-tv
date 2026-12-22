@@ -47,6 +47,8 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.comun.FilaDirectos
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
@@ -194,6 +196,8 @@ private fun ContenidoSiguiendo(
     onClickDirecto: (Directo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dimensiones = LocalDimensionesPantalla.current
+
     if (enVivo.isEmpty() && recomendados.isEmpty()) {
         Box(
             modifier = modifier
@@ -201,12 +205,15 @@ private fun ContenidoSiguiendo(
                 .background(FondoOled)
                 .focusRequester(focoInicial)
                 .focusable()
-                .padding(32.dp),
+                .padding(
+                    horizontal = dimensiones.margenHorizontal,
+                    vertical = dimensiones.margenVertical,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(R.string.siguiendo_nadie_en_vivo),
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
                 color = TextoSecundario,
                 textAlign = TextAlign.Center,
             )
@@ -220,8 +227,11 @@ private fun ContenidoSiguiendo(
         modifier = modifier
             .fillMaxSize()
             .background(FondoOled),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(
+            top = dimensiones.margenVertical,
+            bottom = dimensiones.margenVertical,
+        ),
+        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
     ) {
         if (enVivo.isEmpty()) {
             item(key = "siguiendo_vacio") {
@@ -229,7 +239,10 @@ private fun ContenidoSiguiendo(
                     text = stringResource(R.string.siguiendo_nadie_en_vivo),
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextoSecundario,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(
+                        horizontal = dimensiones.margenHorizontal,
+                        vertical = 8.dp,
+                    ),
                 )
             }
         } else {
@@ -264,17 +277,24 @@ private fun PantallaEstadoAccion(
     onClickBoton: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dimensiones = LocalDimensionesPantalla.current
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(FondoOled)
-            .padding(horizontal = 48.dp, vertical = 32.dp),
+            .padding(
+                horizontal = dimensiones.margenHorizontal,
+                vertical = dimensiones.margenVertical,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(
+            dimensiones.espaciadoSecciones,
+            Alignment.CenterVertically,
+        ),
     ) {
         Text(
             text = mensaje,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
             color = TextoClaro,
             textAlign = TextAlign.Center,
         )

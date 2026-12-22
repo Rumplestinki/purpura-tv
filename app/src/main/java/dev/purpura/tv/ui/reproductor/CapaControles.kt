@@ -42,6 +42,8 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.OpcionCalidad
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.escalar
 
 private val ScrimSuperior = Brush.verticalGradient(
     colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent),
@@ -81,12 +83,14 @@ fun CapaControles(
         }
     }
 
+    val dimensiones = LocalDimensionesPantalla.current
+
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(140.dp)
+                .height(dimensiones.altoScrimSuperior)
                 .background(ScrimSuperior),
         )
 
@@ -94,64 +98,71 @@ fun CapaControles(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(180.dp)
+                .height(dimensiones.altoScrimInferior)
                 .background(ScrimInferior),
         )
 
         Text(
             text = canal,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.escalar(dimensiones.escalaTitulos),
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(horizontal = 48.dp, vertical = 32.dp),
+                .padding(
+                    horizontal = dimensiones.margenHorizontal,
+                    vertical = dimensiones.margenVertical,
+                ),
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 48.dp, end = 48.dp, bottom = 36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            var botonEnfocado by remember { mutableStateOf(false) }
-            val colorFoco = MaterialTheme.colorScheme.primary
-            Button(
-                onClick = onAbrirListaCalidad,
-                colors = ButtonDefaults.colors(
-                    containerColor = if (botonEnfocado) colorFoco else FondoBotonInactivo,
-                    contentColor = Color.White,
-                    focusedContainerColor = colorFoco,
-                    focusedContentColor = Color.White,
+                .padding(
+                    horizontal = dimensiones.margenHorizontal,
+                    vertical = dimensiones.margenVertical,
                 ),
-                modifier = Modifier
-                    .focusRequester(focoBotonCalidad)
-                    .focusProperties {
-                        canFocus = !listaCalidadAbierta
-                    }
-                    .onFocusChanged { botonEnfocado = it.isFocused },
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.calidad_boton,
-                        etiquetaOpcion(calidadSeleccionada),
-                    ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (listaCalidadAbierta) {
+                ListaOpcionesCalidad(
+                    opciones = opciones,
+                    calidadSeleccionada = calidadSeleccionada,
+                    indiceSeleccionado = indiceSeleccionado,
+                    focoOpcionActual = focoOpcionActual,
+                    onSeleccionarCalidad = onSeleccionarCalidad,
                 )
             }
-        }
 
-        if (listaCalidadAbierta) {
-            ListaOpcionesCalidad(
-                opciones = opciones,
-                calidadSeleccionada = calidadSeleccionada,
-                indiceSeleccionado = indiceSeleccionado,
-                focoOpcionActual = focoOpcionActual,
-                onSeleccionarCalidad = onSeleccionarCalidad,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 48.dp, bottom = 104.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                var botonEnfocado by remember { mutableStateOf(false) }
+                val colorFoco = MaterialTheme.colorScheme.primary
+                Button(
+                    onClick = onAbrirListaCalidad,
+                    colors = ButtonDefaults.colors(
+                        containerColor = if (botonEnfocado) colorFoco else FondoBotonInactivo,
+                        contentColor = Color.White,
+                        focusedContainerColor = colorFoco,
+                        focusedContentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .focusRequester(focoBotonCalidad)
+                        .focusProperties {
+                            canFocus = !listaCalidadAbierta
+                        }
+                        .onFocusChanged { botonEnfocado = it.isFocused },
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.calidad_boton,
+                            etiquetaOpcion(calidadSeleccionada),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -165,10 +176,14 @@ private fun ListaOpcionesCalidad(
     onSeleccionarCalidad: (OpcionCalidad) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dimensiones = LocalDimensionesPantalla.current
     Surface(
         modifier = modifier
-            .widthIn(min = 240.dp, max = 320.dp)
-            .heightIn(max = 380.dp),
+            .widthIn(
+                min = dimensiones.anchoMinSelectorCalidad,
+                max = dimensiones.anchoMaxSelectorCalidad,
+            )
+            .heightIn(max = dimensiones.altoMaxSelectorCalidad),
         shape = RoundedCornerShape(12.dp),
         colors = SurfaceDefaults.colors(containerColor = FondoPanelCalidad),
     ) {
@@ -180,8 +195,10 @@ private fun ListaOpcionesCalidad(
         ) {
             Text(
                 text = stringResource(R.string.calidad_titulo_lista),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
                 color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
@@ -206,7 +223,11 @@ private fun ListaOpcionesCalidad(
                             if (indice == opciones.lastIndex) down = FocusRequester.Cancel
                         },
                     headlineContent = {
-                        Text(text = etiquetaOpcion(opcion))
+                        Text(
+                            text = etiquetaOpcion(opcion),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                     trailingContent = {
                         RadioButton(

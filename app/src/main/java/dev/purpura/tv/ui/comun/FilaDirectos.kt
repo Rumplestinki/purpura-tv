@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -37,6 +38,7 @@ fun FilaDirectos(
 ) {
     if (directos.isEmpty()) return
 
+    val dimensiones = LocalDimensionesPantalla.current
     val focosActivos = remember(directos) { mutableMapOf<String, FocusRequester>() }
     var ultimoLoginEnfocado by remember(directos) {
         mutableStateOf(directos.first().login)
@@ -49,10 +51,12 @@ fun FilaDirectos(
         Text(
             text = titulo,
             color = TextoClaro,
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
+            fontSize = (22f * dimensiones.escalaTitulos).sp,
+            lineHeight = (28f * dimensiones.escalaTitulos).sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 32.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = dimensiones.margenHorizontal),
         )
 
         LazyRow(
@@ -67,8 +71,8 @@ fun FilaDirectos(
                     }
                 }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(horizontal = dimensiones.margenHorizontal, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
         ) {
             itemsIndexed(
                 items = directos,

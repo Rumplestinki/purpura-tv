@@ -50,9 +50,11 @@ fun TarjetaDirecto(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dimensiones = LocalDimensionesPantalla.current
     val espectadoresTexto = formatearEspectadores(directo.espectadores)
     val iniciales = obtenerIniciales(directo.nombreVisible)
     val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
+    val tamanoIniciales = (dimensiones.anchoTarjeta * 0.28f).coerceIn(40.dp, 64.dp)
     val descripcion = stringResource(
         R.string.tarjeta_directo_descripcion,
         directo.nombreVisible,
@@ -65,7 +67,7 @@ fun TarjetaDirecto(
     Card(
         onClick = onClick,
         modifier = modifier
-            .width(248.dp)
+            .width(dimensiones.anchoTarjeta)
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
         shape = CardDefaults.shape(shape = formaTarjeta),
         colors = CardDefaults.colors(
@@ -90,7 +92,7 @@ fun TarjetaDirecto(
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(64.dp)
+                        .size(tamanoIniciales)
                         .background(FondoIniciales, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -117,26 +119,30 @@ fun TarjetaDirecto(
                     text = stringResource(R.string.insignia_en_vivo),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp)
+                        .padding(8.dp)
                         .background(RojoEnVivo, RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     color = Color.White,
                     fontSize = 12.sp,
                     lineHeight = 14.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
 
                 Text(
                     text = espectadoresTexto,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(10.dp)
+                        .padding(8.dp)
                         .background(FondoEspectadores, RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     color = TextoClaro,
                     fontSize = 13.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

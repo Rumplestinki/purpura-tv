@@ -24,6 +24,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import dev.purpura.tv.R
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -80,7 +81,7 @@ fun generarMatrizQr(
 fun CodigoQr(
     contenido: String,
     modifier: Modifier = Modifier,
-    tamano: Dp = 224.dp,
+    tamano: Dp = LocalDimensionesPantalla.current.tamanoQr,
     descripcion: String = stringResource(R.string.sesion_qr_descripcion),
 ) {
     val matriz = remember(contenido) {

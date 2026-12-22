@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -232,14 +233,32 @@ fun rememberDimensionesPantalla(): DimensionesPantalla {
     }
 }
 
+/** Convierte el tamaño de la pantalla en píxeles y la densidad a dp y calcula las medidas. */
+internal fun calcularDimensionesDesdePixeles(
+    anchoPx: Int,
+    altoPx: Int,
+    densidad: Float,
+): DimensionesPantalla {
+    val factor = densidad.coerceAtLeast(0.1f)
+    return calcularDimensionesPantalla(
+        ancho = (anchoPx / factor).dp,
+        alto = (altoPx / factor).dp,
+    )
+}
+
 @Composable
 fun ProveedorDimensionesPantalla(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val densidad = LocalDensity.current.density
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val dimensiones = remember(maxWidth, maxHeight) {
-            calcularDimensionesPantalla(ancho = maxWidth, alto = maxHeight)
+        // Al cambiar la densidad los píxeles son los mismos pero los dp no: se recalcula con
+        // píxeles y densidad como claves, no con maxWidth/maxHeight.
+        val anchoPx = constraints.maxWidth
+        val altoPx = constraints.maxHeight
+        val dimensiones = remember(anchoPx, altoPx, densidad) {
+            calcularDimensionesDesdePixeles(anchoPx = anchoPx, altoPx = altoPx, densidad = densidad)
         }
         CompositionLocalProvider(
             LocalDimensionesPantalla provides dimensiones,

@@ -253,6 +253,25 @@ class DimensionesPantallaTest {
     }
 
     @Test
+    fun mismosPixelesConOtraDensidadDanOtrasMedidas() {
+        // 1920x1080 px: Compacto (1,6) = 1200 dp, Normal (1,8) = 1066,7 dp, Grande (2,0) = 960 dp.
+        val compacto = calcularDimensionesDesdePixeles(1920, 1080, 1.6f)
+        val normal = calcularDimensionesDesdePixeles(1920, 1080, 1.8f)
+        val grande = calcularDimensionesDesdePixeles(1920, 1080, 2.0f)
+
+        assertEquals(1200f, compacto.anchoPantalla.value, 0.01f)
+        assertEquals(675f, compacto.altoPantalla.value, 0.01f)
+        assertEquals(1920f / 1.8f, normal.anchoPantalla.value, 0.01f)
+        assertEquals(1080f / 1.8f, normal.altoPantalla.value, 0.01f)
+        assertEquals(960f, grande.anchoPantalla.value, 0.01f)
+        assertEquals(540f, grande.altoPantalla.value, 0.01f)
+
+        // Volver a una densidad ya usada da exactamente las mismas medidas que la primera vez.
+        assertEquals(compacto, calcularDimensionesDesdePixeles(1920, 1080, 1.6f))
+        assertEquals(calcularDimensionesPantalla(960.dp, 540.dp), grande)
+    }
+
+    @Test
     fun caratulaBusquedaDentroDeLimitesYProporcion3A4() {
         escenarios.forEach { escenario ->
             val dim = calcularDimensionesPantalla(escenario.ancho, escenario.alto)

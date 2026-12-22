@@ -46,6 +46,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.TamanoInterfaz
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoApp
 import dev.purpura.tv.ui.theme.AcentoTenue
@@ -58,10 +59,13 @@ internal fun SeccionApariencia(
     focoCuenta: FocusRequester,
     focosColores: Map<AcentoApp, FocusRequester>,
     focoInterruptorOled: FocusRequester,
+    focosTamanos: Map<TamanoInterfaz, FocusRequester>,
     onSeleccionarAcento: (AcentoApp) -> Unit,
+    onSeleccionarTamano: (TamanoInterfaz) -> Unit,
     onCambiarFondoOled: (Boolean) -> Unit,
     focoAbajoOled: FocusRequester = FocusRequester.Cancel,
     onFocoColor: () -> Unit = {},
+    onFocoTamano: () -> Unit = {},
     onFocoOled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -130,7 +134,7 @@ internal fun SeccionApariencia(
                                         }
                                         .focusProperties {
                                             up = focoCuenta
-                                            down = focoInterruptorOled
+                                            down = focosTamanos.getValue(apariencia.tamanoInterfaz)
                                             if (indice > 0) {
                                                 left = focosColores.getValue(colores[indice - 1])
                                             }
@@ -146,12 +150,21 @@ internal fun SeccionApariencia(
                     }
                 }
 
+                FilaTamanoInterfaz(
+                    seleccionado = apariencia.tamanoInterfaz,
+                    focos = focosTamanos,
+                    focoArriba = focosColores.getValue(apariencia.acento),
+                    focoAbajo = focoInterruptorOled,
+                    onSeleccionar = onSeleccionarTamano,
+                    onEnfocado = onFocoTamano,
+                )
+
                 FilaInterruptor(
                     titulo = stringResource(R.string.apariencia_fondo_oled),
                     descripcion = stringResource(R.string.apariencia_fondo_oled_descripcion),
                     activado = apariencia.fondoNegroOled,
                     focoInterruptor = focoInterruptorOled,
-                    focoArriba = focosColores.getValue(apariencia.acento),
+                    focoArriba = focosTamanos.getValue(apariencia.tamanoInterfaz),
                     focoAbajo = focoAbajoOled,
                     maxLineasDescripcion = 2,
                     onAlternar = { onCambiarFondoOled(!apariencia.fondoNegroOled) },
@@ -159,6 +172,129 @@ internal fun SeccionApariencia(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FilaTamanoInterfaz(
+    seleccionado: TamanoInterfaz,
+    focos: Map<TamanoInterfaz, FocusRequester>,
+    focoArriba: FocusRequester,
+    focoAbajo: FocusRequester,
+    onSeleccionar: (TamanoInterfaz) -> Unit,
+    onEnfocado: () -> Unit,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    val opciones = TamanoInterfaz.entries
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.apariencia_tamano_menus),
+            style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            opciones.forEachIndexed { indice, tamano ->
+                key(tamano) {
+                    OpcionTamano(
+                        tamano = tamano,
+                        seleccionado = tamano == seleccionado,
+                        onClick = { onSeleccionar(tamano) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focos.getValue(tamano))
+                            .onFocusChanged { if (it.hasFocus) onEnfocado() }
+                            .focusProperties {
+                                up = focoArriba
+                                down = focoAbajo
+                                if (indice > 0) left = focos.getValue(opciones[indice - 1])
+                                right = if (indice < opciones.lastIndex) {
+                                    focos.getValue(opciones[indice + 1])
+                                } else {
+                                    FocusRequester.Cancel
+                                }
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpcionTamano(
+    tamano: TamanoInterfaz,
+    seleccionado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    val forma = RoundedCornerShape(12.dp)
+    val nombre = stringResource(nombreTamanoRes(tamano))
+    val estadoTexto = stringResource(
+        if (seleccionado) {
+            R.string.apariencia_acento_seleccionado
+        } else {
+            R.string.apariencia_acento_no_seleccionado
+        },
+    )
+
+    Surface(
+        selected = seleccionado,
+        onClick = onClick,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = nombre
+            stateDescription = estadoTexto
+            selected = seleccionado
+        },
+        shape = SelectableSurfaceDefaults.shape(shape = forma),
+        colors = SelectableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = AcentoTenue,
+            selectedContentColor = MaterialTheme.colorScheme.onBackground,
+            focusedContainerColor = MaterialTheme.colorScheme.background,
+            focusedContentColor = MaterialTheme.colorScheme.onBackground,
+            focusedSelectedContainerColor = AcentoTenue,
+            focusedSelectedContentColor = MaterialTheme.colorScheme.onBackground,
+        ),
+        scale = SelectableSurfaceDefaults.scale(focusedScale = 1.06f),
+        border = SelectableSurfaceDefaults.border(
+            selectedBorder = Border(
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary),
+                shape = forma,
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
+                shape = forma,
+            ),
+            focusedSelectedBorder = Border(
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
+                shape = forma,
+            ),
+        ),
+    ) {
+        Text(
+            text = nombre,
+            style = MaterialTheme.typography.bodyMedium.escalar(dimensiones.escalaTitulos),
+            fontWeight = if (seleccionado) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 14.dp),
+        )
     }
 }
 
@@ -297,4 +433,11 @@ internal fun nombreAcentoRes(acento: AcentoApp): Int = when (acento) {
     AcentoApp.VERDE -> R.string.apariencia_acento_verde
     AcentoApp.NARANJA -> R.string.apariencia_acento_naranja
     AcentoApp.ROSA -> R.string.apariencia_acento_rosa
+}
+
+@StringRes
+internal fun nombreTamanoRes(tamano: TamanoInterfaz): Int = when (tamano) {
+    TamanoInterfaz.COMPACTO -> R.string.apariencia_tamano_compacto
+    TamanoInterfaz.NORMAL -> R.string.apariencia_tamano_normal
+    TamanoInterfaz.GRANDE -> R.string.apariencia_tamano_grande
 }

@@ -24,6 +24,7 @@ import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.ui.avisos.AnfitrionAvisos
 import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorTamanoInterfazGuardado
 import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 
@@ -71,46 +72,48 @@ class CanalActivity : ComponentActivity() {
                     ),
                 )
 
-                ProveedorDimensionesPantalla {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        // Al abrirse con OK largo el dedo sigue pulsando OK: evitamos disparar «Ver directo».
-                        PantallaCanal(
-                            viewModel = viewModel,
-                            modifier = Modifier.ignorarOkHastaNuevaPulsacion(idCanal),
-                            onVerDirecto = { login ->
-                                startActivity(ReproductorActivity.intent(this@CanalActivity, login))
-                            },
-                            onVerVod = { vod ->
-                                val perfilCargado = (viewModel.estado.value.perfil as? EstadoPerfilCanal.Cargado)?.perfil
-                                val nombreCanal = perfilCargado?.nombreVisible?.ifBlank { perfilCargado.login }.orEmpty()
-                                startActivity(
-                                    ReproductorActivity.intent(
-                                        context = this@CanalActivity,
-                                        origen = OrigenStream.Vod(vod.id),
-                                        titulo = vod.titulo,
-                                        canal = nombreCanal,
-                                        miniaturaUrl = vod.miniaturaUrl,
-                                    ),
-                                )
-                            },
-                            onVerClip = { clip ->
-                                startActivity(
-                                    ReproductorActivity.intent(
-                                        context = this@CanalActivity,
-                                        origen = OrigenStream.Clip(clip.id),
-                                        titulo = clip.titulo,
-                                    ),
-                                )
-                            },
-                            onIrAAjustes = {
-                                setResult(
-                                    RESULT_OK,
-                                    Intent().putExtra(EXTRA_IR_A_AJUSTES, true),
-                                )
-                                finish()
-                            },
-                        )
-                        TarjetaAvisoDirecto(aviso = avisoVisible)
+                ProveedorTamanoInterfazGuardado {
+                    ProveedorDimensionesPantalla {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Al abrirse con OK largo el dedo sigue pulsando OK: evitamos disparar «Ver directo».
+                            PantallaCanal(
+                                viewModel = viewModel,
+                                modifier = Modifier.ignorarOkHastaNuevaPulsacion(idCanal),
+                                onVerDirecto = { login ->
+                                    startActivity(ReproductorActivity.intent(this@CanalActivity, login))
+                                },
+                                onVerVod = { vod ->
+                                    val perfilCargado = (viewModel.estado.value.perfil as? EstadoPerfilCanal.Cargado)?.perfil
+                                    val nombreCanal = perfilCargado?.nombreVisible?.ifBlank { perfilCargado.login }.orEmpty()
+                                    startActivity(
+                                        ReproductorActivity.intent(
+                                            context = this@CanalActivity,
+                                            origen = OrigenStream.Vod(vod.id),
+                                            titulo = vod.titulo,
+                                            canal = nombreCanal,
+                                            miniaturaUrl = vod.miniaturaUrl,
+                                        ),
+                                    )
+                                },
+                                onVerClip = { clip ->
+                                    startActivity(
+                                        ReproductorActivity.intent(
+                                            context = this@CanalActivity,
+                                            origen = OrigenStream.Clip(clip.id),
+                                            titulo = clip.titulo,
+                                        ),
+                                    )
+                                },
+                                onIrAAjustes = {
+                                    setResult(
+                                        RESULT_OK,
+                                        Intent().putExtra(EXTRA_IR_A_AJUSTES, true),
+                                    )
+                                    finish()
+                                },
+                            )
+                            TarjetaAvisoDirecto(aviso = avisoVisible)
+                        }
                     }
                 }
             }

@@ -48,6 +48,8 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.progreso.ProgresoVod
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -75,6 +77,14 @@ internal fun FilaContinuarViendo(
     var ultimoIdEnfocado by remember {
         mutableStateOf(ultimoIdInicial ?: progresos.first().idVod)
     }
+    val restaurador = LocalRestauradorFoco.current
+    val clavesVods = remember(progresos) { progresos.map { it.idVod } }
+    RegistrarFilaFoco(
+        fila = FilaInicio.CONTINUAR_VIENDO.name,
+        orden = FilaInicio.CONTINUAR_VIENDO.ordinal,
+        claves = clavesVods,
+        foco = { id -> focosTarjetas[id] },
+    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -144,6 +154,7 @@ internal fun FilaContinuarViendo(
                     modifier = Modifier.onFocusChanged { estado ->
                         if (estado.hasFocus) {
                             ultimoIdEnfocado = progreso.idVod
+                            restaurador?.recordar(FilaInicio.CONTINUAR_VIENDO.name, progreso.idVod, indice)
                             onTarjetaEnfocada(progreso)
                         }
                     },

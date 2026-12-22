@@ -44,10 +44,20 @@ fun FilaDirectos(
     focosTarjetas: MutableMap<String, FocusRequester> = remember { mutableMapOf() },
     onTarjetaEnfocada: (Directo) -> Unit = {},
     ultimoLoginInicial: String? = null,
+    idFilaFoco: String = "fila_directos",
+    ordenFilaFoco: Int = 0,
 ) {
     if (directos.isEmpty()) return
 
     val dimensiones = LocalDimensionesPantalla.current
+    val restaurador = LocalRestauradorFoco.current
+    val clavesDirectos = remember(directos) { directos.map { it.login } }
+    RegistrarFilaFoco(
+        fila = idFilaFoco,
+        orden = ordenFilaFoco,
+        claves = clavesDirectos,
+        foco = { login -> focosTarjetas[login] },
+    )
     var ultimoLoginEnfocado by remember {
         mutableStateOf(ultimoLoginInicial ?: directos.first().login)
     }
@@ -119,6 +129,7 @@ fun FilaDirectos(
                     modifier = Modifier.onFocusChanged { estado ->
                         if (estado.hasFocus) {
                             ultimoLoginEnfocado = directo.login
+                            restaurador?.recordar(idFilaFoco, directo.login, indice)
                             onTarjetaEnfocada(directo)
                         }
                     },

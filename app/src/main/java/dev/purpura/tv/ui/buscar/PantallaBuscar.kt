@@ -83,6 +83,8 @@ import dev.purpura.tv.datos.helix.CanalBusqueda
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.explorar.TarjetaCategoria
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -90,6 +92,13 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+
+private const val FILA_CAMPO_BUSQUEDA = "buscar_campo"
+private const val CLAVE_CAMPO_BUSQUEDA = "campo"
+private val CLAVES_CAMPO_BUSQUEDA = listOf(CLAVE_CAMPO_BUSQUEDA)
+private const val FILA_RECIENTES_BUSQUEDA = "buscar_recientes"
+private const val FILA_CANALES_BUSQUEDA = "buscar_canales"
+private const val FILA_CATEGORIAS_BUSQUEDA = "buscar_categorias"
 
 private val BordeCampoReposo = Color(0xFF2D2D38)
 private val FondoChipReciente = Color(0xFF191922)
@@ -337,6 +346,13 @@ private fun BarraBusqueda(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var campoEnfocado by remember { mutableStateOf(false) }
+    val restaurador = LocalRestauradorFoco.current
+    RegistrarFilaFoco(
+        fila = FILA_CAMPO_BUSQUEDA,
+        orden = 0,
+        claves = CLAVES_CAMPO_BUSQUEDA,
+        foco = { focoCampo },
+    )
     var valorTexto by remember {
         mutableStateOf(TextFieldValue(text = consulta, selection = TextRange(consulta.length)))
     }
@@ -371,7 +387,10 @@ private fun BarraBusqueda(
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focoCampo)
-                .onFocusChanged { campoEnfocado = it.isFocused }
+                .onFocusChanged {
+                    campoEnfocado = it.isFocused
+                    if (it.isFocused) restaurador?.recordar(FILA_CAMPO_BUSQUEDA, CLAVE_CAMPO_BUSQUEDA, 0)
+                }
                 .onPreviewKeyEvent { evento ->
                     if (evento.type != KeyEventType.KeyDown) {
                         return@onPreviewKeyEvent false
@@ -525,6 +544,13 @@ private fun ContenidoInicialBuscar(
     val formaChip = RoundedCornerShape(20.dp)
     val focosChips = remember(recientes) { mutableMapOf<String, FocusRequester>() }
     var ultimoChipEnfocado by remember(recientes) { mutableStateOf(recientes.first()) }
+    val restaurador = LocalRestauradorFoco.current
+    RegistrarFilaFoco(
+        fila = FILA_RECIENTES_BUSQUEDA,
+        orden = 1,
+        claves = recientes,
+        foco = { termino -> focosChips[termino] },
+    )
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -575,6 +601,7 @@ private fun ContenidoInicialBuscar(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             ultimoChipEnfocado = termino
+                            restaurador?.recordar(FILA_RECIENTES_BUSQUEDA, termino, indice)
                         }
                     },
                 ) {
@@ -665,6 +692,14 @@ private fun FilaCanalesBusqueda(
     val estadoLista = rememberLazyListState()
     val focosActivos = remember(canales) { mutableMapOf<String, FocusRequester>() }
     var ultimoIdEnfocado by remember(canales) { mutableStateOf(canales.first().id) }
+    val restaurador = LocalRestauradorFoco.current
+    val clavesCanales = remember(canales) { canales.map { it.id } }
+    RegistrarFilaFoco(
+        fila = FILA_CANALES_BUSQUEDA,
+        orden = 1,
+        claves = clavesCanales,
+        foco = { id -> focosActivos[id] },
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -716,6 +751,7 @@ private fun FilaCanalesBusqueda(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             ultimoIdEnfocado = canal.id
+                            restaurador?.recordar(FILA_CANALES_BUSQUEDA, canal.id, indice)
                         }
                     },
                 ) {
@@ -741,6 +777,14 @@ private fun FilaCategoriasBusqueda(
     val anchoCategoria = dimensiones.anchoCategoriaBusqueda
     val focosActivos = remember(categorias) { mutableMapOf<String, FocusRequester>() }
     var ultimoIdEnfocado by remember(categorias) { mutableStateOf(categorias.first().id) }
+    val restaurador = LocalRestauradorFoco.current
+    val clavesCategorias = remember(categorias) { categorias.map { it.id } }
+    RegistrarFilaFoco(
+        fila = FILA_CATEGORIAS_BUSQUEDA,
+        orden = 2,
+        claves = clavesCategorias,
+        foco = { id -> focosActivos[id] },
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -796,6 +840,7 @@ private fun FilaCategoriasBusqueda(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             ultimoIdEnfocado = categoria.id
+                            restaurador?.recordar(FILA_CATEGORIAS_BUSQUEDA, categoria.id, indice)
                         }
                     },
                 ) {

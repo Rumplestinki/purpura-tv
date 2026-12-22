@@ -415,6 +415,8 @@ private fun FilaDirectosInicio(
             listState = listState,
             focosTarjetas = focosTarjetas,
             ultimoLoginInicial = estadoFoco.ultimoIdPorFila[fila],
+            idFilaFoco = fila.name,
+            ordenFilaFoco = fila.ordinal,
             onTarjetaEnfocada = { directo ->
                 estadoFoco.registrarTarjetaEnfocada(fila = fila, id = directo.login)
             },

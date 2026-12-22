@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +59,8 @@ import dev.purpura.tv.player.mosaico.CanalMosaico
 import dev.purpura.tv.player.mosaico.CapacidadDispositivo
 import dev.purpura.tv.player.mosaico.PreferenciasMosaico
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.formatearEspectadores
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -70,6 +73,11 @@ import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 import dev.purpura.tv.ui.theme.TextoSobreAcento
 import kotlinx.coroutines.launch
+
+private const val FILA_BOTON_VER_MOSAICO = "seleccion_mosaico_boton_ver"
+private const val CLAVE_BOTON_VER_MOSAICO = "boton_ver"
+private val CLAVES_BOTON_VER_MOSAICO = listOf(CLAVE_BOTON_VER_MOSAICO)
+private const val FILA_TARJETAS_MOSAICO = "seleccion_mosaico_tarjetas"
 
 private val FondoTarjetaSeleccion = Color(0xFF0A0A0D)
 private val FondoEspectadores = Color(0xCC000000)
@@ -142,6 +150,22 @@ fun PantallaSeleccionMosaico(
     focoInicial: FocusRequester = remember { FocusRequester() },
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val restaurador = LocalRestauradorFoco.current
+    val focoBotonVer = remember { FocusRequester() }
+    val focosTarjetas = remember { mutableMapOf<String, FocusRequester>() }
+    val clavesTarjetas = remember(estado.directos) { estado.directos.map { it.login } }
+    RegistrarFilaFoco(
+        fila = FILA_BOTON_VER_MOSAICO,
+        orden = 0,
+        claves = CLAVES_BOTON_VER_MOSAICO,
+        foco = { focoBotonVer },
+    )
+    RegistrarFilaFoco(
+        fila = FILA_TARJETAS_MOSAICO,
+        orden = 1,
+        claves = clavesTarjetas,
+        foco = { login -> focosTarjetas[login] },
+    )
 
     Column(
         modifier = modifier
@@ -221,6 +245,13 @@ fun PantallaSeleccionMosaico(
                 Button(
                     onClick = onConfirmarMosaico,
                     enabled = estado.puedeVerMosaico,
+                    modifier = Modifier
+                        .focusRequester(focoBotonVer)
+                        .onFocusChanged { estadoFoco ->
+                            if (estadoFoco.isFocused) {
+                                restaurador?.recordar(FILA_BOTON_VER_MOSAICO, CLAVE_BOTON_VER_MOSAICO, 0)
+                            }
+                        },
                     colors = ButtonDefaults.colors(
                         containerColor = AcentoPurpura,
                         contentColor = TextoSobreAcento,
@@ -266,16 +297,31 @@ fun PantallaSeleccionMosaico(
                     key = { _, directo -> directo.login },
                 ) { indice, directo ->
                     val posicion = estado.posicionSeleccion(directo.login)
-                    TarjetaSeleccionMosaico(
-                        directo = directo,
-                        posicionSeleccion = posicion,
-                        onClick = { onAlternarSeleccion(directo.login) },
-                        modifier = if (indice == 0) {
-                            Modifier.focusRequester(focoInicial)
-                        } else {
-                            Modifier
+                    val focoTarjeta = remember(directo.login, indice == 0, focoInicial) {
+                        if (indice == 0) focoInicial else FocusRequester()
+                    }
+                    DisposableEffect(directo.login, focoTarjeta) {
+                        focosTarjetas[directo.login] = focoTarjeta
+                        onDispose {
+                            if (focosTarjetas[directo.login] === focoTarjeta) {
+                                focosTarjetas.remove(directo.login)
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.onFocusChanged { estadoFoco ->
+                            if (estadoFoco.hasFocus) {
+                                restaurador?.recordar(FILA_TARJETAS_MOSAICO, directo.login, indice)
+                            }
                         },
-                    )
+                    ) {
+                        TarjetaSeleccionMosaico(
+                            directo = directo,
+                            posicionSeleccion = posicion,
+                            onClick = { onAlternarSeleccion(directo.login) },
+                            modifier = Modifier.focusRequester(focoTarjeta),
+                        )
+                    }
                 }
             }
         }

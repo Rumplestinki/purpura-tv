@@ -68,6 +68,8 @@ import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
@@ -78,6 +80,7 @@ import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val FondoTarjetaCategoria = Color(0xFF0A0A0D)
+private const val FILA_CATEGORIAS = "explorar_categorias"
 
 @Composable
 fun PantallaExplorar(
@@ -259,6 +262,14 @@ private fun ContenidoExplorar(
 
     val focosActivos = remember { mutableMapOf<String, FocusRequester>() }
     var algunaTarjetaConFoco by remember { mutableStateOf(false) }
+    val restaurador = LocalRestauradorFoco.current
+    val clavesCategorias = remember(estado.categorias) { estado.categorias.map { it.id } }
+    RegistrarFilaFoco(
+        fila = FILA_CATEGORIAS,
+        orden = 0,
+        claves = clavesCategorias,
+        foco = { id -> focosActivos[id] },
+    )
 
     val focoEnMenuAlRestaurar = remember(idCategoriaParaRestaurarFoco) {
         Snapshot.withoutReadObservation { focoEnMenu() }
@@ -351,6 +362,7 @@ private fun ContenidoExplorar(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             algunaTarjetaConFoco = true
+                            restaurador?.recordar(FILA_CATEGORIAS, categoria.id, indice)
                             val umbralUltimaFila = (estado.categorias.size - columnas).coerceAtLeast(0)
                             if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {
                                 onCargarMas()

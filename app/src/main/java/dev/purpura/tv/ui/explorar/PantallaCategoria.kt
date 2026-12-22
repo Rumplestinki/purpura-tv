@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,11 +42,15 @@ import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.TarjetaDirecto
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+
+private const val FILA_DIRECTOS_CATEGORIA = "categoria_directos"
 
 @Composable
 fun PantallaCategoria(
@@ -259,6 +264,16 @@ private fun ContenidoDirectosCategoria(
         return
     }
 
+    val restaurador = LocalRestauradorFoco.current
+    val focosTarjetas = remember { mutableMapOf<String, FocusRequester>() }
+    val clavesDirectos = remember(estado.directos) { estado.directos.map { it.login } }
+    RegistrarFilaFoco(
+        fila = FILA_DIRECTOS_CATEGORIA,
+        orden = 0,
+        claves = clavesDirectos,
+        foco = { login -> focosTarjetas[login] },
+    )
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val anchoInteriorDp = (maxWidth.value - dimensiones.margenHorizontal.value * 2f)
             .coerceAtLeast(0f)
@@ -290,10 +305,19 @@ private fun ContenidoDirectosCategoria(
                 val focoTarjeta = remember(directo.login, indice == 0, focoInicial) {
                     if (indice == 0) focoInicial else FocusRequester()
                 }
+                DisposableEffect(directo.login, focoTarjeta) {
+                    focosTarjetas[directo.login] = focoTarjeta
+                    onDispose {
+                        if (focosTarjetas[directo.login] === focoTarjeta) {
+                            focosTarjetas.remove(directo.login)
+                        }
+                    }
+                }
                 Box(
                     contentAlignment = Alignment.TopStart,
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
+                            restaurador?.recordar(FILA_DIRECTOS_CATEGORIA, directo.login, indice)
                             val umbralUltimaFila = (estado.directos.size - columnas).coerceAtLeast(0)
                             if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {
                                 onCargarMas()

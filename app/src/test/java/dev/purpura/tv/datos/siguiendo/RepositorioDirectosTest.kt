@@ -430,6 +430,127 @@ class RepositorioDirectosTest {
         )
 
         assertTrue(repo.cargar() is EstadoSiguiendo.Error)
+        assertNull(repo.ultimosSeguidos.value)
+    }
+
+    @Test
+    fun cargarActualizaUltimosSeguidosAlTerminarEnListoSinCambiarRetorno() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "u42"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        )
+        val helix = HelixFalso(
+            respuestaSeguidos = { _, _ ->
+                ResultadoHelix.Ok(
+                    PaginaDirectos(
+                        directos = listOf(
+                            directo("canal_bajo", 200, "https://img.example/bajo.jpg"),
+                            directo("canal_alto", 5_400, "https://img.example/alto.jpg"),
+                        ),
+                        cursorSiguiente = null,
+                    ),
+                )
+            },
+            respuestaPopulares = { _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("popular", 9_000)), null))
+            },
+        )
+        val ahoraMs = 600_000L
+        val repo = RepositorioDirectos(
+            proveedorSesion = proveedor,
+            fuenteHelix = helix,
+            ahoraMs = { ahoraMs },
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+        val instantanea = repo.ultimosSeguidos.value
+
+        assertEquals(listOf("canal_alto", "canal_bajo"), resultado.enVivo.map { it.login })
+        assertEquals(listOf("popular"), resultado.recomendados.map { it.login })
+        assertEquals("u42", instantanea?.userId)
+        assertEquals(ahoraMs, instantanea?.tomadaEnMs)
+        assertEquals(resultado.enVivo, instantanea?.enVivo)
+    }
+
+    @Test
+    fun refrescarSeguidosNoPidePopularesYPublicaEnUltimosSeguidosConPaginacionYRenovacion401() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "u99"),
+            tokens = ArrayDeque(listOf("token_viejo", "token_nuevo")),
+        )
+        val cursores = mutableListOf<String?>()
+        var llamadasPopulares = 0
+        val fuente = object : FuenteDirectosHelix {
+            override suspend fun directosSeguidos(
+                accessToken: String,
+                userId: String,
+                cursor: String?,
+            ): ResultadoHelix<PaginaDirectos> {
+                if (accessToken == "token_viejo") return ResultadoHelix.NoAutorizado
+                cursores += cursor
+                return when (cursor) {
+                    null -> ResultadoHelix.Ok(PaginaDirectos(listOf(directo("uno", 300)), "c2"))
+                    else -> ResultadoHelix.Ok(PaginaDirectos(listOf(directo("dos", 900)), null))
+                }
+            }
+
+            override suspend fun directosPopulares(accessToken: String): ResultadoHelix<PaginaDirectos> {
+                llamadasPopulares++
+                return ResultadoHelix.Ok(PaginaDirectos(emptyList(), null))
+            }
+        }
+        val ahoraMs = 1_200_000L
+        val repo = RepositorioDirectos(
+            proveedorSesion = proveedor,
+            fuenteHelix = fuente,
+            ahoraMs = { ahoraMs },
+        )
+
+        repo.refrescarSeguidos()
+
+        val instantanea = repo.ultimosSeguidos.value
+        assertEquals(0, llamadasPopulares)
+        assertEquals(2, proveedor.solicitudesToken)
+        assertEquals(listOf(null, "c2"), cursores)
+        assertEquals("u99", instantanea?.userId)
+        assertEquals(ahoraMs, instantanea?.tomadaEnMs)
+        assertEquals(listOf("dos", "uno"), instantanea?.enVivo?.map { it.login })
+    }
+
+    @Test
+    fun refrescarSeguidosNoPublicaNadaSiFalla() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "u1"),
+            tokens = ArrayDeque(listOf("token_ok", "token_ok")),
+        )
+        var fallar = false
+        val helix = HelixFalso(
+            respuestaSeguidos = { _, _ ->
+                if (fallar) {
+                    ResultadoHelix.Error("Fallo de red")
+                } else {
+                    ResultadoHelix.Ok(PaginaDirectos(listOf(directo("previo", 500)), null))
+                }
+            },
+            respuestaPopulares = { _ -> error("No debe pedir populares") },
+        )
+        var reloj = 600_000L
+        val repo = RepositorioDirectos(
+            proveedorSesion = proveedor,
+            fuenteHelix = helix,
+            ahoraMs = { reloj },
+        )
+
+        repo.refrescarSeguidos()
+        val previa = repo.ultimosSeguidos.value
+        assertEquals(listOf("previo"), previa?.enVivo?.map { it.login })
+
+        fallar = true
+        reloj = 900_000L
+        repo.refrescarSeguidos()
+
+        assertEquals(previa, repo.ultimosSeguidos.value)
+        assertEquals(0, helix.llamadasPopulares)
     }
 
     private fun directo(

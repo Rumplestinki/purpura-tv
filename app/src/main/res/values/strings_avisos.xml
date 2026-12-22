@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aviso_directo_en_vivo">%1$s está en directo</string>
+    <plurals name="aviso_directo_en_vivo_varios">
+        <item quantity="one">%1$s y %2$d más están en directo</item>
+        <item quantity="other">%1$s y %2$d más están en directo</item>
+    </plurals>
+    <string name="aviso_directo_ayuda_ok">Mantén OK para verlo</string>
+</resources>

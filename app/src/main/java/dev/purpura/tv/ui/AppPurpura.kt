@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,6 +45,7 @@ import dev.purpura.tv.ui.buscar.PantallaBuscar
 import dev.purpura.tv.ui.canal.CanalViewModel
 import dev.purpura.tv.ui.canal.EstadoPerfilCanal
 import dev.purpura.tv.ui.canal.PantallaCanal
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.rememberAlmacenViewModelTemporal
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
@@ -128,6 +130,7 @@ fun AppPurpura(
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
+        val dimensiones = LocalDimensionesPantalla.current
         val colorScrim = MaterialTheme.colorScheme.surface
         val degradadoMenu = remember(colorScrim) {
             Brush.horizontalGradient(
@@ -168,6 +171,7 @@ fun AppPurpura(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(start = dimensiones.anchoMenuCerrado)
                         .focusRequester(focoGrupoContenido)
                         .focusRestorer(focoContenidoInicial)
                         .focusGroup(),

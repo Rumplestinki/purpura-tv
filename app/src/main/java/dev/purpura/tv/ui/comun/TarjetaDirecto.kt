@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -46,6 +47,10 @@ private val FondoTarjeta = Color(0xFF0A0A0D)
 private val RojoEnVivo = Color(0xFFE91916)
 private val FondoEspectadores = Color(0xCC000000)
 
+private val EstiloPlataformaSinPadding = PlatformTextStyle(
+    includeFontPadding = false,
+)
+
 private val EstiloAltoLineaFijo = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Center,
     trim = LineHeightStyle.Trim.None,
@@ -56,6 +61,7 @@ private val EstiloNombreDirecto = TextStyle(
     fontSize = 16.sp,
     lineHeight = 22.sp,
     fontWeight = FontWeight.SemiBold,
+    platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
 )
 
@@ -63,6 +69,7 @@ private val EstiloTituloDirecto = TextStyle(
     fontSize = 15.sp,
     lineHeight = 21.sp,
     fontWeight = FontWeight.Normal,
+    platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
 )
 
@@ -70,6 +77,7 @@ private val EstiloCategoriaDirecto = TextStyle(
     fontSize = 14.sp,
     lineHeight = 20.sp,
     fontWeight = FontWeight.Normal,
+    platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
 )
 

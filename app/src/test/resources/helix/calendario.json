@@ -1,0 +1,86 @@
+{
+  "data": {
+    "segments": [
+      {
+        "id": "fin-de-vacaciones",
+        "start_time": "2027-01-02T00:00:00Z",
+        "end_time": "2027-01-02T02:00:00Z",
+        "title": "",
+        "canceled_until": null,
+        "category": { "id": "26936", "name": "Music" },
+        "is_recurring": true
+      },
+      {
+        "id": "en-curso",
+        "start_time": "2026-12-22T11:00:00Z",
+        "end_time": "2026-12-22T14:00:00Z",
+        "title": "Directo en curso",
+        "canceled_until": null,
+        "category": { "id": "509658", "name": "Just Chatting" },
+        "is_recurring": false
+      },
+      {
+        "id": "sin-fin-ni-categoria",
+        "start_time": "2026-12-23T20:00:00Z",
+        "end_time": null,
+        "title": "Sin duración",
+        "canceled_until": null,
+        "category": null,
+        "is_recurring": false
+      },
+      {
+        "id": "cancelado",
+        "start_time": "2026-12-24T18:00:00Z",
+        "end_time": "2026-12-24T20:00:00Z",
+        "title": "Cancelado",
+        "canceled_until": "2026-12-24T20:00:00Z",
+        "category": null,
+        "is_recurring": true
+      },
+      {
+        "id": "terminado",
+        "start_time": "2026-12-22T08:00:00Z",
+        "end_time": "2026-12-22T12:00:00Z",
+        "title": "Terminado",
+        "canceled_until": null,
+        "category": null,
+        "is_recurring": false
+      },
+      {
+        "id": "sin-fin-empezado",
+        "start_time": "2026-12-22T10:00:00Z",
+        "end_time": null,
+        "title": "Empezado sin duración",
+        "canceled_until": null,
+        "category": null,
+        "is_recurring": false
+      },
+      {
+        "id": "fecha-ilegible",
+        "start_time": "mañana por la tarde",
+        "end_time": null,
+        "title": "Fecha rota",
+        "canceled_until": null,
+        "category": null,
+        "is_recurring": false
+      },
+      {
+        "id": "en-vacaciones",
+        "start_time": "2026-12-28T18:00:00Z",
+        "end_time": "2026-12-28T20:00:00Z",
+        "title": "Durante las vacaciones",
+        "canceled_until": null,
+        "category": null,
+        "is_recurring": true
+      }
+    ],
+    "broadcaster_id": "83232866",
+    "broadcaster_name": "Canal Ejemplo",
+    "broadcaster_login": "canal_ejemplo",
+    "vacation": {
+      "start_time": "2026-12-27T00:00:00Z",
+      "end_time": "2027-01-02T00:00:00Z"
+    }
+  },
+  "pagination": {}
+}

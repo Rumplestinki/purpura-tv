@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ClienteHelixTest {
@@ -727,6 +728,90 @@ class ClienteHelixTest {
         assertEquals(ResultadoHelix.NoAutorizado, cliente.listarVods(TOKEN_PRUEBA, "83232866"))
         assertEquals(ResultadoHelix.NoAutorizado, cliente.listarClips(TOKEN_PRUEBA, "83232866"))
     }
+
+    @Test
+    fun listarProximosFiltraYOrdenaElCalendario() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/calendario.json")))
+
+        val resultado = clienteCalendario().listarProximos(TOKEN_PRUEBA, "83232866")
+
+        // Fuera: cancelado, terminado, sin fin ya empezado, fecha ilegible y dentro de vacaciones.
+        assertEquals(
+            ResultadoHelix.Ok(
+                listOf(
+                    DirectoProgramado(
+                        id = "en-curso",
+                        inicio = Instant.parse("2026-12-22T11:00:00Z"),
+                        fin = Instant.parse("2026-12-22T14:00:00Z"),
+                        titulo = "Directo en curso",
+                        categoria = "Just Chatting",
+                    ),
+                    DirectoProgramado(
+                        id = "sin-fin-ni-categoria",
+                        inicio = Instant.parse("2026-12-23T20:00:00Z"),
+                        fin = null,
+                        titulo = "Sin duración",
+                        categoria = "",
+                    ),
+                    DirectoProgramado(
+                        id = "fin-de-vacaciones",
+                        inicio = Instant.parse("2027-01-02T00:00:00Z"),
+                        fin = Instant.parse("2027-01-02T02:00:00Z"),
+                        titulo = "",
+                        categoria = "Music",
+                    ),
+                ),
+            ),
+            resultado,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("/helix/schedule", peticion.url.encodedPath)
+        assertEquals("83232866", peticion.url.queryParameter("broadcaster_id"))
+        assertEquals("10", peticion.url.queryParameter("first"))
+        assertEquals("Bearer $TOKEN_PRUEBA", peticion.headers["Authorization"])
+    }
+
+    @Test
+    fun listarProximosSinSegmentosOCon404DevuelveListaVacia() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = """{"data":{"segments":null,"vacation":null}}"""))
+        servidor.enqueue(MockResponse(code = 404, body = """{"status":404}"""))
+        val cliente = clienteCalendario()
+
+        assertEquals(
+            ResultadoHelix.Ok(emptyList<DirectoProgramado>()),
+            cliente.listarProximos(TOKEN_PRUEBA, "83232866"),
+        )
+        assertEquals(
+            ResultadoHelix.Ok(emptyList<DirectoProgramado>()),
+            cliente.listarProximos(TOKEN_PRUEBA, "83232866"),
+        )
+    }
+
+    @Test
+    fun el404SigueSiendoErrorEnLasDemasConsultas() = runTest {
+        servidor.enqueue(MockResponse(code = 404))
+
+        assertTrue(crearCliente().listarVods(TOKEN_PRUEBA, "83232866") is ResultadoHelix.Error)
+    }
+
+    @Test
+    fun listarProximosPropaga401YErrores() = runTest {
+        servidor.enqueue(MockResponse(code = 401, body = leerRecurso("helix/error_401.json")))
+        servidor.enqueue(MockResponse(code = 500))
+        servidor.enqueue(MockResponse(code = 200, body = "no es json"))
+        val cliente = clienteCalendario()
+
+        assertEquals(ResultadoHelix.NoAutorizado, cliente.listarProximos(TOKEN_PRUEBA, "83232866"))
+        assertTrue(cliente.listarProximos(TOKEN_PRUEBA, "83232866") is ResultadoHelix.Error)
+        assertTrue(cliente.listarProximos(TOKEN_PRUEBA, "83232866") is ResultadoHelix.Error)
+        assertTrue(cliente.listarProximos(TOKEN_PRUEBA, "id-malo") is ResultadoHelix.Error)
+        assertEquals(3, servidor.requestCount)
+    }
+
+    private fun clienteCalendario() = crearCliente(
+        relojSegundos = { Instant.parse("2026-12-22T12:00:00Z").epochSecond },
+    )
 
     @Test
     fun formatearDuracionHelixConvierteCorrectamenteYRechazaInvalidos() {

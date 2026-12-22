@@ -13,6 +13,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 
 class ClienteHelix internal constructor(
@@ -285,6 +288,29 @@ class ClienteHelix internal constructor(
         return consultarHelix(url, accessToken, ::decodificarPaginaClips)
     }
 
+    /** Directos por venir o en curso, por fecha. Un canal sin calendario (404) da una lista vacía. */
+    suspend fun listarProximos(
+        accessToken: String,
+        idCanal: String,
+    ): ResultadoHelix<List<DirectoProgramado>> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val url = construirUrl("schedule")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .addQueryParameter("first", LIMITE_PROXIMOS.toString())
+            .build()
+
+        return consultarHelix(
+            url = url,
+            accessToken = accessToken,
+            siNoExiste = ResultadoHelix.Ok(emptyList()),
+            decodificar = ::decodificarCalendario,
+        )
+    }
+
     private fun validarConsultaBusqueda(consulta: String): String? {
         val limpia = consulta.trim()
         return limpia.takeIf { it.length in LONGITUD_MIN_CONSULTA..LONGITUD_MAX_CONSULTA }
@@ -304,6 +330,7 @@ class ClienteHelix internal constructor(
         url: HttpUrl,
         accessToken: String,
         decodificar: (String) -> ResultadoHelix<T>,
+        siNoExiste: ResultadoHelix<T>? = null,
     ): ResultadoHelix<T> = withContext(Dispatchers.IO) {
         val peticion = Request.Builder()
             .url(url)
@@ -325,6 +352,10 @@ class ClienteHelix internal constructor(
             429 -> return@withContext ResultadoHelix.LimiteExcedido(
                 reintentarEnSeg = calcularReintentarEnSeg(respuesta.ratelimitReset),
             )
+        }
+
+        if (respuesta.codigo == 404 && siNoExiste != null) {
+            return@withContext siNoExiste
         }
 
         if (respuesta.codigo !in 200..299) {
@@ -471,6 +502,56 @@ class ClienteHelix internal constructor(
                 cursorSiguiente = cursorSiguiente,
             ),
         )
+    }
+
+    private fun decodificarCalendario(cuerpo: String): ResultadoHelix<List<DirectoProgramado>> {
+        val dto = try {
+            json.decodeFromString<RespuestaCalendarioHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val ahora = Instant.ofEpochSecond(relojSegundos())
+        val inicioVacaciones = leerInstante(dto.data?.vacation?.startTime)
+        val finVacaciones = leerInstante(dto.data?.vacation?.endTime)
+        val proximos = dto.data?.segments.orEmpty()
+            .filter { it.canceledUntil.isNullOrBlank() }
+            .mapNotNull { it.aDirectoProgramado() }
+            // Sin hora de fin no se sabe si sigue en curso: solo cuenta mientras no haya empezado.
+            .filter { (it.fin ?: it.inicio) > ahora }
+            .filterNot {
+                inicioVacaciones != null && finVacaciones != null &&
+                    it.inicio >= inicioVacaciones && it.inicio < finVacaciones
+            }
+            .distinctBy { it.id }
+            .sortedBy { it.inicio }
+        return ResultadoHelix.Ok(proximos)
+    }
+
+    private fun SegmentoCalendarioHelixDto.aDirectoProgramado(): DirectoProgramado? {
+        val idLimpio = id?.trim().orEmpty()
+        val inicio = leerInstante(startTime)
+        if (idLimpio.isEmpty() || inicio == null) return null
+
+        return DirectoProgramado(
+            id = idLimpio,
+            inicio = inicio,
+            fin = leerInstante(endTime),
+            titulo = title?.trim().orEmpty(),
+            categoria = category?.name?.trim().orEmpty(),
+        )
+    }
+
+    private fun leerInstante(texto: String?): Instant? {
+        val limpio = texto?.trim().orEmpty()
+        if (limpio.isEmpty()) return null
+        return try {
+            OffsetDateTime.parse(limpio).toInstant()
+        } catch (_: DateTimeException) {
+            null
+        }
     }
 
     private fun VideoHelixDto.aVod(): Vod? {
@@ -632,6 +713,7 @@ class ClienteHelix internal constructor(
         private const val LIMITE_CATEGORIAS = 40
         private const val LIMITE_BUSQUEDA = 20
         private const val LIMITE_CONTENIDO_CANAL = 20
+        private const val LIMITE_PROXIMOS = 10
         private const val LONGITUD_MIN_CONSULTA = 2
         private const val LONGITUD_MAX_CONSULTA = 100
         private const val ANCHO_MINIATURA = "440"

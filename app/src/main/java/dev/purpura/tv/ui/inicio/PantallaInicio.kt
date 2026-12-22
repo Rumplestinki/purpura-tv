@@ -48,7 +48,7 @@ fun PantallaInicio(
     gestorSesion: GestorSesion? = null,
     onIrAAjustes: () -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     solicitarFocoAlIniciar: Boolean = true,
 ) {
     val progresos by almacenProgreso.progresos.collectAsState()
@@ -109,7 +109,7 @@ fun PantallaInicio(
     onReintentarConexion: () -> Unit = {},
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
+    focoEnMenu: () -> Boolean = { false },
     solicitarFocoAlIniciar: Boolean = true,
 ) {
     val dimensiones = LocalDimensionesPantalla.current

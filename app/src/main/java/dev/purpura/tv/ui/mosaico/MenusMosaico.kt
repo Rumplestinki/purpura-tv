@@ -14,7 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +43,7 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.mosaico.CalidadSecundario
 import dev.purpura.tv.player.mosaico.PosicionSecundarios
-import dev.purpura.tv.player.mosaico.RecuadroMosaico
+import dev.purpura.tv.player.mosaico.CalidadPrincipal
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
@@ -49,25 +52,52 @@ private val FondoPanelMenu = Color(0xF0121212)
 private val BordePanelMenu = Color(0x28FFFFFF)
 
 @Composable
-internal fun MenuMosaicoPrincipal(
+internal fun MenuOpcionesMosaico(
+    nombreCanal: String,
+    etiquetaCalidad: String,
+    tieneSonido: Boolean,
     posicionActual: PosicionSecundarios,
+    selectorCalidadAbierto: Boolean,
+    onAbrirCalidad: () -> Unit,
+    onAlternarSonido: () -> Unit,
     onSiguientePosicion: () -> Unit,
     onCerrar: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val focoOpcion = remember { FocusRequester() }
-    val etiqueta = etiquetaPosicionSecundarios(posicionActual)
+    val focoCalidad = remember { FocusRequester() }
+    val etiquetaPosicion = etiquetaPosicionSecundarios(posicionActual)
+    var selectorAnterior by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { focoOpcion.requestFocus() }
+        runCatching { focoCalidad.requestFocus() }
+    }
+
+    // Al volver de la lista de calidad el foco regresa a la fila «Calidad».
+    LaunchedEffect(selectorCalidadAbierto) {
+        val previo = selectorAnterior
+        selectorAnterior = selectorCalidadAbierto
+        if (previo && !selectorCalidadAbierto) {
+            withFrameNanos { }
+            runCatching { focoCalidad.requestFocus() }
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.38f))
-            .ignorarOkHastaNuevaPulsacion(),
+            .ignorarOkHastaNuevaPulsacion()
+            .onPreviewKeyEvent { evento ->
+                if (evento.key == Key.Menu && !selectorCalidadAbierto) {
+                    if (evento.type == KeyEventType.KeyUp) {
+                        onCerrar()
+                    }
+                    true
+                } else {
+                    false
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -89,7 +119,7 @@ internal fun MenuMosaicoPrincipal(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.mosaico_menu_titulo),
+                    text = stringResource(R.string.mosaico_menu_opciones_titulo, nombreCanal),
                     style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
                     color = Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
@@ -97,41 +127,42 @@ internal fun MenuMosaicoPrincipal(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
 
-                DenseListItem(
-                    selected = false,
-                    onClick = onSiguientePosicion,
-                    modifier = Modifier
-                        .focusRequester(focoOpcion)
-                        .focusProperties {
-                            left = FocusRequester.Cancel
-                            right = FocusRequester.Cancel
-                            up = FocusRequester.Cancel
-                            down = FocusRequester.Cancel
-                        }
-                        .onPreviewKeyEvent { evento ->
-                            if (evento.key == Key.Menu) {
-                                if (evento.type == KeyEventType.KeyUp) {
-                                    onCerrar()
-                                }
-                                true
-                            } else {
-                                false
-                            }
+                FilaOpcionMosaico(
+                    titulo = stringResource(R.string.mosaico_opcion_calidad, etiquetaCalidad),
+                    ayuda = stringResource(R.string.mosaico_opcion_calidad_ayuda),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = true,
+                    esUltima = false,
+                    onClick = onAbrirCalidad,
+                    modifier = Modifier.focusRequester(focoCalidad),
+                )
+                FilaOpcionMosaico(
+                    titulo = stringResource(
+                        if (tieneSonido) {
+                            R.string.mosaico_opcion_sonido_activado
+                        } else {
+                            R.string.mosaico_opcion_sonido_silenciado
                         },
-                    headlineContent = {
-                        Text(
-                            text = stringResource(R.string.mosaico_opcion_posicion, etiqueta),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = stringResource(R.string.mosaico_opcion_posicion_ayuda),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    ),
+                    ayuda = stringResource(
+                        if (tieneSonido) {
+                            R.string.mosaico_opcion_sonido_silenciar_ayuda
+                        } else {
+                            R.string.mosaico_opcion_sonido_activar_ayuda
+                        },
+                    ),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = false,
+                    esUltima = false,
+                    onClick = onAlternarSonido,
+                )
+                FilaOpcionMosaico(
+                    titulo = stringResource(R.string.mosaico_opcion_posicion, etiquetaPosicion),
+                    ayuda = stringResource(R.string.mosaico_opcion_posicion_ayuda),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = false,
+                    esUltima = true,
+                    onClick = onSiguientePosicion,
                 )
             }
         }
@@ -139,19 +170,56 @@ internal fun MenuMosaicoPrincipal(
 }
 
 @Composable
-internal fun SelectorCalidadSecundario(
-    recuadro: RecuadroMosaico,
-    onSeleccionar: (CalidadSecundario) -> Unit,
+private fun FilaOpcionMosaico(
+    titulo: String,
+    ayuda: String,
+    habilitadoFoco: Boolean,
+    esPrimera: Boolean,
+    esUltima: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DenseListItem(
+        selected = false,
+        onClick = onClick,
+        modifier = modifier.focusProperties {
+            canFocus = habilitadoFoco
+            left = FocusRequester.Cancel
+            right = FocusRequester.Cancel
+            if (esPrimera) up = FocusRequester.Cancel
+            if (esUltima) down = FocusRequester.Cancel
+        },
+        headlineContent = {
+            Text(
+                text = titulo,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = ayuda,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
+}
+
+/** Lista de calidad válida para cualquier recuadro (principal o secundario). */
+@Composable
+internal fun SelectorCalidadMosaico(
+    login: String,
+    nombreCanal: String,
+    etiquetas: List<String>,
+    indiceSeleccionado: Int,
+    onSeleccionar: (Int) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val opciones = recuadro.calidadesDisponibles
-    val actual = recuadro.calidadEfectiva
     val focoOpcionActual = remember { FocusRequester() }
-    val indiceActual = remember(opciones, actual) {
-        opciones.indexOf(actual).takeIf { it >= 0 } ?: 0
-    }
+    val indiceFoco = indiceSeleccionado.takeIf { it in etiquetas.indices } ?: 0
 
-    LaunchedEffect(recuadro.login, opciones) {
+    LaunchedEffect(login, etiquetas) {
         withFrameNanos { }
         runCatching { focoOpcionActual.requestFocus() }
     }
@@ -160,7 +228,7 @@ internal fun SelectorCalidadSecundario(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.62f))
-            .ignorarOkHastaNuevaPulsacion(recuadro.login),
+            .ignorarOkHastaNuevaPulsacion(login),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -180,7 +248,7 @@ internal fun SelectorCalidadSecundario(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.mosaico_selector_calidad_titulo, recuadro.nombreVisible),
+                    text = stringResource(R.string.mosaico_selector_calidad_titulo, nombreCanal),
                     style = MaterialTheme.typography.titleMedium.escalar(dimensiones.escalaTitulos),
                     color = Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
@@ -188,15 +256,14 @@ internal fun SelectorCalidadSecundario(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
 
-                opciones.forEachIndexed { indice, opcion ->
-                    val seleccionada = opcion == actual
-                    val esFocoInicial = indice == indiceActual
+                etiquetas.forEachIndexed { indice, etiqueta ->
+                    val seleccionada = indice == indiceSeleccionado
                     DenseListItem(
                         selected = seleccionada,
-                        onClick = { onSeleccionar(opcion) },
+                        onClick = { onSeleccionar(indice) },
                         modifier = Modifier
                             .then(
-                                if (esFocoInicial) {
+                                if (indice == indiceFoco) {
                                     Modifier.focusRequester(focoOpcionActual)
                                 } else {
                                     Modifier
@@ -206,11 +273,11 @@ internal fun SelectorCalidadSecundario(
                                 left = FocusRequester.Cancel
                                 right = FocusRequester.Cancel
                                 if (indice == 0) up = FocusRequester.Cancel
-                                if (indice == opciones.lastIndex) down = FocusRequester.Cancel
+                                if (indice == etiquetas.lastIndex) down = FocusRequester.Cancel
                             },
                         headlineContent = {
                             Text(
-                                text = etiquetaCalidadSecundario(opcion),
+                                text = etiqueta,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -242,4 +309,13 @@ internal fun etiquetaCalidadSecundario(calidad: CalidadSecundario): String = whe
     CalidadSecundario.P360 -> stringResource(R.string.mosaico_calidad_360p)
     CalidadSecundario.P480 -> stringResource(R.string.mosaico_calidad_480p)
     CalidadSecundario.P720 -> stringResource(R.string.mosaico_calidad_720p)
+}
+
+@Composable
+internal fun etiquetaCalidadPrincipal(calidad: CalidadPrincipal): String = when (calidad) {
+    CalidadPrincipal.AUTO -> stringResource(R.string.mosaico_calidad_auto)
+    CalidadPrincipal.P1080 -> stringResource(R.string.mosaico_calidad_1080p)
+    CalidadPrincipal.P720 -> stringResource(R.string.mosaico_calidad_720p)
+    CalidadPrincipal.P480 -> stringResource(R.string.mosaico_calidad_480p)
+    CalidadPrincipal.P360 -> stringResource(R.string.mosaico_calidad_360p)
 }

@@ -24,7 +24,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -33,15 +41,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -59,13 +70,17 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val FondoLadoALado = Color(0xFF0E0E10)
-private val FondoSuperpuesto = Color(0xA30A0A0D)
 private val BordeIzquierdoChat = Color.White.copy(alpha = 0.12f)
 private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
 private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
 private val ColorMensajeTexto = Color(0xFFF2F2F2)
 
 internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
+private const val FRACCION_ALTO_SUPERPUESTO = 0.5f
+private val ALTO_DESVANECIDO_SUPERPUESTO = 48.dp
+private val EstiloSombraChat = TextStyle(
+    shadow = Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 5f),
+)
 private const val TIPO_MENSAJE_CHAT = "mensaje"
 private const val TIPO_SEPARADOR_CHAT = "separador"
 private const val LUMINANCIA_MINIMA = 0.35f
@@ -106,15 +121,26 @@ fun PanelChat(
     if (modo == ModoChat.OCULTO) return
 
     val dimensiones = LocalDimensionesPantalla.current
-    val fondoPanel = if (modo == ModoChat.SUPERPUESTO) FondoSuperpuesto else FondoLadoALado
     val anchoPanel = calcularAnchoPanelChat(dimensiones.anchoPantalla, ancho)
     val tamanoFuente = calcularTamanoTextoChat(dimensiones.tamanoTextoChat, letra)
+
+    if (modo == ModoChat.SUPERPUESTO) {
+        PanelChatSuperpuesto(
+            estado = estado,
+            anchoPanel = anchoPanel,
+            tamanoFuente = tamanoFuente,
+            margenDerecho = dimensiones.margenHorizontal,
+            margenInferior = dimensiones.margenVertical,
+            modifier = modifier,
+        )
+        return
+    }
 
     Row(
         modifier = modifier
             .width(anchoPanel)
             .fillMaxHeight()
-            .background(fondoPanel)
+            .background(FondoLadoALado)
             .focusProperties { canFocus = false },
     ) {
         if (modo == ModoChat.LADO_A_LADO) {
@@ -222,6 +248,104 @@ fun PanelChat(
 }
 
 @Composable
+private fun PanelChatSuperpuesto(
+    estado: EstadoChat,
+    anchoPanel: Dp,
+    tamanoFuente: TextUnit,
+    margenDerecho: Dp,
+    margenInferior: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val mensajes = when (estado) {
+        EstadoChat.Conectando -> emptyList()
+        is EstadoChat.Conectado -> estado.mensajes
+        is EstadoChat.Reconectando -> estado.mensajes
+    }
+    val tramos = when (estado) {
+        EstadoChat.Conectando -> null
+        is EstadoChat.Conectado -> estado.tramos
+        is EstadoChat.Reconectando -> estado.tramos
+    }
+    val textoEstado = when (estado) {
+        EstadoChat.Conectando -> stringResource(R.string.chat_conectando)
+        is EstadoChat.Conectado -> null
+        is EstadoChat.Reconectando -> if (estado.enMs > 0L) {
+            val segundos = ceil(estado.enMs / 1_000.0).toInt().coerceAtLeast(1)
+            stringResource(R.string.chat_reconectando_segundos, segundos)
+        } else {
+            stringResource(R.string.chat_reconectando)
+        }
+    }
+
+    // Caja de pantalla completa (sin pintar nada) para anclar el panel abajo a la derecha.
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .focusProperties { canFocus = false },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Bottom,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = margenDerecho, bottom = margenInferior)
+                .width(anchoPanel)
+                .fillMaxHeight(FRACCION_ALTO_SUPERPUESTO)
+                .focusProperties { canFocus = false },
+        ) {
+            if (tramos != null && mensajes.isNotEmpty()) {
+                ListaMensajesChat(
+                    tramos = tramos,
+                    ultimoId = mensajes.lastOrNull()?.id,
+                    tamanoFuente = tamanoFuente,
+                    conSombra = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .desvanecerBordeSuperior(ALTO_DESVANECIDO_SUPERPUESTO),
+                )
+            }
+            if (textoEstado != null) {
+                Text(
+                    text = textoEstado,
+                    style = EstiloSombraChat,
+                    fontSize = tamanoFuente * 0.85f,
+                    lineHeight = tamanoFuente * 1.15f,
+                    color = ColorEstadoChat,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Desvanece los últimos [alto] de arriba. Usa una capa fuera de pantalla acotada al
+ * panel (no a toda la pantalla) para poder borrar alfa con DstIn.
+ */
+private fun Modifier.desvanecerBordeSuperior(alto: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val altoPx = alto.toPx().coerceAtMost(size.height)
+        if (altoPx > 0f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Black),
+                    startY = 0f,
+                    endY = altoPx,
+                ),
+                size = Size(size.width, altoPx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+@Composable
 private fun EstadoVacioChat(
     texto: String,
     tamanoFuente: TextUnit,
@@ -247,6 +371,7 @@ private fun ListaMensajesChat(
     ultimoId: String?,
     tamanoFuente: TextUnit,
     modifier: Modifier = Modifier,
+    conSombra: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val contexto = LocalContext.current
@@ -281,6 +406,7 @@ private fun ListaMensajesChat(
                 contexto = contexto,
                 anchoEmotePx = anchoEmotePx,
                 altoEmotePx = altoEmotePx,
+                conSombra = conSombra,
             )
         }
         if (tramos.hayDeAmbosTipos) {
@@ -299,6 +425,7 @@ private fun ListaMensajesChat(
                 contexto = contexto,
                 anchoEmotePx = anchoEmotePx,
                 altoEmotePx = altoEmotePx,
+                conSombra = conSombra,
             )
         }
     }
@@ -337,6 +464,7 @@ private fun FilaMensajeChat(
     anchoEmotePx: Int,
     altoEmotePx: Int,
     modifier: Modifier = Modifier,
+    conSombra: Boolean = false,
 ) {
     val contenido = remember(mensaje, tamanoFuente, contexto, anchoEmotePx, altoEmotePx) {
         construirContenidoMensaje(
@@ -351,6 +479,7 @@ private fun FilaMensajeChat(
     Text(
         text = contenido.texto,
         inlineContent = contenido.inlineContent,
+        style = if (conSombra) EstiloSombraChat else LocalTextStyle.current,
         fontSize = tamanoFuente,
         lineHeight = tamanoFuente * 1.45f,
         color = ColorMensajeTexto,

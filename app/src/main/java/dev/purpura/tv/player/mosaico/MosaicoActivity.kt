@@ -1,10 +1,12 @@
 package dev.purpura.tv.player.mosaico
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,12 +20,16 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.purpura.tv.R
 import dev.purpura.tv.player.ClienteHttp
+import dev.purpura.tv.player.MedidorRed
 import dev.purpura.tv.player.extraerPistasVideo
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
@@ -34,6 +40,8 @@ import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MosaicoActivity : ComponentActivity() {
@@ -54,7 +62,8 @@ class MosaicoActivity : ComponentActivity() {
     @OptIn(UnstableApi::class)
     private val analyticsListenersPorLogin = mutableMapOf<String, AnalyticsListener>()
     private val urlsPorLogin = mutableMapOf<String, String>()
-    private val calidadAplicadaPorLogin = mutableMapOf<String, CalidadSecundario>()
+    // Clave "principal:<calidad>" o "secundario:<calidad>": la calidad es del puesto, no del canal.
+    private val calidadAplicadaPorLogin = mutableMapOf<String, String>()
     private val trabajosResolucion = mutableMapOf<String, Job>()
     private val trabajosBuffering = mutableMapOf<String, Job>()
     private var trabajoInicioPlayers: Job? = null
@@ -62,11 +71,16 @@ class MosaicoActivity : ComponentActivity() {
     private var trabajoEstabilidad: Job? = null
     private var cantidadObjetivoEstabilidad: Int = 0
     private var iniciado: Boolean = false
+    private lateinit var etiquetas: EtiquetasMosaicoActividad
+    private var trabajoObservarMenu: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gestor = crearGestor(intent)
         reintentosRed = crearEjecutorReintentosRed(gestor)
+        etiquetas = EtiquetasMosaicoActividad(lifecycleScope)
+        etiquetas.mostrarYReiniciar()
+        observarMenuAbierto()
 
         setContent {
             PurpuraTvTheme {
@@ -74,16 +88,36 @@ class MosaicoActivity : ComponentActivity() {
                 PantallaMosaico(
                     estado = estado,
                     playersPorLogin = playersPorLogin,
+                    etiquetasVisibles = { etiquetas.visibles },
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
-                    onAbrirMenuPrincipal = { gestor.abrirMenuPrincipal() },
-                    onCerrarMenuPrincipal = { gestor.cerrarMenuPrincipal() },
+                    onAbrirMenuOpciones = { login -> gestor.abrirMenuOpciones(login) },
+                    onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
+                    onAlternarSonido = ::alternarSonido,
                     onSiguientePosicion = ::rotarPosicionSecundarios,
                     onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
                     onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
+                    onSeleccionarCalidadPrincipal = ::seleccionarCalidadPrincipal,
                     onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
                     onCerrar = ::finish,
                 )
             }
+        }
+    }
+
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Una pulsación que solo despierta las etiquetas se consume entera (bajada, repeticiones y subida).
+        if (::etiquetas.isInitialized && etiquetas.procesarTecla(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun observarMenuAbierto() {
+        trabajoObservarMenu?.cancel()
+        trabajoObservarMenu = lifecycleScope.launch {
+            gestor.estado
+                .map { it.hayMenuAbierto }
+                .distinctUntilChanged()
+                .collect { abierto -> etiquetas.alCambiarMenu(abierto) }
         }
     }
 
@@ -93,6 +127,8 @@ class MosaicoActivity : ComponentActivity() {
         liberarTodosLosPlayers()
         gestor = crearGestor(intent)
         reintentosRed = crearEjecutorReintentosRed(gestor)
+        etiquetas.mostrarYReiniciar()
+        observarMenuAbierto()
         if (iniciado) {
             iniciarTodosLosPlayers()
         }
@@ -134,6 +170,7 @@ class MosaicoActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         iniciado = true
+        etiquetas.mostrarYReiniciar()
         if (gestor.estado.value.todosLosRecuadros.isEmpty()) {
             finish()
             return
@@ -143,6 +180,7 @@ class MosaicoActivity : ComponentActivity() {
 
     override fun onStop() {
         iniciado = false
+        etiquetas.cancelar()
         liberarTodosLosPlayers()
         super.onStop()
     }
@@ -177,13 +215,24 @@ class MosaicoActivity : ComponentActivity() {
             )
             .build()
 
+        val trackSelector = DefaultTrackSelector(
+            this,
+            AdaptiveTrackSelection.Factory(
+                MIN_BUFFER_SUBIR_CALIDAD_MS,
+                AdaptiveTrackSelection.DEFAULT_MAX_DURATION_FOR_QUALITY_DECREASE_MS,
+                AdaptiveTrackSelection.DEFAULT_MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS,
+                AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION,
+            ),
+        )
+
         val player = ExoPlayer.Builder(this)
+            .setBandwidthMeter(MedidorRed.obtener(this))
+            .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build()
 
         player.volume = recuadro.volumen
-        aplicarCalidadMosaico(player, recuadro.calidadEfectiva)
-        calidadAplicadaPorLogin[login] = recuadro.calidadEfectiva
+        aplicarCalidadAlPuesto(login, player, recuadro, gestor.estado.value)
 
         val listener = crearListenerPara(login)
         val analyticsListener = crearAnalyticsListenerPara(login)
@@ -267,21 +316,26 @@ class MosaicoActivity : ComponentActivity() {
             actualizarPantallaEncendida()
         }
 
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            gestor.actualizarAlturaRealVideo(login, videoSize.height)
+        }
+
         override fun onTracksChanged(tracks: Tracks) {
             val pistas = extraerPistasVideo(tracks)
             if (pistas.isEmpty()) return
             gestor.actualizarPistasDisponibles(login, pistas)
-            val recuadro = gestor.estado.value.buscarPorLogin(login) ?: return
+            val estado = gestor.estado.value
+            val recuadro = estado.buscarPorLogin(login) ?: return
             val player = playersPorLogin[login] ?: return
-            val calidadDeseada = recuadro.calidadEfectiva
-            if (!recuadro.esPrincipal) {
-                val aplicada = calidadAplicadaPorLogin[login]
-                val faltaOverrideFijo = calidadDeseada.altoMaximo != null &&
-                    player.trackSelectionParameters.overrides.isEmpty()
-                if (aplicada != calidadDeseada || faltaOverrideFijo) {
-                    aplicarCalidadMosaico(player, calidadDeseada)
-                    calidadAplicadaPorLogin[login] = calidadDeseada
-                }
+            val altoFijo = if (recuadro.esPrincipal) {
+                estado.calidadPrincipalEfectiva.altoMaximo
+            } else {
+                recuadro.calidadEfectiva.altoMaximo
+            }
+            val faltaOverrideFijo = altoFijo != null &&
+                player.trackSelectionParameters.overrides.isEmpty()
+            if (calidadAplicadaPorLogin[login] != clavePuesto(recuadro, estado) || faltaOverrideFijo) {
+                aplicarCalidadAlPuesto(login, player, recuadro, estado)
             }
         }
 
@@ -381,30 +435,61 @@ class MosaicoActivity : ComponentActivity() {
 
         estadoActual.principal?.let { principal ->
             cancelarTemporizadorBuffering(principal.login)
-            val player = playersPorLogin[principal.login]
-            if (player != null) {
-                player.volume = principal.volumen
-                aplicarCalidadMosaico(player, principal.calidadEfectiva)
-                calidadAplicadaPorLogin[principal.login] = principal.calidadEfectiva
+        }
+        sincronizarVolumenes()
+        estadoActual.todosLosRecuadros.forEach { recuadro ->
+            val player = playersPorLogin[recuadro.login] ?: return@forEach
+            aplicarCalidadAlPuesto(recuadro.login, player, recuadro, estadoActual)
+            if (!recuadro.esPrincipal && player.playbackState == Player.STATE_BUFFERING) {
+                iniciarTemporizadorBuffering(recuadro.login)
             }
+        }
+    }
+
+    private fun alternarSonido(login: String) {
+        if (gestor.alternarSonido(login)) sincronizarVolumenes()
+    }
+
+    /** Lleva a cada player el volumen que dice el estado (sonido en un solo directo). */
+    private fun sincronizarVolumenes() {
+        gestor.estado.value.todosLosRecuadros.forEach { recuadro ->
+            playersPorLogin[recuadro.login]?.volume = recuadro.volumen
+        }
+    }
+
+    private fun clavePuesto(recuadro: RecuadroMosaico, estado: EstadoMosaico): String =
+        if (recuadro.esPrincipal) {
+            "principal:${estado.calidadPrincipalEfectiva.name}"
+        } else {
+            "secundario:${recuadro.calidadEfectiva.name}"
         }
 
-        estadoActual.secundarios.forEach { secundario ->
-            val player = playersPorLogin[secundario.login]
-            if (player != null) {
-                player.volume = secundario.volumen
-                aplicarCalidadMosaico(player, secundario.calidadEfectiva)
-                calidadAplicadaPorLogin[secundario.login] = secundario.calidadEfectiva
-                if (player.playbackState == Player.STATE_BUFFERING) {
-                    iniciarTemporizadorBuffering(secundario.login)
-                }
-            }
+    private fun aplicarCalidadAlPuesto(
+        login: String,
+        player: ExoPlayer,
+        recuadro: RecuadroMosaico,
+        estado: EstadoMosaico,
+    ) {
+        if (recuadro.esPrincipal) {
+            aplicarCalidadPrincipalMosaico(player, estado.calidadPrincipalEfectiva)
+        } else {
+            aplicarCalidadMosaico(player, recuadro.calidadEfectiva)
         }
+        calidadAplicadaPorLogin[login] = clavePuesto(recuadro, estado)
     }
 
     private fun rotarPosicionSecundarios() {
         val nuevaPosicion = gestor.siguientePosicion()
         preferencias.guardarPosicion(nuevaPosicion)
+    }
+
+    private fun seleccionarCalidadPrincipal(calidad: CalidadPrincipal) {
+        if (!gestor.seleccionarCalidadPrincipal(calidad)) return
+        detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        val estado = gestor.estado.value
+        val principal = estado.principal ?: return
+        val player = playersPorLogin[principal.login] ?: return
+        aplicarCalidadAlPuesto(principal.login, player, principal, estado)
     }
 
     private fun seleccionarCalidadSecundario(
@@ -414,10 +499,10 @@ class MosaicoActivity : ComponentActivity() {
         if (!gestor.seleccionarCalidadSecundario(login, calidad)) return
         detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
         reiniciarTemporizadorEstabilidad()
-        val recuadro = gestor.estado.value.buscarPorLogin(login) ?: return
+        val estado = gestor.estado.value
+        val recuadro = estado.buscarPorLogin(login) ?: return
         val player = playersPorLogin[login] ?: return
-        aplicarCalidadMosaico(player, recuadro.calidadEfectiva)
-        calidadAplicadaPorLogin[login] = recuadro.calidadEfectiva
+        aplicarCalidadAlPuesto(login, player, recuadro, estado)
     }
 
     private fun iniciarTemporizadorBuffering(login: String) {
@@ -479,8 +564,10 @@ class MosaicoActivity : ComponentActivity() {
 
             is ResultadoDegradacion.CalidadReducida -> {
                 val player = playersPorLogin[resultado.login] ?: return
-                aplicarCalidadMosaico(player, resultado.nuevaCalidad)
-                calidadAplicadaPorLogin[resultado.login] = resultado.nuevaCalidad
+                val estado = gestor.estado.value
+                estado.buscarPorLogin(resultado.login)?.let { recuadro ->
+                    aplicarCalidadAlPuesto(resultado.login, player, recuadro, estado)
+                }
                 if (!desdeTirones) {
                     detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
                 }
@@ -516,6 +603,8 @@ class MosaicoActivity : ComponentActivity() {
                     )
                 }
                 liberarPlayer(resultado.login)
+                // Si el quitado tenía el sonido, el gestor ya se lo pasó al principal.
+                sincronizarVolumenes()
                 detectorTirones.eliminarPlayer(resultado.login)
                 if (!desdeTirones) {
                     detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
@@ -647,10 +736,12 @@ class MosaicoActivity : ComponentActivity() {
         const val TAG_TIRONES = "MosaicoTirones"
         const val TAG_RED = "MosaicoRed"
 
-        private const val BUFFER_MIN_MS = 2_500
-        private const val BUFFER_MAX_MS = 8_000
+        internal const val BUFFER_MIN_MS = 2_500
+        internal const val BUFFER_MAX_MS = 8_000
         private const val BUFFER_INICIO_MS = 1_500
         private const val BUFFER_REBUFFER_MS = 2_500
+        // Menor que BUFFER_MAX_MS para que el adaptativo pueda subir de calidad con el búfer del mosaico.
+        internal const val MIN_BUFFER_SUBIR_CALIDAD_MS = 4_000
         private const val DURACION_AVISO_DEGRADACION_MS = 5_000L
 
         fun intent(

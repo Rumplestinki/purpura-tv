@@ -9,23 +9,51 @@ import dev.purpura.tv.player.extraerPistasVideo
 internal fun elegirPistaParaAltura(
     pistas: List<PistaVideo>,
     altoObjetivo: Int,
+    preferirBajosFps: Boolean = true,
 ): PistaVideo? = pistas
     .asSequence()
     .filter { it.alto == altoObjetivo }
     .minWithOrNull(
-        compareBy<PistaVideo> { it.fps > 35f }
-            .thenByDescending { it.bitrate },
+        if (preferirBajosFps) {
+            compareBy<PistaVideo> { it.fps > 35f }
+                .thenByDescending { it.bitrate }
+        } else {
+            compareByDescending<PistaVideo> { it.fps }
+                .thenByDescending { it.bitrate }
+        },
     )
 
 fun aplicarCalidadMosaico(
     player: Player,
     calidad: CalidadSecundario,
 ) {
+    aplicarAlturaObjetivoMosaico(
+        player = player,
+        altoMaximo = calidad.altoMaximo,
+        preferirBajosFps = true,
+    )
+}
+
+fun aplicarCalidadPrincipalMosaico(
+    player: Player,
+    calidad: CalidadPrincipal,
+) {
+    aplicarAlturaObjetivoMosaico(
+        player = player,
+        altoMaximo = calidad.altoMaximo,
+        preferirBajosFps = false,
+    )
+}
+
+private fun aplicarAlturaObjetivoMosaico(
+    player: Player,
+    altoMaximo: Int?,
+    preferirBajosFps: Boolean,
+) {
     val builder = player.trackSelectionParameters
         .buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
 
-    val altoMaximo = calidad.altoMaximo
     if (altoMaximo == null) {
         builder
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
@@ -33,7 +61,11 @@ fun aplicarCalidadMosaico(
     } else {
         builder.setMaxVideoSize(Int.MAX_VALUE, altoMaximo)
         val pistas = extraerPistasVideo(player.currentTracks)
-        val pistaObjetivo = elegirPistaParaAltura(pistas, altoMaximo)
+        val pistaObjetivo = elegirPistaParaAltura(
+            pistas = pistas,
+            altoObjetivo = altoMaximo,
+            preferirBajosFps = preferirBajosFps,
+        )
         val grupo = pistaObjetivo?.let { pista ->
             player.currentTracks.groups
                 .getOrNull(pista.indiceGrupo)

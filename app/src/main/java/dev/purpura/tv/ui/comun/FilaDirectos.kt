@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -35,13 +37,16 @@ fun FilaDirectos(
     modifier: Modifier = Modifier,
     focoPrimeraTarjeta: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    focosTarjetas: MutableMap<String, FocusRequester> = remember { mutableMapOf() },
+    onTarjetaEnfocada: (Directo) -> Unit = {},
+    ultimoLoginInicial: String? = null,
 ) {
     if (directos.isEmpty()) return
 
     val dimensiones = LocalDimensionesPantalla.current
-    val focosActivos = remember(directos) { mutableMapOf<String, FocusRequester>() }
-    var ultimoLoginEnfocado by remember(directos) {
-        mutableStateOf(directos.first().login)
+    var ultimoLoginEnfocado by remember {
+        mutableStateOf(ultimoLoginInicial ?: directos.first().login)
     }
 
     Column(
@@ -60,13 +65,15 @@ fun FilaDirectos(
         )
 
         LazyRow(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusProperties {
                     onEnter = {
-                        val destino = focosActivos[ultimoLoginEnfocado]
-                            ?: focosActivos[directos.first().login]
-                            ?: focosActivos.values.firstOrNull()
+                        val destino = ultimoLoginEnfocado.let { focosTarjetas[it] }
+                            ?: ultimoLoginInicial?.let { focosTarjetas[it] }
+                            ?: focosTarjetas[directos.first().login]
+                            ?: focosTarjetas.values.firstOrNull()
                         destino?.requestFocus()
                     }
                 }
@@ -78,14 +85,14 @@ fun FilaDirectos(
                 items = directos,
                 key = { _, directo -> directo.login },
             ) { indice, directo ->
-                val focoTarjeta = remember(directo.login, indice, focoPrimeraTarjeta) {
+                val focoTarjeta = remember(directo.login, indice == 0, focoPrimeraTarjeta) {
                     if (indice == 0) focoPrimeraTarjeta else FocusRequester()
                 }
                 DisposableEffect(directo.login, focoTarjeta) {
-                    focosActivos[directo.login] = focoTarjeta
+                    focosTarjetas[directo.login] = focoTarjeta
                     onDispose {
-                        if (focosActivos[directo.login] === focoTarjeta) {
-                            focosActivos.remove(directo.login)
+                        if (focosTarjetas[directo.login] === focoTarjeta) {
+                            focosTarjetas.remove(directo.login)
                         }
                     }
                 }
@@ -93,6 +100,7 @@ fun FilaDirectos(
                     modifier = Modifier.onFocusChanged { estado ->
                         if (estado.hasFocus) {
                             ultimoLoginEnfocado = directo.login
+                            onTarjetaEnfocada(directo)
                         }
                     },
                 ) {

@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,8 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.ui.comun.EstadoConAccion
@@ -382,9 +385,18 @@ fun TarjetaCategoria(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val contexto = LocalContext.current
     val formaTarjeta = RoundedCornerShape(12.dp)
     val urlCaratula = categoria.caratulaUrl?.takeIf { it.isNotBlank() }
-    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
+    val solicitudCaratula = remember(contexto, urlCaratula) {
+        urlCaratula?.let { url ->
+            ImageRequest.Builder(contexto)
+                .data(url)
+                .crossfade(false)
+                .build()
+        }
+    }
+    var falloCargaCaratula by remember(urlCaratula) { mutableStateOf(false) }
 
     Card(
         onClick = onClick,
@@ -411,30 +423,35 @@ fun TarjetaCategoria(
                     .aspectRatio(3f / 4f)
                     .background(SuperficieOscura),
             ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                        .background(AcentoTenue, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = inicial,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                        ),
-                        color = AcentoPurpuraClaro,
+                if (solicitudCaratula != null) {
+                    AsyncImage(
+                        model = solicitudCaratula,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { falloCargaCaratula = false },
+                        onError = { falloCargaCaratula = true },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
-                if (urlCaratula != null) {
-                    AsyncImage(
-                        model = urlCaratula,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                if (solicitudCaratula == null || falloCargaCaratula) {
+                    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(52.dp)
+                            .background(AcentoTenue, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = inicial,
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 24.sp,
+                                lineHeight = 28.sp,
+                            ),
+                            color = AcentoPurpuraClaro,
+                        )
+                    }
                 }
             }
 

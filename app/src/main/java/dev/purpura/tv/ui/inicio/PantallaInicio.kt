@@ -148,9 +148,9 @@ fun PantallaInicio(
         }
     }
 
-    LaunchedEffect(destinoFocoPendiente, progresos, vodParaQuitar, focoEnMenu, enPrimerPlano, ventanaEnfocada) {
+    LaunchedEffect(destinoFocoPendiente, progresos, vodParaQuitar, enPrimerPlano, ventanaEnfocada) {
         val destino = destinoFocoPendiente ?: return@LaunchedEffect
-        if (vodParaQuitar != null || focoEnMenu || !enPrimerPlano || !ventanaEnfocada) return@LaunchedEffect
+        if (vodParaQuitar != null || !enPrimerPlano || !ventanaEnfocada) return@LaunchedEffect
         when (destino) {
             DestinoFocoTrasQuitar.EstadoVacio -> {
                 if (progresos.isEmpty()) {

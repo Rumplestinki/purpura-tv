@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -50,6 +51,21 @@ private val SEPARACION_ICONO_TEXTO = 12.dp
 private val MARGEN_HORIZONTAL_MIN_MENU = 8.dp
 private val TAMANO_PUNTO_AVISO = 10.dp
 
+/**
+ * El menú solo recibe el foco si el usuario lo pide: Izquierda desde el contenido o una petición
+ * explícita (Atrás, cancelar el diálogo de salir). Si no, cuando desaparece el nodo enfocado Compose
+ * lo reasigna al primer elemento de la ventana —el menú— y el menú se abriría solo.
+ */
+internal fun menuAceptaFoco(direccion: FocusDirection, peticionDelUsuario: Boolean): Boolean =
+    peticionDelUsuario || direccion == FocusDirection.Left
+
+/** Tras rechazar el foco, la app no puede quedarse sin foco: se lleva al contenido salvo que lo pida otro. */
+internal fun debeRecuperarFocoTrasRechazo(
+    hayAlgoEnfocado: Boolean,
+    salirPendiente: Boolean,
+    ventanaEnfocada: Boolean,
+): Boolean = !hayAlgoEnfocado && !salirPendiente && ventanaEnfocada
+
 @Composable
 fun NavigationDrawerScope.MenuLateral(
     destinoActual: Destino,
@@ -59,6 +75,8 @@ fun NavigationDrawerScope.MenuLateral(
     onSeleccionarDestino: (Destino) -> Unit,
     onCambioFocoMenu: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    peticionDelUsuario: () -> Boolean = { false },
+    onFocoRechazado: () -> Unit = {},
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val estaAbierto = hasFocus
@@ -78,7 +96,12 @@ fun NavigationDrawerScope.MenuLateral(
             }
             .focusProperties {
                 onEnter = {
-                    focosPorDestino.getValue(destinoActual).requestFocus()
+                    if (menuAceptaFoco(requestedFocusDirection, peticionDelUsuario())) {
+                        focosPorDestino.getValue(destinoActual).requestFocus()
+                    } else {
+                        cancelFocusChange()
+                        onFocoRechazado()
+                    }
                 }
             }
             .focusGroup(),

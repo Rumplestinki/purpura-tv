@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -143,7 +144,10 @@ class ClienteActualizacionesTest {
 
     @Test
     fun etiquetaQueNoEsVersionEsError() = runTest {
-        responder(200, recurso("release-normal.json").replace("v0.3.0\",\n  \"name", "nightly\",\n  \"name"))
+        val original = recurso("release-normal.json")
+        val modificado = original.replace("\"tag_name\": \"v0.3.0\"", "\"tag_name\": \"nightly\"")
+        assertNotEquals(original, modificado)
+        responder(200, modificado)
         assertTrue(cliente().buscar() is ResultadoActualizacion.Error)
     }
 

@@ -143,18 +143,13 @@ fun PantallaExplorar(
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null &&
-            previa != claveEstado &&
-            claveEstado != "cargando" &&
-            idCategoriaParaRestaurarFoco == null &&
-            !focoEnMenuAlCambiarEstado
-        ) {
-            withFrameNanos { }
-            if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
-                withFrameNanos { }
-                runCatching { focoInicial.requestFocus() }
-            }
-        }
+        val peticion = decidirPeticionFocoAlCambiarEstado(
+            claveAnterior = previa,
+            claveNueva = claveEstado,
+            focoEnMenu = focoEnMenuAlCambiarEstado,
+            restaurandoFoco = idCategoriaParaRestaurarFoco != null,
+        )
+        aplicarPeticionFoco(peticion, focoInicial)
     }
 
     when (estado) {
@@ -511,6 +506,41 @@ internal fun resolverDestinoFocoCategoria(
         }
     }
     return DestinoFocoCategoria(id = categorias.first().id, indice = 0)
+}
+
+internal enum class PeticionFoco { NINGUNA, AL_INSTANTE, TRAS_UN_FOTOGRAMA }
+
+/**
+ * Decide si hay que llevar el foco al contenido cuando cambia el estado de la pantalla.
+ *
+ * Al pasar a «cargando» se pide al instante: desaparece el botón «Reintentar» con el foco puesto y,
+ * si se espera, Compose lo manda al menú. Si el usuario estaba en el menú, el foco no se toca.
+ */
+internal fun decidirPeticionFocoAlCambiarEstado(
+    claveAnterior: String?,
+    claveNueva: String,
+    focoEnMenu: Boolean,
+    restaurandoFoco: Boolean = false,
+): PeticionFoco = when {
+    claveAnterior == null || claveAnterior == claveNueva -> PeticionFoco.NINGUNA
+    focoEnMenu || restaurandoFoco -> PeticionFoco.NINGUNA
+    claveNueva == "cargando" -> PeticionFoco.AL_INSTANTE
+    else -> PeticionFoco.TRAS_UN_FOTOGRAMA
+}
+
+internal suspend fun aplicarPeticionFoco(peticion: PeticionFoco, foco: FocusRequester) {
+    when (peticion) {
+        PeticionFoco.NINGUNA -> return
+        PeticionFoco.AL_INSTANTE -> {
+            if (runCatching { foco.requestFocus() }.getOrDefault(false)) return
+        }
+        PeticionFoco.TRAS_UN_FOTOGRAMA -> Unit
+    }
+    withFrameNanos { }
+    if (!runCatching { foco.requestFocus() }.getOrDefault(false)) {
+        withFrameNanos { }
+        runCatching { foco.requestFocus() }
+    }
 }
 
 internal fun obtenerInicialCategoria(nombre: String): String =

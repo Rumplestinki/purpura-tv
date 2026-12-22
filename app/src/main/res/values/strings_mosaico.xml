@@ -27,4 +27,6 @@
     <string name="mosaico_posicion_arriba">Arriba</string>
     <string name="mosaico_descripcion_recuadro_principal">%1$s, principal, con audio</string>
     <string name="mosaico_descripcion_recuadro_secundario">%1$s, secundario, en silencio, calidad %2$s</string>
+    <string name="mosaico_accion_opciones">Abrir opciones del mosaico</string>
+    <string name="mosaico_accion_calidad">Cambiar calidad</string>
 </resources>

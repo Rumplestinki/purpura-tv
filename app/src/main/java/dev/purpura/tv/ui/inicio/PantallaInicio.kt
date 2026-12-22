@@ -364,6 +364,7 @@ fun PantallaInicio(
                                     onAbrirOpciones = {
                                         vodParaQuitar = progreso
                                     },
+                                    habilitado = vodParaQuitar == null,
                                     modifier = Modifier.focusRequester(focoTarjeta),
                                 )
                             }

@@ -43,6 +43,7 @@ import dev.purpura.tv.datos.progreso.TiempoRestante
 import dev.purpura.tv.datos.progreso.calcularFraccionProgreso
 import dev.purpura.tv.datos.progreso.calcularTiempoRestante
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.pulsacionOk
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
 import dev.purpura.tv.ui.theme.SuperficieOscura
@@ -61,6 +62,7 @@ fun TarjetaContinuarViendo(
     onClick: () -> Unit,
     onAbrirOpciones: () -> Unit,
     modifier: Modifier = Modifier,
+    habilitado: Boolean = true,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val formaTarjeta = RoundedCornerShape(12.dp)
@@ -69,6 +71,7 @@ fun TarjetaContinuarViendo(
         calcularFraccionProgreso(progreso.posicionMs, progreso.duracionMs)
     }
     val textoRestante = textoTiempoRestante(progreso.posicionMs, progreso.duracionMs)
+    val etiquetaOpciones = stringResource(R.string.inicio_accion_opciones_video)
     val descripcion = if (progreso.canal.isNotBlank()) {
         stringResource(
             R.string.inicio_tarjeta_vod_descripcion,
@@ -86,9 +89,15 @@ fun TarjetaContinuarViendo(
 
     Card(
         onClick = onClick,
-        onLongClick = onAbrirOpciones,
+        onLongClick = null,
         modifier = modifier
             .width(dimensiones.anchoTarjeta)
+            .pulsacionOk(
+                onCorta = onClick,
+                onLarga = onAbrirOpciones,
+                habilitado = habilitado,
+                etiquetaLarga = etiquetaOpciones,
+            )
             .onPreviewKeyEvent { evento ->
                 if (evento.key == Key.Menu) {
                     if (evento.type == KeyEventType.KeyUp) {

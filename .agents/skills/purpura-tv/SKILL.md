@@ -16,9 +16,9 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
 - `dev.purpura.tv.datos.auth`: `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion` (`StateFlow<EstadoSesion>`) y `EstadoSesion`.
 - `dev.purpura.tv.datos.chat`: `ClienteChatTwitch` (IRC WebSocket con paso a anónimo si falla auth), `ParserIrc`, `ProveedorEmotes` (7TV/BTTV/FFZ) y modelos/eventos de chat.
-- `dev.purpura.tv.datos.helix` y `dev.purpura.tv.datos.siguiendo`: `ClienteHelix` (directos seguidos/populares) y `RepositorioDirectos` (carga paralela, reintento único en 401 y caché de miniaturas cada 5 min).
+- `dev.purpura.tv.datos.helix`, `datos.siguiendo`, `datos.explorar` y `datos.busqueda`: `ClienteHelix` (seguidos/populares/categorías/búsqueda), `RepositorioDirectos`, `RepositorioExplorar` y `RepositorioBusqueda` (reintento único en 401; búsqueda en paralelo con canales en vivo primero).
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
-- `dev.purpura.tv.ui.siguiendo`: `EstadoSiguiendo`, `SiguiendoViewModel` (`StateFlow<EstadoSiguiendo>`, factory sin Hilt, refresco cada 2 min sin mover foco) y `PantallaSiguiendo`.
+- `dev.purpura.tv.ui.siguiendo`, `ui.explorar` y `ui.buscar`: ViewModels `StateFlow` sin Hilt; `PantallaSiguiendo`, `PantallaExplorar`/`PantallaCategoria` y `PantallaBuscar` (`BuscarViewModel` con debounce 400 ms y últimas 5 búsquedas en `busquedas_recientes`, `TarjetaCanal` + `TarjetaCategoria`).
 - `dev.purpura.tv.ui.navegacion` y `dev.purpura.tv.ui.ajustes`: `Destino`/`MenuLateral` y `PantallaAjustes` (cuenta de Twitch con QR, código corto y foco D-pad).
 - `dev.purpura.tv.ui.comun`: `DimensionesPantalla` (medidas responsivas por pantalla), `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).

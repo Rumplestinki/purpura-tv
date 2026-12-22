@@ -376,7 +376,7 @@ private fun ContenidoExplorar(
 }
 
 @Composable
-private fun TarjetaCategoria(
+fun TarjetaCategoria(
     categoria: Categoria,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

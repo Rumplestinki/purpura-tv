@@ -97,6 +97,55 @@ class ClienteHelix internal constructor(
         return consultarHelix(url, accessToken, ::decodificarPaginaCategorias)
     }
 
+    suspend fun buscarCanales(
+        accessToken: String,
+        consulta: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaCanalesBusqueda> {
+        validarCredenciales(accessToken)?.let { return it }
+        val consultaLimpia = validarConsultaBusqueda(consulta)
+            ?: return ResultadoHelix.Error(MENSAJE_CONSULTA_INVALIDA)
+
+        val url = construirUrl("search", "channels")
+            .addQueryParameter("query", consultaLimpia)
+            .addQueryParameter("first", LIMITE_BUSQUEDA.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarHelix(url, accessToken, ::decodificarPaginaCanalesBusqueda)
+    }
+
+    suspend fun buscarCategorias(
+        accessToken: String,
+        consulta: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaCategorias> {
+        validarCredenciales(accessToken)?.let { return it }
+        val consultaLimpia = validarConsultaBusqueda(consulta)
+            ?: return ResultadoHelix.Error(MENSAJE_CONSULTA_INVALIDA)
+
+        val url = construirUrl("search", "categories")
+            .addQueryParameter("query", consultaLimpia)
+            .addQueryParameter("first", LIMITE_BUSQUEDA.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarHelix(url, accessToken, ::decodificarPaginaCategorias)
+    }
+
+    private fun validarConsultaBusqueda(consulta: String): String? {
+        val limpia = consulta.trim()
+        return limpia.takeIf { it.length in LONGITUD_MIN_CONSULTA..LONGITUD_MAX_CONSULTA }
+    }
+
     private fun validarCredenciales(accessToken: String): ResultadoHelix.Error? {
         if (clientId.isBlank()) {
             return ResultadoHelix.Error("Client ID no configurado")
@@ -179,6 +228,44 @@ class ClienteHelix internal constructor(
         )
     }
 
+    private fun decodificarPaginaCanalesBusqueda(cuerpo: String): ResultadoHelix<PaginaCanalesBusqueda> {
+        val dto = try {
+            json.decodeFromString<RespuestaCanalesBusquedaHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val canales = dto.data.mapNotNull { it.aCanalBusqueda() }
+        val cursorSiguiente = dto.pagination?.cursor?.takeIf { it.isNotBlank() }
+        return ResultadoHelix.Ok(
+            PaginaCanalesBusqueda(
+                canales = canales,
+                cursorSiguiente = cursorSiguiente,
+            ),
+        )
+    }
+
+    private fun CanalBusquedaHelixDto.aCanalBusqueda(): CanalBusqueda? {
+        val idLimpio = id?.trim().orEmpty()
+        val loginLimpio = broadcasterLogin?.trim().orEmpty()
+        if (idLimpio.isEmpty() || loginLimpio.isEmpty()) return null
+
+        val nombreVisibleLimpio = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: loginLimpio
+        val avatar = thumbnailUrl?.trim()?.takeIf { it.isNotEmpty() }
+
+        return CanalBusqueda(
+            id = idLimpio,
+            login = loginLimpio,
+            nombreVisible = nombreVisibleLimpio,
+            avatarUrl = avatar,
+            enVivo = isLive,
+            titulo = title.orEmpty(),
+            categoria = gameName.orEmpty(),
+        )
+    }
+
     private fun CategoriaHelixDto.aCategoria(): Categoria? {
         val idLimpio = id?.trim().orEmpty()
         val nombreLimpio = name?.trim().orEmpty()
@@ -188,6 +275,7 @@ class ClienteHelix internal constructor(
             ?.takeIf { it.isNotBlank() }
             ?.replace("{width}", ANCHO_CARATULA)
             ?.replace("{height}", ALTO_CARATULA)
+            ?.replace(TAMANO_CARATULA_BUSQUEDA, "${ANCHO_CARATULA}x${ALTO_CARATULA}")
 
         return Categoria(
             id = idLimpio,
@@ -260,10 +348,15 @@ class ClienteHelix internal constructor(
         private const val LIMITE_SEGUIDOS = 100
         private const val LIMITE_POPULARES = 40
         private const val LIMITE_CATEGORIAS = 40
+        private const val LIMITE_BUSQUEDA = 20
+        private const val LONGITUD_MIN_CONSULTA = 2
+        private const val LONGITUD_MAX_CONSULTA = 100
         private const val ANCHO_MINIATURA = "440"
         private const val ALTO_MINIATURA = "248"
         private const val ANCHO_CARATULA = "285"
         private const val ALTO_CARATULA = "380"
+        private const val TAMANO_CARATULA_BUSQUEDA = "52x72"
         private const val CABECERA_RATELIMIT_RESET = "Ratelimit-Reset"
+        private const val MENSAJE_CONSULTA_INVALIDA = "La consulta debe tener entre 2 y 100 caracteres"
     }
 }

@@ -20,6 +20,21 @@ data class PaginaCategorias(
     val cursorSiguiente: String?,
 )
 
+data class CanalBusqueda(
+    val id: String,
+    val login: String,
+    val nombreVisible: String,
+    val avatarUrl: String?,
+    val enVivo: Boolean,
+    val titulo: String,
+    val categoria: String,
+)
+
+data class PaginaCanalesBusqueda(
+    val canales: List<CanalBusqueda>,
+    val cursorSiguiente: String?,
+)
+
 sealed interface ResultadoHelix<out T> {
     data class Ok<T>(val datos: T) : ResultadoHelix<T>
     data object NoAutorizado : ResultadoHelix<Nothing>
@@ -59,4 +74,21 @@ internal data class CategoriaHelixDto(
     @SerialName("id") val id: String? = null,
     @SerialName("name") val name: String? = null,
     @SerialName("box_art_url") val boxArtUrl: String? = null,
+)
+
+@Serializable
+internal data class RespuestaCanalesBusquedaHelixDto(
+    @SerialName("data") val data: List<CanalBusquedaHelixDto> = emptyList(),
+    @SerialName("pagination") val pagination: PaginacionHelixDto? = null,
+)
+
+@Serializable
+internal data class CanalBusquedaHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("broadcaster_login") val broadcasterLogin: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("is_live") val isLive: Boolean = false,
+    @SerialName("title") val title: String? = null,
+    @SerialName("game_name") val gameName: String? = null,
 )

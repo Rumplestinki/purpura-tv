@@ -20,17 +20,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.busqueda.RepositorioBusqueda
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
+import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
-import dev.purpura.tv.ui.comun.PantallaProvisional
+import dev.purpura.tv.ui.buscar.BuscarViewModel
+import dev.purpura.tv.ui.buscar.PantallaBuscar
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
@@ -52,6 +54,7 @@ fun AppPurpura(
     var focoEnMenu by remember { mutableStateOf(false) }
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
+    var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
@@ -162,6 +165,14 @@ fun AppPurpura(
                                 }
                             }
 
+                            val categoriaPendiente = categoriaPendienteExplorar
+                            LaunchedEffect(viewModel, categoriaPendiente) {
+                                if (categoriaPendiente != null) {
+                                    viewModel.abrirCategoria(categoriaPendiente)
+                                    categoriaPendienteExplorar = null
+                                }
+                            }
+
                             DisposableEffect(viewModel) {
                                 onDispose {
                                     viewModel.limpiarSeleccionAlCambiarDestino()
@@ -204,10 +215,43 @@ fun AppPurpura(
                                 )
                             }
                         }
-                        Destino.Buscar -> PantallaProvisional(
-                            titulo = stringResource(destinoActual.tituloRes),
-                            focoInicial = focoContenidoInicial,
-                        )
+                        Destino.Buscar -> {
+                            val app = context.applicationContext as PurpuraApp
+                            val repositorioBusqueda = remember(app) {
+                                RepositorioBusqueda(
+                                    gestorSesion = app.gestorSesion,
+                                    clienteHelix = app.clienteHelix,
+                                    mensajeError = app.getString(R.string.buscar_error_generico),
+                                    mensajeLimiteExcedido = app.getString(R.string.buscar_error_limite),
+                                )
+                            }
+                            val viewModel: BuscarViewModel = viewModel(
+                                factory = BuscarViewModel.factory(
+                                    gestorSesion = app.gestorSesion,
+                                    repositorio = repositorioBusqueda,
+                                    context = app,
+                                ),
+                            )
+                            PantallaBuscar(
+                                viewModel = viewModel,
+                                focoInicial = focoContenidoInicial,
+                                focoEnMenu = focoEnMenu,
+                                onClickCanalEnVivo = { canal ->
+                                    context.startActivity(ReproductorActivity.intent(context, canal.login))
+                                },
+                                onClickCategoria = { categoria ->
+                                    categoriaPendienteExplorar = categoria
+                                    estadoNavegacion.ir(Destino.Explorar)
+                                    destinoActual = estadoNavegacion.destinoActual
+                                    solicitudFocoContenido++
+                                },
+                                onIrAAjustes = {
+                                    estadoNavegacion.ir(Destino.Ajustes)
+                                    destinoActual = estadoNavegacion.destinoActual
+                                    solicitudFocoContenido++
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -37,20 +39,25 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.actualizacion.EstadoActualizacion
+import dev.purpura.tv.datos.actualizacion.MotivoFallo
 import dev.purpura.tv.datos.actualizacion.NovedadesTexto
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Acciones de la sección; se agrupan para no engordar `ContenidoAjustes`. */
 data class AccionesAcercaDe(
     val onBuscar: () -> Unit = {},
     val onCambiarAvisar: (Boolean) -> Unit = {},
+    val onActualizar: () -> Unit = {},
 )
 
 /** Foco de la sección, creado una vez en `ContenidoAjustes`. */
 class FocosAcercaDe(
     val boton: FocusRequester = FocusRequester(),
+    val actualizar: FocusRequester = FocusRequester(),
     val interruptor: FocusRequester = FocusRequester(),
 )
 
@@ -74,6 +81,7 @@ internal fun SeccionAcercaDe(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val alcance = rememberCoroutineScope()
     val traerAVista: () -> Unit = { alcance.launch { bringIntoViewRequester.bringIntoView() } }
+    val disponible = estado.busqueda as? BusquedaActualizacion.Disponible
 
     Column(
         modifier = modifier
@@ -118,19 +126,30 @@ internal fun SeccionAcercaDe(
                     onClick = acciones.onBuscar,
                     foco = focos.boton,
                     focoArriba = focoArriba,
-                    focoAbajo = focos.interruptor,
+                    focoAbajo = if (disponible != null) focos.actualizar else focos.interruptor,
                     onEnfocado = {
                         onFocoBoton()
                         traerAVista()
                     },
                 )
                 ResultadoBusqueda(estado.busqueda)
+                if (disponible != null) {
+                    BloqueActualizar(
+                        version = disponible.version,
+                        instalacion = estado.instalacion,
+                        onClick = acciones.onActualizar,
+                        foco = focos.actualizar,
+                        focoArriba = focos.boton,
+                        focoAbajo = focos.interruptor,
+                        onEnfocado = traerAVista,
+                    )
+                }
                 FilaInterruptor(
                     titulo = stringResource(R.string.acerca_de_avisar_titulo),
                     descripcion = stringResource(R.string.acerca_de_avisar_descripcion),
                     activado = estado.avisar,
                     focoInterruptor = focos.interruptor,
-                    focoArriba = focos.boton,
+                    focoArriba = if (disponible != null) focos.actualizar else focos.boton,
                     focoAbajo = FocusRequester.Cancel,
                     onAlternar = { acciones.onCambiarAvisar(!estado.avisar) },
                     onEnfocado = {
@@ -210,4 +229,80 @@ private fun ResultadoBusqueda(busqueda: BusquedaActualizacion) {
             )
         }
     }
+}
+
+/** Botón de actualizar y su estado; recoge el flujo aquí para que el progreso no recomponga Ajustes. */
+@Composable
+private fun BloqueActualizar(
+    version: String,
+    instalacion: StateFlow<EstadoActualizacion>,
+    onClick: () -> Unit,
+    foco: FocusRequester,
+    focoArriba: FocusRequester,
+    focoAbajo: FocusRequester,
+    onEnfocado: () -> Unit,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    val actual by instalacion.collectAsState()
+    val ocupado = actual.ocupado
+    val etiqueta = when (val e = actual) {
+        is EstadoActualizacion.Descargando -> stringResource(R.string.acerca_de_descargando, e.porcentaje)
+        EstadoActualizacion.Comprobando -> stringResource(R.string.acerca_de_comprobando)
+        EstadoActualizacion.Instalando -> stringResource(R.string.acerca_de_instalando)
+        else -> stringResource(R.string.acerca_de_actualizar, version)
+    }
+    val mensaje = when (val e = actual) {
+        is EstadoActualizacion.NecesitaPermiso ->
+            stringResource(if (e.mostrarRuta) R.string.acerca_de_permiso_ruta else R.string.acerca_de_permiso)
+        is EstadoActualizacion.Fallo -> stringResource(textoFallo(e.motivo))
+        else -> null
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Siempre el mismo nodo: no se desactiva al trabajar, para no perder el foco.
+        Button(
+            onClick = { if (!ocupado) onClick() },
+            modifier = Modifier
+                .focusRequester(foco)
+                .onFocusChanged { if (it.hasFocus) onEnfocado() }
+                .focusProperties {
+                    up = focoArriba
+                    down = focoAbajo
+                },
+            colors = ButtonDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1.06f),
+            border = ButtonDefaults.border(
+                focusedBorder = Border(border = BorderStroke(2.dp, MaterialTheme.colorScheme.border)),
+            ),
+        ) {
+            Text(text = etiqueta, style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            text = stringResource(R.string.acerca_de_aviso_cierre),
+            style = MaterialTheme.typography.bodyMedium.escalar(dimensiones.escalaTitulos),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (mensaje != null) {
+            Text(
+                text = mensaje,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyLarge.escalar(dimensiones.escalaTitulos),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+}
+
+internal fun textoFallo(motivo: MotivoFallo): Int = when (motivo) {
+    MotivoFallo.SinConexion -> R.string.acerca_de_fallo_conexion
+    MotivoFallo.Danado -> R.string.acerca_de_fallo_danado
+    MotivoFallo.SinEspacio -> R.string.acerca_de_fallo_espacio
+    MotivoFallo.Cancelada -> R.string.acerca_de_fallo_cancelada
+    MotivoFallo.FirmaDistinta -> R.string.acerca_de_fallo_firma
+    MotivoFallo.Otro -> R.string.acerca_de_fallo_otro
 }

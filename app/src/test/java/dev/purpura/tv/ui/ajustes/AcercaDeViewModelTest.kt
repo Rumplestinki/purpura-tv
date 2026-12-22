@@ -2,7 +2,17 @@ package dev.purpura.tv.ui.ajustes
 
 import dev.purpura.tv.datos.actualizacion.AlmacenActualizacion
 import dev.purpura.tv.datos.actualizacion.ApkPublicado
+import dev.purpura.tv.datos.actualizacion.AperturaPermiso
 import dev.purpura.tv.datos.actualizacion.BuscadorActualizaciones
+import dev.purpura.tv.datos.actualizacion.ControladorActualizacion
+import dev.purpura.tv.datos.actualizacion.EstadoActualizacion
+import dev.purpura.tv.datos.actualizacion.FuenteApk
+import dev.purpura.tv.datos.actualizacion.InstaladorSistema
+import dev.purpura.tv.datos.actualizacion.MotivoFallo
+import dev.purpura.tv.datos.actualizacion.ResultadoDescarga
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.TestScope
+import java.io.File
 import dev.purpura.tv.datos.actualizacion.PreferenciasMemoria
 import dev.purpura.tv.datos.actualizacion.ResultadoActualizacion
 import dev.purpura.tv.datos.actualizacion.VersionApp
@@ -37,14 +47,30 @@ class AcercaDeViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private var descargas = 0
+
+    private fun controlador(alcance: CoroutineScope, resultado: ResultadoDescarga = ResultadoDescarga.Fallo(MotivoFallo.SinConexion)) =
+        ControladorActualizacion(
+            alcance = alcance,
+            fuente = FuenteApk { _, _, _ -> descargas++; resultado },
+            sistema = object : InstaladorSistema {
+                override fun tienePermiso() = true
+                override fun pedirPermiso() = AperturaPermiso.Ninguna
+                override fun instalar(archivo: File) = Unit
+            },
+            dispatcherIo = dispatcher,
+        )
+
     private fun crear(
         prefs: PreferenciasMemoria = PreferenciasMemoria(),
+        alcance: CoroutineScope = TestScope(dispatcher),
         respuesta: suspend () -> ResultadoActualizacion,
     ): AcercaDeViewModel {
         val almacen = AlmacenActualizacion(prefs, VersionApp(0, 2, 0))
         return AcercaDeViewModel(
             buscador = BuscadorActualizaciones(almacen, respuesta, { 1L }),
             almacen = almacen,
+            controlador = controlador(alcance),
             versionInstalada = "0.2.0",
         )
     }
@@ -117,5 +143,24 @@ class AcercaDeViewModelTest {
 
         assertFalse(vm.estado.value.avisar)
         assertFalse(AlmacenActualizacion(prefs, VersionApp(0, 2, 0)).avisarActivado())
+    }
+
+    @Test
+    fun actualizarSinVersionRecordadaNoHaceNada() = runTest(dispatcher) {
+        val vm = crear { ResultadoActualizacion.AlDia }
+        vm.actualizar(); advanceUntilIdle()
+        assertEquals(0, descargas)
+        assertEquals(EstadoActualizacion.Inactivo, vm.estado.value.instalacion.value)
+    }
+
+    @Test
+    fun actualizarLanzaLaDescargaYElErrorLlegaAlEstadoDeLaPantalla() = runTest(dispatcher) {
+        val vm = crear(alcance = this) { ResultadoActualizacion.Disponible(VersionApp(0, 3, 0), "n", null, apk) }
+        vm.buscar(); advanceUntilIdle()
+
+        vm.actualizar(); advanceUntilIdle()
+
+        assertEquals(1, descargas)
+        assertEquals(EstadoActualizacion.Fallo(MotivoFallo.SinConexion), vm.estado.value.instalacion.value)
     }
 }

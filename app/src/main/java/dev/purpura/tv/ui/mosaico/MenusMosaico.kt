@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -33,8 +34,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.DenseListItem
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.RadioButton
 import androidx.tv.material3.Surface
@@ -60,7 +64,9 @@ internal fun MenuOpcionesMosaico(
     chatVisible: Boolean,
     selectorCalidadAbierto: Boolean,
     esPrincipal: Boolean,
+    mosaicoLleno: Boolean,
     onHacerPrincipal: () -> Unit,
+    onAbrirAgregar: () -> Unit,
     onQuitar: () -> Unit,
     onAbrirCalidad: () -> Unit,
     onAlternarSonido: () -> Unit,
@@ -72,6 +78,11 @@ internal fun MenuOpcionesMosaico(
     val focoCalidad = remember { FocusRequester() }
     val etiquetaPosicion = etiquetaPosicionSecundarios(posicionActual)
     var selectorAnterior by remember { mutableStateOf(false) }
+    val altoMaxMenu = (dimensiones.altoPantalla * 0.90f)
+        .coerceAtLeast(dimensiones.altoMaxSelectorCalidad)
+    val compacto = dimensiones.altoPantalla < 460.dp
+    val paddingVerticalMenu = if (compacto) 6.dp else 10.dp
+    val separacionFilas = if (compacto) 2.dp else 3.dp
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -111,7 +122,7 @@ internal fun MenuOpcionesMosaico(
                     min = dimensiones.anchoMinSelectorCalidad,
                     max = dimensiones.anchoMaxSelectorCalidad,
                 )
-                .heightIn(max = dimensiones.altoMaxSelectorCalidad),
+                .heightIn(max = altoMaxMenu),
             shape = RoundedCornerShape(12.dp),
             colors = SurfaceDefaults.colors(containerColor = FondoPanelMenu),
             border = Border(
@@ -121,9 +132,9 @@ internal fun MenuOpcionesMosaico(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(vertical = 12.dp, horizontal = 8.dp)
+                    .padding(vertical = paddingVerticalMenu, horizontal = 8.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(separacionFilas),
             ) {
                 Text(
                     text = stringResource(R.string.mosaico_menu_opciones_titulo, nombreCanal),
@@ -131,7 +142,10 @@ internal fun MenuOpcionesMosaico(
                     color = Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(
+                        horizontal = 14.dp,
+                        vertical = if (compacto) 3.dp else 5.dp,
+                    ),
                 )
 
                 FilaOpcionMosaico(
@@ -140,6 +154,7 @@ internal fun MenuOpcionesMosaico(
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = true,
                     esUltima = false,
+                    compacto = compacto,
                     onClick = onAbrirCalidad,
                     modifier = Modifier.focusRequester(focoCalidad),
                 )
@@ -161,6 +176,7 @@ internal fun MenuOpcionesMosaico(
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
                     esUltima = false,
+                    compacto = compacto,
                     onClick = onAlternarSonido,
                 )
                 FilaOpcionMosaico(
@@ -169,6 +185,7 @@ internal fun MenuOpcionesMosaico(
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
                     esUltima = false,
+                    compacto = compacto,
                     onClick = onSiguientePosicion,
                 )
                 FilaOpcionMosaico(
@@ -189,6 +206,7 @@ internal fun MenuOpcionesMosaico(
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
                     esUltima = false,
+                    compacto = compacto,
                     onClick = onAlternarChat,
                 )
                 if (!esPrincipal) {
@@ -198,15 +216,33 @@ internal fun MenuOpcionesMosaico(
                         habilitadoFoco = !selectorCalidadAbierto,
                         esPrimera = false,
                         esUltima = false,
+                        compacto = compacto,
                         onClick = onHacerPrincipal,
                     )
                 }
+                FilaOpcionMosaico(
+                    titulo = stringResource(R.string.mosaico_opcion_agregar),
+                    ayuda = stringResource(
+                        if (mosaicoLleno) {
+                            R.string.mosaico_opcion_agregar_lleno_ayuda
+                        } else {
+                            R.string.mosaico_opcion_agregar_ayuda
+                        },
+                    ),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = false,
+                    esUltima = false,
+                    compacto = compacto,
+                    inactiva = mosaicoLleno,
+                    onClick = { if (!mosaicoLleno) onAbrirAgregar() },
+                )
                 FilaOpcionMosaico(
                     titulo = stringResource(R.string.mosaico_opcion_quitar),
                     ayuda = stringResource(R.string.mosaico_opcion_quitar_ayuda),
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
                     esUltima = true,
+                    compacto = compacto,
                     onClick = onQuitar,
                 )
             }
@@ -221,34 +257,72 @@ private fun FilaOpcionMosaico(
     habilitadoFoco: Boolean,
     esPrimera: Boolean,
     esUltima: Boolean,
+    compacto: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    inactiva: Boolean = false,
 ) {
-    DenseListItem(
-        selected = false,
+    val forma = RoundedCornerShape(8.dp)
+    val paddingVertical = if (compacto) 3.dp else 5.dp
+    val estiloTitulo = if (compacto) {
+        MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp)
+    } else {
+        MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp)
+    }
+    val estiloAyuda = if (compacto) {
+        MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 13.sp)
+    } else {
+        MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp)
+    }
+
+    Surface(
         onClick = onClick,
-        modifier = modifier.focusProperties {
-            canFocus = habilitadoFoco
-            left = FocusRequester.Cancel
-            right = FocusRequester.Cancel
-            if (esPrimera) up = FocusRequester.Cancel
-            if (esUltima) down = FocusRequester.Cancel
-        },
-        headlineContent = {
+        modifier = modifier
+            .fillMaxWidth()
+            .focusProperties {
+                canFocus = habilitadoFoco
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+                if (esPrimera) up = FocusRequester.Cancel
+                if (esUltima) down = FocusRequester.Cancel
+            },
+        shape = ClickableSurfaceDefaults.shape(shape = forma),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+            pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1.02f,
+            pressedScale = 1f,
+        ),
+    ) {
+        val colorContenido = LocalContentColor.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = paddingVertical),
+        ) {
             Text(
                 text = titulo,
+                style = estiloTitulo,
+                color = colorContenido.copy(alpha = if (inactiva) 0.55f else 1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        supportingContent = {
             Text(
                 text = ayuda,
+                style = estiloAyuda,
+                color = colorContenido.copy(alpha = if (inactiva) 0.55f else 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-    )
+        }
+    }
 }
 
 /** Lista de calidad válida para cualquier recuadro (principal o secundario). */

@@ -13,7 +13,9 @@ import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -72,6 +74,9 @@ class MosaicoActivity : ComponentActivity() {
     private var trabajoEstabilidad: Job? = null
     private var cantidadObjetivoEstabilidad: Int = 0
     private var iniciado: Boolean = false
+    private var maxRecomendado by mutableIntStateOf(
+        CapacidadDispositivo.estimacionEnMemoria()?.maxDirectos ?: MAX_DIRECTOS_MOSAICO,
+    )
     private lateinit var etiquetas: EtiquetasMosaicoActividad
     private var trabajoObservarMenu: Job? = null
 
@@ -90,11 +95,15 @@ class MosaicoActivity : ComponentActivity() {
                     estado = estado,
                     playersPorLogin = playersPorLogin,
                     etiquetasVisibles = { etiquetas.visibles },
+                    maxRecomendado = maxRecomendado,
                     onOkCorto = ::alPulsarOk,
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
                     onQuitar = ::quitarDirecto,
                     onAbrirMenuOpciones = ::abrirMenuOpciones,
                     onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
+                    onAbrirPanelAgregar = ::abrirPanelAgregar,
+                    onCerrarPanelAgregar = ::cerrarPanelAgregar,
+                    onAgregarDirecto = ::agregarDirecto,
                     onAlternarSonido = ::alternarSonido,
                     onSiguientePosicion = ::rotarPosicionSecundarios,
                     onAlternarChat = ::alternarChat,
@@ -221,6 +230,7 @@ class MosaicoActivity : ComponentActivity() {
                 context = this@MosaicoActivity,
                 preferencias = preferencias,
             )
+            maxRecomendado = recomendacion.maxDirectos
             gestor.aplicarCalidadInicialRecomendada(recomendacion.calidadInicial)
             detectorTirones.registrarInicio(SystemClock.elapsedRealtime())
             val recuadros = gestor.estado.value.todosLosRecuadros
@@ -459,6 +469,37 @@ class MosaicoActivity : ComponentActivity() {
     private fun abrirMenuOpciones(login: String) {
         detectorDobleOk.reiniciar()
         gestor.abrirMenuOpciones(login)
+    }
+
+    private fun abrirPanelAgregar() {
+        detectorDobleOk.reiniciar()
+        if (!gestor.abrirPanelAgregar()) return
+        lifecycleScope.launch {
+            val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(
+                context = this@MosaicoActivity,
+                preferencias = preferencias,
+            )
+            maxRecomendado = recomendacion.maxDirectos
+        }
+    }
+
+    private fun cerrarPanelAgregar() {
+        gestor.cerrarPanelAgregar()
+    }
+
+    /** Añade un directo al mosaico creando y resolviendo solo su player; los demás no se tocan. */
+    @OptIn(UnstableApi::class)
+    private fun agregarDirecto(canal: CanalMosaico) {
+        val loginLimpio = canal.login.trim()
+        if (!gestor.agregar(canal)) return
+        detectorDobleOk.reiniciar()
+        val recuadroNuevo = gestor.estado.value.buscarPorLogin(loginLimpio) ?: return
+        detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        if (iniciado && playersPorLogin[recuadroNuevo.login] == null) {
+            crearYResolverPlayer(recuadroNuevo)
+        }
+        actualizarPantallaEncendida()
+        reiniciarTemporizadorEstabilidad()
     }
 
     /**

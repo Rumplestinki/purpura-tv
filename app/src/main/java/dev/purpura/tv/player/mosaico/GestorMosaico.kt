@@ -19,6 +19,7 @@ class GestorMosaico(
 ) {
     private var calidadInicialAplicada: Boolean =
         calidadInicialSecundarios != CalidadSecundario.POR_DEFECTO
+    private var calidadInicialRecomendada: CalidadSecundario = calidadInicialSecundarios
 
     private val _estado = MutableStateFlow(
         construirEstadoInicial(canalesIniciales, posicionInicial, calidadInicialSecundarios)
@@ -30,6 +31,7 @@ class GestorMosaico(
     val estado: StateFlow<EstadoMosaico> = _estado.asStateFlow()
 
     fun aplicarCalidadInicialRecomendada(calidadInicial: CalidadSecundario) {
+        calidadInicialRecomendada = calidadInicial
         if (calidadInicialAplicada) return
         calidadInicialAplicada = true
         _estado.update { actual ->
@@ -81,6 +83,7 @@ class GestorMosaico(
             actual.copy(
                 menuOpcionesLogin = login,
                 selectorCalidadLogin = null,
+                panelAgregarAbierto = false,
             )
         }
         return abierto
@@ -97,6 +100,64 @@ class GestorMosaico(
                 )
             }
         }
+    }
+
+    fun abrirPanelAgregar(): Boolean {
+        var abierto = false
+        _estado.update { actual ->
+            if (actual.todosLosRecuadros.size >= MAX_DIRECTOS_MOSAICO) return@update actual
+            abierto = true
+            actual.copy(
+                menuOpcionesLogin = null,
+                selectorCalidadLogin = null,
+                panelAgregarAbierto = true,
+            )
+        }
+        return abierto
+    }
+
+    fun cerrarPanelAgregar() {
+        _estado.update { actual ->
+            if (!actual.panelAgregarAbierto) actual
+            else actual.copy(panelAgregarAbierto = false)
+        }
+    }
+
+    /**
+     * Añade [canal] al final de los secundarios con la calidad inicial recomendada.
+     * Rechaza logins vacíos, repetidos (sin distinguir mayúsculas) y el quinto directo.
+     * Conserva el principal y el sonido actuales (en silencio sigue en silencio) y cierra el
+     * panel y los menús.
+     */
+    fun agregar(canal: CanalMosaico): Boolean {
+        val loginLimpio = canal.login.trim()
+        if (loginLimpio.isEmpty()) return false
+        val nombreLimpio = canal.nombreVisible.trim().ifBlank { loginLimpio }
+        val canalLimpio = CanalMosaico(login = loginLimpio, nombreVisible = nombreLimpio)
+
+        var agregado = false
+        _estado.update { actual ->
+            if (actual.principal == null) return@update actual
+            if (actual.todosLosRecuadros.size >= MAX_DIRECTOS_MOSAICO) return@update actual
+            if (actual.todosLosRecuadros.any { it.login.equals(loginLimpio, ignoreCase = true) }) {
+                return@update actual
+            }
+
+            agregado = true
+            val nuevoSecundario = RecuadroMosaico(
+                canal = canalLimpio,
+                esPrincipal = false,
+                tieneSonido = false,
+                calidadSecundario = calidadInicialRecomendada,
+            )
+            actual.copy(
+                secundarios = actual.secundarios + nuevoSecundario,
+                menuOpcionesLogin = null,
+                selectorCalidadLogin = null,
+                panelAgregarAbierto = false,
+            )
+        }
+        return agregado
     }
 
     fun alternarSonido(login: String): Boolean {
@@ -158,6 +219,7 @@ class GestorMosaico(
                     secundarios = nuevosSecundarios,
                     menuOpcionesLogin = null,
                     selectorCalidadLogin = null,
+                    panelAgregarAbierto = false,
                 ),
                 loginConSonido = nuevoLoginConSonido,
             )
@@ -191,6 +253,7 @@ class GestorMosaico(
                     secundarios = nuevosSecundarios,
                     menuOpcionesLogin = null,
                     selectorCalidadLogin = null,
+                    panelAgregarAbierto = false,
                 ),
                 loginConSonido = nuevoLoginConSonido,
             )

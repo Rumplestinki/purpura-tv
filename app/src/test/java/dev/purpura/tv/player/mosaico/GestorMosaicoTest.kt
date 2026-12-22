@@ -944,4 +944,150 @@ class GestorMosaicoTest {
         assertTrue(estado.chatVisible)
         assertEquals(PosicionSecundarios.Izquierda, estado.posicionEnUso)
     }
+
+    @Test
+    fun agregarConUnoDosYTresDirectosAnadeAlFinalConCalidadInicialRecomendada() {
+        val gestor = GestorMosaico(
+            canalesIniciales = canales(1),
+            calidadInicialSecundarios = CalidadSecundario.P360,
+        )
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_2", "Canal 2")))
+        assertEquals(listOf("canal_2"), gestor.estado.value.secundarios.map { it.login })
+        assertEquals(CalidadSecundario.P360, gestor.estado.value.buscarPorLogin("canal_2")?.calidadSecundario)
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_3", "Canal 3")))
+        assertEquals(listOf("canal_2", "canal_3"), gestor.estado.value.secundarios.map { it.login })
+        assertEquals(CalidadSecundario.P360, gestor.estado.value.buscarPorLogin("canal_3")?.calidadSecundario)
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_4", "Canal 4")))
+        val estadoFinal = gestor.estado.value
+        assertEquals("canal_1", estadoFinal.principal?.login)
+        assertEquals(listOf("canal_2", "canal_3", "canal_4"), estadoFinal.secundarios.map { it.login })
+        assertTrue(estadoFinal.secundarios.all { !it.esPrincipal && it.calidadSecundario == CalidadSecundario.P360 })
+        assertEquals(EstadoRecuadro.Cargando, estadoFinal.buscarPorLogin("canal_4")?.estado)
+
+        // También usa la calidad inicial recomendada si llega después de iniciar el gestor.
+        val gestorTardio = GestorMosaico(canales(2))
+        gestorTardio.aplicarCalidadInicialRecomendada(CalidadSecundario.P360)
+        assertTrue(gestorTardio.agregar(CanalMosaico("nuevo", "Nuevo")))
+        assertEquals(CalidadSecundario.P360, gestorTardio.estado.value.buscarPorLogin("nuevo")?.calidadSecundario)
+    }
+
+    @Test
+    fun agregarRechazaElQuintoRepetidosSinMayusculasYVacios() {
+        val gestor = GestorMosaico(canales(2))
+        val antes = gestor.estado.value
+
+        assertFalse(gestor.agregar(CanalMosaico("", "Vacío")))
+        assertFalse(gestor.agregar(CanalMosaico("   ", "Solo espacios")))
+        assertFalse(gestor.agregar(CanalMosaico("CANAL_1", "Principal repetido")))
+        assertFalse(gestor.agregar(CanalMosaico("Canal_2", "Secundario repetido")))
+        assertFalse(gestor.agregar(CanalMosaico("  canal_2  ", "Con espacios")))
+        assertEquals(antes, gestor.estado.value)
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_3", "Canal 3")))
+        assertTrue(gestor.agregar(CanalMosaico("canal_4", "Canal 4")))
+        val conCuatro = gestor.estado.value
+
+        assertFalse(gestor.agregar(CanalMosaico("canal_5", "Quinto")))
+        assertEquals(conCuatro, gestor.estado.value)
+    }
+
+    @Test
+    fun agregarNoCambiaPrincipalNiSonidoYEnSilencioSigueEnSilencio() {
+        // Sonido en secundario: se conserva en ese secundario y el nuevo entra sin sonido.
+        val conSonidoSecundario = GestorMosaico(canales(2))
+        conSonidoSecundario.darSonido("canal_2")
+
+        assertTrue(conSonidoSecundario.agregar(CanalMosaico("canal_3", "Canal 3")))
+        val estadoSonido = conSonidoSecundario.estado.value
+        assertEquals("canal_1", estadoSonido.principal?.login)
+        assertEquals("canal_2", estadoSonido.loginConSonido)
+        assertEquals(1f, estadoSonido.buscarPorLogin("canal_2")?.volumen)
+        assertEquals(0f, estadoSonido.buscarPorLogin("canal_1")?.volumen)
+        assertEquals(0f, estadoSonido.buscarPorLogin("canal_3")?.volumen)
+        assertFalse(requireNotNull(estadoSonido.buscarPorLogin("canal_3")).tieneSonido)
+
+        // Todo silenciado: sigue en silencio al agregar.
+        val silenciado = GestorMosaico(canales(2))
+        silenciado.alternarSonido("canal_1")
+        assertTrue(silenciado.estado.value.silenciado)
+
+        assertTrue(silenciado.agregar(CanalMosaico("canal_3", "Canal 3")))
+        val estadoSilencio = silenciado.estado.value
+        assertEquals("canal_1", estadoSilencio.principal?.login)
+        assertTrue(estadoSilencio.silenciado)
+        assertNull(estadoSilencio.loginConSonido)
+        assertTrue(estadoSilencio.todosLosRecuadros.all { it.volumen == 0f && !it.tieneSonido })
+    }
+
+    @Test
+    fun agregarCierraPanelYMenus() {
+        val gestor = GestorMosaico(canales(2))
+        gestor.abrirMenuOpciones("canal_1")
+        gestor.abrirSelectorCalidad("canal_1")
+        assertTrue(gestor.estado.value.hayMenuAbierto)
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_3", "Canal 3")))
+        val trasMenus = gestor.estado.value
+        assertFalse(trasMenus.hayMenuAbierto)
+        assertFalse(trasMenus.panelAgregarAbierto)
+        assertNull(trasMenus.menuOpcionesLogin)
+        assertNull(trasMenus.selectorCalidadLogin)
+
+        assertTrue(gestor.abrirPanelAgregar())
+        assertTrue(gestor.estado.value.panelAgregarAbierto)
+        assertTrue(gestor.agregar(CanalMosaico("canal_4", "Canal 4")))
+        val trasPanel = gestor.estado.value
+        assertFalse(trasPanel.hayMenuAbierto)
+        assertFalse(trasPanel.panelAgregarAbierto)
+        assertNull(trasPanel.menuOpcionesLogin)
+        assertNull(trasPanel.selectorCalidadLogin)
+    }
+
+    @Test
+    fun abrirYCerrarPanelAgregarActualizaPanelAbiertoYHayMenuAbierto() {
+        val gestor = GestorMosaico(canales(3))
+        assertFalse(gestor.estado.value.panelAgregarAbierto)
+        assertFalse(gestor.estado.value.hayMenuAbierto)
+
+        gestor.abrirMenuOpciones("canal_2")
+        assertTrue(gestor.abrirPanelAgregar())
+        val abierto = gestor.estado.value
+        assertTrue(abierto.panelAgregarAbierto)
+        assertTrue(abierto.hayMenuAbierto)
+        assertNull(abierto.menuOpcionesLogin)
+        assertNull(abierto.selectorCalidadLogin)
+
+        gestor.cerrarPanelAgregar()
+        val cerrado = gestor.estado.value
+        assertFalse(cerrado.panelAgregarAbierto)
+        assertFalse(cerrado.hayMenuAbierto)
+
+        // Con 4 directos no abre el panel.
+        assertTrue(gestor.agregar(CanalMosaico("canal_4", "Canal 4")))
+        assertFalse(gestor.abrirPanelAgregar())
+        assertFalse(gestor.estado.value.panelAgregarAbierto)
+        assertFalse(gestor.estado.value.hayMenuAbierto)
+    }
+
+    @Test
+    fun quitarYVolverAAgregarElMismoCanalFunciona() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertTrue(gestor.quitar("canal_2"))
+        assertEquals(listOf("canal_3"), gestor.estado.value.secundarios.map { it.login })
+
+        assertTrue(gestor.agregar(CanalMosaico("canal_2", "Canal 2")))
+        assertEquals(listOf("canal_3", "canal_2"), gestor.estado.value.secundarios.map { it.login })
+        assertEquals("canal_1", gestor.estado.value.principal?.login)
+
+        // También si el quitado era el principal: vuelve como secundario al final.
+        assertTrue(gestor.quitar("canal_1"))
+        assertEquals("canal_3", gestor.estado.value.principal?.login)
+        assertTrue(gestor.agregar(CanalMosaico("canal_1", "Canal 1")))
+        assertEquals("canal_3", gestor.estado.value.principal?.login)
+        assertEquals(listOf("canal_2", "canal_1"), gestor.estado.value.secundarios.map { it.login })
+    }
 }

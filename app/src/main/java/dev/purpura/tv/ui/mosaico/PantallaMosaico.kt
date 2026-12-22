@@ -4,9 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,13 +34,10 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
@@ -54,11 +49,13 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
+import dev.purpura.tv.player.mosaico.CalidadPrincipal
 import dev.purpura.tv.player.mosaico.CalidadSecundario
 import dev.purpura.tv.player.mosaico.EstadoMosaico
 import dev.purpura.tv.player.mosaico.EstadoRecuadro
 import dev.purpura.tv.player.mosaico.PosicionSecundarios
 import dev.purpura.tv.player.mosaico.RecuadroMosaico
+import dev.purpura.tv.player.mosaico.formatearEtiquetaResolucion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
@@ -66,13 +63,9 @@ import dev.purpura.tv.ui.comun.pulsacionOk
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
-import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
-import dev.purpura.tv.ui.theme.TextoSobreAcento
 
-private val FondoEtiqueta = Color(0xBD000000)
 private val FondoAvisoDegradacion = Color(0xEB1A1426)
-private val BordeInactivo = Color(0x28FFFFFF)
 
 private data class VecinosFoco(
     val izquierda: FocusRequester = FocusRequester.Cancel,
@@ -85,19 +78,26 @@ private data class VecinosFoco(
 fun PantallaMosaico(
     estado: EstadoMosaico,
     playersPorLogin: Map<String, Player>,
+    etiquetasVisibles: () -> Boolean,
     onIntercambiarConPrincipal: (String) -> Unit,
-    onAbrirMenuPrincipal: () -> Unit,
-    onCerrarMenuPrincipal: () -> Unit,
+    onAbrirMenuOpciones: (String) -> Unit,
+    onCerrarMenuOpciones: () -> Unit,
+    onAlternarSonido: (String) -> Unit,
     onSiguientePosicion: () -> Unit,
     onAbrirSelectorCalidad: (String) -> Unit,
     onCerrarSelectorCalidad: () -> Unit,
+    onSeleccionarCalidadPrincipal: (CalidadPrincipal) -> Unit,
     onSeleccionarCalidadSecundario: (String, CalidadSecundario) -> Unit,
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val menuPrincipalAbierto = estado.menuPrincipalAbierto && estado.principal != null
-    val selectorCalidadAbierto = !menuPrincipalAbierto && estado.selectorCalidadLogin != null
-    val algunOverlayAbierto = menuPrincipalAbierto || selectorCalidadAbierto
+    val loginMenu = estado.menuOpcionesLogin
+    val loginSelector = estado.selectorCalidadLogin
+    val recuadroMenu = loginMenu?.let { estado.buscarPorLogin(it) }
+    val recuadroSelector = loginSelector?.let { estado.buscarPorLogin(it) }
+    val menuAbierto = recuadroMenu != null
+    val selectorAbierto = recuadroSelector != null
+    val algunOverlayAbierto = menuAbierto || selectorAbierto
 
     val focosPorLogin = remember { mutableMapOf<String, FocusRequester>() }
     fun focoPara(login: String): FocusRequester = focosPorLogin.getOrPut(login) { FocusRequester() }
@@ -113,15 +113,16 @@ fun PantallaMosaico(
     val loginsOrdenados = ordenEstableLogins.toList()
 
     var loginEnfocado by remember { mutableStateOf<String?>(null) }
-    var menuPrincipalAnterior by remember { mutableStateOf(false) }
-    var loginSelectorAnterior by remember { mutableStateOf<String?>(null) }
+    var overlayAnterior by remember { mutableStateOf(false) }
+    var loginOrigenOverlay by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = menuPrincipalAbierto) {
-        onCerrarMenuPrincipal()
+    // Atrás: lista de calidad -> menú -> recuadro de origen -> salir.
+    BackHandler(enabled = selectorAbierto) {
+        onCerrarSelectorCalidad()
     }
 
-    BackHandler(enabled = selectorCalidadAbierto) {
-        onCerrarSelectorCalidad()
+    BackHandler(enabled = menuAbierto && !selectorAbierto) {
+        onCerrarMenuOpciones()
     }
 
     BackHandler(enabled = !algunOverlayAbierto) {
@@ -133,27 +134,22 @@ fun PantallaMosaico(
         estado.principal?.let { runCatching { focoPara(it.login).requestFocus() } }
     }
 
-    LaunchedEffect(menuPrincipalAbierto) {
-        val previo = menuPrincipalAnterior
-        menuPrincipalAnterior = menuPrincipalAbierto
-        if (previo && !menuPrincipalAbierto) {
+    // Al cerrarse todo, el foco vuelve al recuadro desde el que se abrió el menú.
+    LaunchedEffect(loginMenu, loginSelector) {
+        val abierto = loginMenu != null || loginSelector != null
+        if (abierto) {
+            loginOrigenOverlay = loginMenu ?: loginSelector
+        } else if (overlayAnterior) {
             withFrameNanos { }
-            estado.principal?.let { runCatching { focoPara(it.login).requestFocus() } }
-        }
-    }
-
-    LaunchedEffect(estado.selectorCalidadLogin) {
-        val previo = loginSelectorAnterior
-        loginSelectorAnterior = estado.selectorCalidadLogin
-        if (previo != null && estado.selectorCalidadLogin == null && !menuPrincipalAbierto) {
-            withFrameNanos { }
-            val destinoLogin = if (estado.secundarios.any { it.login == previo }) {
-                previo
+            val origen = loginOrigenOverlay
+            val destinoLogin = if (origen != null && estado.buscarPorLogin(origen) != null) {
+                origen
             } else {
                 estado.principal?.login
             }
             destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
         }
+        overlayAnterior = abierto
     }
 
     LaunchedEffect(estado.secundarios.size) {
@@ -186,9 +182,12 @@ fun PantallaMosaico(
                     loginsOrdenados = loginsOrdenados,
                     recuadrosPorLogin = recuadrosPorLogin,
                     posicion = estado.posicionSecundarios,
+                    calidadPrincipal = estado.calidadPrincipalEfectiva,
+                    mosaicoSilenciado = estado.silenciado,
                     espaciado = espaciado,
                     playersPorLogin = playersPorLogin,
                     habilitadoFoco = !algunOverlayAbierto,
+                    etiquetasVisibles = etiquetasVisibles,
                     focoPara = ::focoPara,
                     onFocoCambiado = { login, enfocado ->
                         if (enfocado) {
@@ -198,30 +197,23 @@ fun PantallaMosaico(
                         }
                     },
                     onIntercambiarConPrincipal = onIntercambiarConPrincipal,
-                    onAbrirMenuPrincipal = onAbrirMenuPrincipal,
-                    onAbrirSelectorCalidad = onAbrirSelectorCalidad,
+                    onAbrirMenuOpciones = onAbrirMenuOpciones,
                 )
             }
 
             if (!algunOverlayAbierto && esSecundarioEnfocado) {
-                val alineacionAyuda = when (estado.posicionSecundarios) {
-                    PosicionSecundarios.Abajo -> Alignment.TopStart
-                    PosicionSecundarios.Izquierda -> Alignment.BottomEnd
-                    PosicionSecundarios.Derecha,
-                    PosicionSecundarios.Arriba,
-                    -> Alignment.BottomStart
-                }
-                Text(
-                    text = stringResource(R.string.mosaico_ayuda_secundario),
-                    style = MaterialTheme.typography.bodySmall.escalar(dimensiones.escalaTitulos),
-                    color = TextoClaro,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(alineacionAyuda)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .background(FondoEtiqueta, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                AyudaSecundario(
+                    etiquetasVisibles = etiquetasVisibles,
+                    posicion = estado.posicionSecundarios,
+                    modifier = Modifier.align(
+                        when (estado.posicionSecundarios) {
+                            PosicionSecundarios.Abajo -> Alignment.TopStart
+                            PosicionSecundarios.Izquierda -> Alignment.BottomEnd
+                            PosicionSecundarios.Derecha,
+                            PosicionSecundarios.Arriba,
+                            -> Alignment.BottomStart
+                        },
+                    ),
                 )
             }
 
@@ -248,23 +240,51 @@ fun PantallaMosaico(
                 }
             }
 
-            if (menuPrincipalAbierto) {
-                MenuMosaicoPrincipal(
+            if (recuadroMenu != null) {
+                val etiquetaCalidadMenu = if (recuadroMenu.esPrincipal) {
+                    etiquetaCalidadPrincipal(estado.calidadPrincipalEfectiva)
+                } else {
+                    etiquetaCalidadSecundario(recuadroMenu.calidadEfectiva)
+                }
+                MenuOpcionesMosaico(
+                    nombreCanal = recuadroMenu.nombreVisible,
+                    etiquetaCalidad = etiquetaCalidadMenu,
+                    tieneSonido = recuadroMenu.tieneSonido,
                     posicionActual = estado.posicionSecundarios,
+                    selectorCalidadAbierto = selectorAbierto,
+                    onAbrirCalidad = { onAbrirSelectorCalidad(recuadroMenu.login) },
+                    onAlternarSonido = { onAlternarSonido(recuadroMenu.login) },
                     onSiguientePosicion = onSiguientePosicion,
-                    onCerrar = onCerrarMenuPrincipal,
+                    onCerrar = onCerrarMenuOpciones,
                 )
             }
 
-            val loginSelector = estado.selectorCalidadLogin
-            val recuadroSelector = loginSelector?.let { estado.buscarPorLogin(it) }
-            if (selectorCalidadAbierto && recuadroSelector != null && !recuadroSelector.esPrincipal) {
-                SelectorCalidadSecundario(
-                    recuadro = recuadroSelector,
-                    onSeleccionar = { calidad ->
-                        onSeleccionarCalidadSecundario(recuadroSelector.login, calidad)
-                    },
-                )
+            if (recuadroSelector != null) {
+                if (recuadroSelector.esPrincipal) {
+                    val opciones = recuadroSelector.calidadesPrincipalDisponibles
+                    SelectorCalidadMosaico(
+                        login = recuadroSelector.login,
+                        nombreCanal = recuadroSelector.nombreVisible,
+                        etiquetas = opciones.map { etiquetaCalidadPrincipal(it) },
+                        indiceSeleccionado = opciones.indexOf(estado.calidadPrincipalEfectiva),
+                        onSeleccionar = { indice ->
+                            opciones.getOrNull(indice)?.let(onSeleccionarCalidadPrincipal)
+                        },
+                    )
+                } else {
+                    val opciones = recuadroSelector.calidadesDisponibles
+                    SelectorCalidadMosaico(
+                        login = recuadroSelector.login,
+                        nombreCanal = recuadroSelector.nombreVisible,
+                        etiquetas = opciones.map { etiquetaCalidadSecundario(it) },
+                        indiceSeleccionado = opciones.indexOf(recuadroSelector.calidadEfectiva),
+                        onSeleccionar = { indice ->
+                            opciones.getOrNull(indice)?.let {
+                                onSeleccionarCalidadSecundario(recuadroSelector.login, it)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -277,14 +297,16 @@ private fun ContenedorMosaico(
     loginsOrdenados: List<String>,
     recuadrosPorLogin: Map<String, RecuadroMosaico>,
     posicion: PosicionSecundarios,
+    calidadPrincipal: CalidadPrincipal,
+    mosaicoSilenciado: Boolean,
     espaciado: Dp,
     playersPorLogin: Map<String, Player>,
     habilitadoFoco: Boolean,
+    etiquetasVisibles: () -> Boolean,
     focoPara: (String) -> FocusRequester,
     onFocoCambiado: (String, Boolean) -> Unit,
     onIntercambiarConPrincipal: (String) -> Unit,
-    onAbrirMenuPrincipal: () -> Unit,
-    onAbrirSelectorCalidad: (String) -> Unit,
+    onAbrirMenuOpciones: (String) -> Unit,
 ) {
     val focoPrincipal = focoPara(principal.login)
     val focoPrimerSecundario = secundarios.firstOrNull()?.let { focoPara(it.login) }
@@ -308,8 +330,11 @@ private fun ContenedorMosaico(
                 key(login) {
                     RecuadroVideoMosaico(
                         recuadro = recuadro,
+                        calidadPrincipal = calidadPrincipal,
+                        mosaicoSilenciado = mosaicoSilenciado,
                         player = playersPorLogin[login],
                         habilitadoFoco = habilitadoFoco,
+                        etiquetasVisibles = etiquetasVisibles,
                         focusRequester = focoPara(login),
                         vecinosFoco = vecinos,
                         onFocoCambiado = { enfocado -> onFocoCambiado(login, enfocado) },
@@ -318,13 +343,7 @@ private fun ContenedorMosaico(
                                 onIntercambiarConPrincipal(login)
                             }
                         },
-                        onAbrirMenu = {
-                            if (recuadro.esPrincipal) {
-                                onAbrirMenuPrincipal()
-                            } else {
-                                onAbrirSelectorCalidad(login)
-                            }
-                        },
+                        onAbrirMenu = { onAbrirMenuOpciones(login) },
                         modifier = Modifier.layoutId(login),
                     )
                 }
@@ -433,34 +452,61 @@ private fun calcularVecinosFoco(
 @Composable
 private fun RecuadroVideoMosaico(
     recuadro: RecuadroMosaico,
+    calidadPrincipal: CalidadPrincipal,
+    mosaicoSilenciado: Boolean,
     player: Player?,
     habilitadoFoco: Boolean,
+    etiquetasVisibles: () -> Boolean,
     focusRequester: FocusRequester,
     vecinosFoco: VecinosFoco,
     onFocoCambiado: (Boolean) -> Unit,
     onClick: () -> Unit,
-    onAbrirMenu: (() -> Unit)?,
+    onAbrirMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val onAbrirMenuActual by rememberUpdatedState(onAbrirMenu)
+    val enfocado = remember { mutableStateOf(false) }
 
     val forma = RoundedCornerShape(8.dp)
-    val etiquetaCalidad = etiquetaCalidadSecundario(recuadro.calidadEfectiva)
-    val etiquetaAccionLarga = if (recuadro.esPrincipal) {
-        stringResource(R.string.mosaico_accion_opciones)
+    val esAuto = if (recuadro.esPrincipal) {
+        calidadPrincipal == CalidadPrincipal.AUTO
     } else {
-        stringResource(R.string.mosaico_accion_calidad)
+        recuadro.calidadEfectiva == CalidadSecundario.AUTO
     }
-    val descripcion = if (recuadro.esPrincipal) {
-        stringResource(R.string.mosaico_descripcion_recuadro_principal, recuadro.nombreVisible)
+    val etiquetaObjetivo = if (recuadro.esPrincipal) {
+        etiquetaCalidadPrincipal(calidadPrincipal)
     } else {
-        stringResource(
-            R.string.mosaico_descripcion_recuadro_secundario,
-            recuadro.nombreVisible,
-            etiquetaCalidad,
-        )
+        etiquetaCalidadSecundario(recuadro.calidadEfectiva)
     }
+    val autoConReal = recuadro.alturaRealVideo?.takeIf { it > 0 }?.let { alto ->
+        stringResource(R.string.mosaico_calidad_auto_real, "${alto}p")
+    }.orEmpty()
+    val textoResolucion = formatearEtiquetaResolucion(
+        esAuto = esAuto,
+        alturaRealVideo = recuadro.alturaRealVideo,
+        etiquetaObjetivo = etiquetaObjetivo,
+        etiquetaAuto = stringResource(R.string.mosaico_calidad_auto),
+        formatoAutoConReal = { autoConReal },
+    )
+    val etiquetaAccionLarga = stringResource(R.string.mosaico_accion_opciones)
+    val estadoSonido = stringResource(
+        if (recuadro.tieneSonido) {
+            R.string.mosaico_estado_sonido_activo
+        } else {
+            R.string.mosaico_estado_sonido_silencio
+        },
+    )
+    val descripcion = stringResource(
+        if (recuadro.esPrincipal) {
+            R.string.mosaico_descripcion_recuadro_principal
+        } else {
+            R.string.mosaico_descripcion_recuadro_secundario
+        },
+        recuadro.nombreVisible,
+        estadoSonido,
+        textoResolucion,
+    )
 
     Surface(
         onClick = onClick,
@@ -476,6 +522,7 @@ private fun RecuadroVideoMosaico(
                 down = vecinosFoco.abajo
             }
             .onFocusChanged { estadoFoco ->
+                enfocado.value = estadoFoco.isFocused
                 onFocoCambiado(estadoFoco.isFocused)
             }
             .pulsacionOk(
@@ -485,9 +532,9 @@ private fun RecuadroVideoMosaico(
                 etiquetaLarga = etiquetaAccionLarga,
             )
             .onPreviewKeyEvent { evento ->
-                if (onAbrirMenuActual != null && evento.key == Key.Menu) {
+                if (evento.key == Key.Menu) {
                     if (evento.type == KeyEventType.KeyUp) {
-                        onAbrirMenuActual?.invoke()
+                        onAbrirMenuActual()
                     }
                     true
                 } else {
@@ -505,15 +552,10 @@ private fun RecuadroVideoMosaico(
             focusedScale = 1f,
             pressedScale = 1f,
         ),
+        // El borde de foco lo dibuja la capa de etiquetas para poder desvanecerlo.
         border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, BordeInactivo),
-                shape = forma,
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(3.dp, AcentoPurpura),
-                shape = forma,
-            ),
+            border = Border.None,
+            focusedBorder = Border.None,
         ),
     ) {
         Box(
@@ -590,45 +632,14 @@ private fun RecuadroVideoMosaico(
                 EstadoRecuadro.Reproduciendo -> Unit
             }
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp)
-                    .background(FondoEtiqueta, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = recuadro.nombreVisible,
-                    color = Color.White,
-                    fontSize = if (recuadro.esPrincipal) 14.sp else 12.sp,
-                    lineHeight = if (recuadro.esPrincipal) 18.sp else 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (recuadro.esPrincipal) {
-                    Text(
-                        text = stringResource(R.string.mosaico_insignia_principal),
-                        color = TextoSobreAcento,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(AcentoPurpura, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                } else {
-                    Text(
-                        text = etiquetaCalidad,
-                        color = TextoSecundario,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
+            CapaEtiquetasRecuadro(
+                recuadro = recuadro,
+                textoResolucion = textoResolucion,
+                mosaicoSilenciado = mosaicoSilenciado,
+                enfocado = enfocado,
+                etiquetasVisibles = etiquetasVisibles,
+                forma = forma,
+            )
         }
     }
 }

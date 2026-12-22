@@ -258,24 +258,208 @@ class GestorMosaicoTest {
     }
 
     @Test
-    fun menuPrincipalSeAbreYCierraSinInterferirConSelectorDeCalidad() {
+    fun menuDeOpcionesSeAbreParaCualquierRecuadroYConviveConLaListaDeCalidad() {
         val gestor = GestorMosaico(canales(3))
 
-        assertFalse(gestor.estado.value.menuPrincipalAbierto)
-        assertTrue(gestor.abrirMenuPrincipal())
-        assertTrue(gestor.estado.value.menuPrincipalAbierto)
+        assertFalse(gestor.estado.value.hayMenuAbierto)
+        assertTrue(gestor.abrirMenuOpciones("canal_1"))
+        assertEquals("canal_1", gestor.estado.value.menuOpcionesLogin)
+
+        // La lista de calidad se apila sobre el menú (Atrás vuelve al menú)
+        assertTrue(gestor.abrirSelectorCalidad("canal_1"))
+        assertEquals("canal_1", gestor.estado.value.menuOpcionesLogin)
+        assertEquals("canal_1", gestor.estado.value.selectorCalidadLogin)
+        gestor.cerrarSelectorCalidad()
+        assertEquals("canal_1", gestor.estado.value.menuOpcionesLogin)
         assertNull(gestor.estado.value.selectorCalidadLogin)
 
-        assertTrue(gestor.abrirSelectorCalidad("canal_2"))
-        assertFalse(gestor.estado.value.menuPrincipalAbierto)
-        assertEquals("canal_2", gestor.estado.value.selectorCalidadLogin)
+        gestor.cerrarMenuOpciones()
+        assertFalse(gestor.estado.value.hayMenuAbierto)
 
-        assertTrue(gestor.abrirMenuPrincipal())
-        assertTrue(gestor.estado.value.menuPrincipalAbierto)
-        assertNull(gestor.estado.value.selectorCalidadLogin)
+        // También con un secundario; un canal inexistente se ignora
+        assertTrue(gestor.abrirMenuOpciones("canal_3"))
+        assertEquals("canal_3", gestor.estado.value.menuOpcionesLogin)
+        gestor.cerrarMenuOpciones()
+        assertFalse(gestor.abrirMenuOpciones("no_existe"))
+        assertFalse(gestor.estado.value.hayMenuAbierto)
+    }
 
-        gestor.cerrarMenuPrincipal()
-        assertFalse(gestor.estado.value.menuPrincipalAbierto)
+    @Test
+    fun estadoInicialTieneSonidoSoloEnElPrincipal() {
+        val estado = GestorMosaico(canales(3)).estado.value
+
+        assertEquals("canal_1", estado.loginConSonido)
+        assertFalse(estado.silenciado)
+        assertTrue(estado.principal?.tieneSonido == true)
+        assertTrue(estado.secundarios.none { it.tieneSonido })
+    }
+
+    @Test
+    fun activarSonidoEnSecundarioSeLoPasaSinCambiarloDeSitio() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertTrue(gestor.alternarSonido("canal_2"))
+        val estado = gestor.estado.value
+
+        assertEquals("canal_2", estado.loginConSonido)
+        assertEquals("canal_1", estado.principal?.login)
+        assertEquals(0f, estado.principal?.volumen)
+        assertEquals(1f, estado.buscarPorLogin("canal_2")?.volumen)
+        assertEquals(0f, estado.buscarPorLogin("canal_3")?.volumen)
+        assertEquals(listOf("canal_2", "canal_3"), estado.secundarios.map { it.login })
+    }
+
+    @Test
+    fun silenciarElQueSuenaDejaElMosaicoCallado() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertTrue(gestor.alternarSonido("canal_1"))
+        val estado = gestor.estado.value
+
+        assertNull(estado.loginConSonido)
+        assertTrue(estado.silenciado)
+        assertTrue(estado.todosLosRecuadros.all { it.volumen == 0f })
+
+        // Volver a activarlo en cualquiera
+        assertTrue(gestor.alternarSonido("canal_3"))
+        assertEquals("canal_3", gestor.estado.value.loginConSonido)
+        assertEquals(1f, gestor.estado.value.buscarPorLogin("canal_3")?.volumen)
+    }
+
+    @Test
+    fun alCambiarDePrincipalElSonidoVaAlNuevoPrincipalSalvoSiEstaSilenciado() {
+        // Con sonido en un secundario: pasa al nuevo principal
+        val conSonido = GestorMosaico(canales(3))
+        conSonido.alternarSonido("canal_3")
+        assertTrue(conSonido.intercambiarConPrincipal("canal_2"))
+        assertEquals("canal_2", conSonido.estado.value.principal?.login)
+        assertEquals("canal_2", conSonido.estado.value.loginConSonido)
+        assertEquals(1f, conSonido.estado.value.principal?.volumen)
+        assertEquals(0f, conSonido.estado.value.buscarPorLogin("canal_3")?.volumen)
+
+        // Silenciado: el nuevo principal también queda en silencio
+        val silenciado = GestorMosaico(canales(3))
+        silenciado.alternarSonido("canal_1")
+        assertTrue(silenciado.intercambiarConPrincipal("canal_2"))
+        assertEquals("canal_2", silenciado.estado.value.principal?.login)
+        assertNull(silenciado.estado.value.loginConSonido)
+        assertTrue(silenciado.estado.value.todosLosRecuadros.all { it.volumen == 0f })
+    }
+
+    @Test
+    fun siSeQuitaElRecuadroConSonidoElSonidoPasaAlPrincipalYSiEstabaSilenciadoSigueCallado() {
+        val gestor = GestorMosaico(canales(3), calidadInicialSecundarios = CalidadSecundario.P360)
+        gestor.alternarSonido("canal_2")
+
+        val quitado = gestor.manejarFalloSecundario("canal_2")
+
+        assertTrue(quitado is ResultadoDegradacion.Quitado)
+        assertEquals("canal_1", gestor.estado.value.loginConSonido)
+        assertEquals(1f, gestor.estado.value.principal?.volumen)
+
+        val callado = GestorMosaico(canales(3), calidadInicialSecundarios = CalidadSecundario.P360)
+        callado.alternarSonido("canal_1")
+        callado.manejarFalloSecundario("canal_2")
+        assertNull(callado.estado.value.loginConSonido)
+        assertTrue(callado.estado.value.todosLosRecuadros.all { it.volumen == 0f })
+    }
+
+    @Test
+    fun calidadesDelPrincipalSoloIncluyenLasQueOfreceElDirecto() {
+        val gestor = GestorMosaico(canales(2))
+        gestor.actualizarPistasDisponibles("canal_1", pistasCompletas())
+        assertEquals(
+            listOf(
+                CalidadPrincipal.AUTO,
+                CalidadPrincipal.P1080,
+                CalidadPrincipal.P720,
+                CalidadPrincipal.P480,
+                CalidadPrincipal.P360,
+            ),
+            gestor.estado.value.principal?.calidadesPrincipalDisponibles,
+        )
+
+        val limitadas = listOf(
+            PistaVideo(alto = 720, fps = 60f, bitrate = 3_500_000, indiceGrupo = 0, indicePista = 0),
+            PistaVideo(alto = 360, fps = 30f, bitrate = 800_000, indiceGrupo = 0, indicePista = 1),
+        )
+        gestor.actualizarPistasDisponibles("canal_1", limitadas)
+        assertEquals(
+            listOf(CalidadPrincipal.AUTO, CalidadPrincipal.P720, CalidadPrincipal.P360),
+            gestor.estado.value.principal?.calidadesPrincipalDisponibles,
+        )
+        assertFalse(gestor.seleccionarCalidadPrincipal(CalidadPrincipal.P1080))
+        assertEquals(CalidadPrincipal.AUTO, gestor.estado.value.calidadPrincipal)
+    }
+
+    @Test
+    fun laCalidadDelPrincipalEsDelPuestoYElQueBajaVuelveALaSuyaDeSecundario() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.actualizarPistasDisponibles("canal_1", pistasCompletas())
+        gestor.actualizarPistasDisponibles("canal_2", pistasCompletas())
+        assertTrue(gestor.seleccionarCalidadSecundario("canal_2", CalidadSecundario.P720))
+
+        assertTrue(gestor.seleccionarCalidadPrincipal(CalidadPrincipal.P1080))
+        assertEquals(CalidadPrincipal.P1080, gestor.estado.value.calidadPrincipalEfectiva)
+
+        assertTrue(gestor.intercambiarConPrincipal("canal_2"))
+        val estado = gestor.estado.value
+        // El nuevo principal usa la calidad del puesto
+        assertEquals("canal_2", estado.principal?.login)
+        assertEquals(CalidadPrincipal.P1080, estado.calidadPrincipalEfectiva)
+        // El que bajó vuelve a su calidad de secundario (480p por defecto)
+        assertEquals(CalidadSecundario.P480, estado.buscarPorLogin("canal_1")?.calidadEfectiva)
+
+        // Y al volver, canal_2 recupera la suya de secundario (720p)
+        assertTrue(gestor.intercambiarConPrincipal("canal_1"))
+        assertEquals(CalidadSecundario.P720, gestor.estado.value.buscarPorLogin("canal_2")?.calidadEfectiva)
+        assertEquals(CalidadPrincipal.P1080, gestor.estado.value.calidadPrincipalEfectiva)
+    }
+
+    @Test
+    fun siElNuevoPrincipalNoOfreceLaCalidadDelPuestoBajaALaMasCercanaInferior() {
+        val gestor = GestorMosaico(canales(2))
+        gestor.actualizarPistasDisponibles("canal_1", pistasCompletas())
+        gestor.seleccionarCalidadPrincipal(CalidadPrincipal.P1080)
+        gestor.actualizarPistasDisponibles(
+            "canal_2",
+            listOf(
+                PistaVideo(alto = 720, fps = 60f, bitrate = 3_500_000, indiceGrupo = 0, indicePista = 0),
+                PistaVideo(alto = 480, fps = 30f, bitrate = 1_400_000, indiceGrupo = 0, indicePista = 1),
+            ),
+        )
+
+        gestor.intercambiarConPrincipal("canal_2")
+
+        assertEquals(CalidadPrincipal.P720, gestor.estado.value.calidadPrincipalEfectiva)
+    }
+
+    @Test
+    fun elegirCalidadCierraMenuYListaYAlturaRealSeLimpiaSinSenal() {
+        val gestor = GestorMosaico(canales(2))
+        gestor.actualizarPistasDisponibles("canal_1", pistasCompletas())
+        gestor.abrirMenuOpciones("canal_1")
+        gestor.abrirSelectorCalidad("canal_1")
+        assertTrue(gestor.seleccionarCalidadPrincipal(CalidadPrincipal.P720))
+        assertFalse(gestor.estado.value.hayMenuAbierto)
+
+        gestor.actualizarAlturaRealVideo("canal_1", 720)
+        assertEquals(720, gestor.estado.value.principal?.alturaRealVideo)
+        gestor.actualizarAlturaRealVideo("canal_1", 0)
+        assertNull(gestor.estado.value.principal?.alturaRealVideo)
+
+        gestor.actualizarAlturaRealVideo("canal_2", 480)
+        gestor.marcarDesconectado("canal_2")
+        assertNull(gestor.estado.value.buscarPorLogin("canal_2")?.alturaRealVideo)
+    }
+
+    @Test
+    fun etiquetaDeResolucionMuestraLaRealYEnAutoAnteponeAuto() {
+        assertEquals("1080p", formatearEtiquetaResolucion(false, 1080, "720p"))
+        assertEquals("Auto · 1080p", formatearEtiquetaResolucion(true, 1080, "Auto"))
+        assertEquals("Auto", formatearEtiquetaResolucion(true, null, "Auto"))
+        assertEquals("480p", formatearEtiquetaResolucion(false, null, "480p"))
+        assertEquals("480p", formatearEtiquetaResolucion(false, 0, "480p"))
     }
 
     @Test

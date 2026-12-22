@@ -52,24 +52,41 @@ class GestorMosaico(
         return nueva
     }
 
-    fun abrirMenuPrincipal(): Boolean {
+    fun abrirMenuOpciones(login: String): Boolean {
         var abierto = false
         _estado.update { actual ->
-            if (actual.principal == null) return@update actual
+            if (actual.buscarPorLogin(login) == null) return@update actual
             abierto = true
             actual.copy(
-                menuPrincipalAbierto = true,
+                menuOpcionesLogin = login,
                 selectorCalidadLogin = null,
             )
         }
         return abierto
     }
 
-    fun cerrarMenuPrincipal() {
+    fun cerrarMenuOpciones() {
         _estado.update { actual ->
-            if (!actual.menuPrincipalAbierto) actual
-            else actual.copy(menuPrincipalAbierto = false)
+            if (actual.menuOpcionesLogin == null && actual.selectorCalidadLogin == null) {
+                actual
+            } else {
+                actual.copy(
+                    menuOpcionesLogin = null,
+                    selectorCalidadLogin = null,
+                )
+            }
         }
+    }
+
+    fun alternarSonido(login: String): Boolean {
+        var cambiado = false
+        _estado.update { actual ->
+            if (actual.buscarPorLogin(login) == null) return@update actual
+            val nuevoLoginConSonido = if (actual.loginConSonido == login) null else login
+            cambiado = true
+            sincronizarSonido(actual, nuevoLoginConSonido)
+        }
+        return cambiado
     }
 
     fun intercambiarConPrincipal(loginSecundario: String): Boolean {
@@ -85,31 +102,33 @@ class GestorMosaico(
             val nuevosSecundarios = actual.secundarios.toMutableList().apply {
                 this[indiceSecundario] = nuevoSecundario
             }
-            val nuevoSelector = if (actual.selectorCalidadLogin == loginSecundario) {
-                null
+            // Si el mosaico no está silenciado, el sonido pasa al nuevo principal.
+            val nuevoLoginConSonido = if (actual.loginConSonido != null) {
+                nuevoPrincipal.login
             } else {
-                actual.selectorCalidadLogin
+                null
             }
             intercambiado = true
-            actual.copy(
-                principal = nuevoPrincipal,
-                secundarios = nuevosSecundarios,
-                menuPrincipalAbierto = false,
-                selectorCalidadLogin = nuevoSelector,
+            sincronizarSonido(
+                actual = actual.copy(
+                    principal = nuevoPrincipal,
+                    secundarios = nuevosSecundarios,
+                    menuOpcionesLogin = null,
+                    selectorCalidadLogin = null,
+                ),
+                loginConSonido = nuevoLoginConSonido,
             )
         }
         return intercambiado
     }
 
-    fun abrirSelectorCalidad(loginSecundario: String): Boolean {
+    fun abrirSelectorCalidad(login: String): Boolean {
         var abierto = false
         _estado.update { actual ->
-            val existeSecundario = actual.secundarios.any { it.login == loginSecundario }
-            if (!existeSecundario) return@update actual
+            if (actual.buscarPorLogin(login) == null) return@update actual
             abierto = true
             actual.copy(
-                menuPrincipalAbierto = false,
-                selectorCalidadLogin = loginSecundario,
+                selectorCalidadLogin = login,
             )
         }
         return abierto
@@ -120,6 +139,21 @@ class GestorMosaico(
             if (actual.selectorCalidadLogin == null) actual
             else actual.copy(selectorCalidadLogin = null)
         }
+    }
+
+    fun seleccionarCalidadPrincipal(calidad: CalidadPrincipal): Boolean {
+        var aplicada = false
+        _estado.update { actual ->
+            val principal = actual.principal ?: return@update actual
+            if (calidad !in principal.calidadesPrincipalDisponibles) return@update actual
+            aplicada = true
+            actual.copy(
+                calidadPrincipal = calidad,
+                menuOpcionesLogin = null,
+                selectorCalidadLogin = null,
+            )
+        }
+        return aplicada
     }
 
     fun seleccionarCalidadSecundario(
@@ -140,6 +174,7 @@ class GestorMosaico(
             calidadInicialAplicada = true
             actual.copy(
                 secundarios = actualizados,
+                menuOpcionesLogin = null,
                 selectorCalidadLogin = null,
             )
         }
@@ -150,21 +185,39 @@ class GestorMosaico(
         login: String,
         pistas: List<PistaVideo>,
     ) {
-        val disponibles = CalidadSecundario.disponiblesDesdePistas(pistas)
+        val disponiblesSecundario = CalidadSecundario.disponiblesDesdePistas(pistas)
+        val disponiblesPrincipal = CalidadPrincipal.disponiblesDesdePistas(pistas)
         _estado.update { actual ->
             actualizarRecuadro(actual, login) { recuadro ->
-                val calidadAjustada = if (recuadro.calidadSecundario in disponibles) {
+                val calidadAjustada = if (recuadro.calidadSecundario in disponiblesSecundario) {
                     recuadro.calidadSecundario
                 } else {
-                    disponibles
-                        .filter { it.altoMaximo != null && it.altoMaximo <= (recuadro.calidadSecundario.altoMaximo ?: Int.MAX_VALUE) }
+                    disponiblesSecundario
+                        .filter {
+                            it.altoMaximo != null &&
+                                it.altoMaximo <= (recuadro.calidadSecundario.altoMaximo ?: Int.MAX_VALUE)
+                        }
                         .maxByOrNull { it.altoMaximo ?: 0 }
                         ?: CalidadSecundario.AUTO
                 }
                 recuadro.copy(
-                    calidadesDisponibles = disponibles,
+                    calidadesDisponibles = disponiblesSecundario,
+                    calidadesPrincipalDisponibles = disponiblesPrincipal,
                     calidadSecundario = calidadAjustada,
                 )
+            }
+        }
+    }
+
+    fun actualizarAlturaRealVideo(
+        login: String,
+        altura: Int?,
+    ) {
+        val alturaLimpia = altura?.takeIf { it > 0 }
+        _estado.update { actual ->
+            actualizarRecuadro(actual, login) { recuadro ->
+                if (recuadro.alturaRealVideo == alturaLimpia) recuadro
+                else recuadro.copy(alturaRealVideo = alturaLimpia)
             }
         }
     }
@@ -173,10 +226,20 @@ class GestorMosaico(
         login: String,
         nuevoEstado: EstadoRecuadro,
     ) {
+        val limpiarAltura = nuevoEstado == EstadoRecuadro.Cargando ||
+            nuevoEstado == EstadoRecuadro.Desconectado ||
+            nuevoEstado == EstadoRecuadro.Error
         _estado.update { actual ->
             actualizarRecuadro(actual, login) { recuadro ->
-                if (recuadro.estado == nuevoEstado) recuadro
-                else recuadro.copy(estado = nuevoEstado)
+                val nuevaAltura = if (limpiarAltura) null else recuadro.alturaRealVideo
+                if (recuadro.estado == nuevoEstado && recuadro.alturaRealVideo == nuevaAltura) {
+                    recuadro
+                } else {
+                    recuadro.copy(
+                        estado = nuevoEstado,
+                        alturaRealVideo = nuevaAltura,
+                    )
+                }
             }
         }
     }
@@ -273,10 +336,21 @@ class GestorMosaico(
                     login = login,
                     aviso = mensajeAvisoDegradacion,
                 )
-                actual.copy(
-                    secundarios = restantes,
-                    selectorCalidadLogin = nuevoSelector,
-                    avisoDegradacion = mensajeAvisoDegradacion,
+                // Si el quitado tenía el sonido, pasa al principal.
+                val nuevoLoginConSonido = if (actual.loginConSonido == login) {
+                    actual.principal?.login
+                } else {
+                    actual.loginConSonido
+                }
+                val nuevoMenu = if (actual.menuOpcionesLogin == login) null else actual.menuOpcionesLogin
+                sincronizarSonido(
+                    actual = actual.copy(
+                        secundarios = restantes,
+                        menuOpcionesLogin = nuevoMenu,
+                        selectorCalidadLogin = nuevoSelector,
+                        avisoDegradacion = mensajeAvisoDegradacion,
+                    ),
+                    loginConSonido = nuevoLoginConSonido,
                 )
             }
         }
@@ -288,6 +362,19 @@ class GestorMosaico(
             if (actual.avisoDegradacion == null) actual
             else actual.copy(avisoDegradacion = null)
         }
+    }
+
+    /** Deja `loginConSonido` y el `tieneSonido` de cada recuadro de acuerdo entre sí. */
+    private fun sincronizarSonido(
+        actual: EstadoMosaico,
+        loginConSonido: String?,
+    ): EstadoMosaico {
+        val login = loginConSonido?.takeIf { actual.buscarPorLogin(it) != null }
+        return actual.copy(
+            principal = actual.principal?.let { it.copy(tieneSonido = it.login == login) },
+            secundarios = actual.secundarios.map { it.copy(tieneSonido = it.login == login) },
+            loginConSonido = login,
+        )
     }
 
     private fun actualizarRecuadro(

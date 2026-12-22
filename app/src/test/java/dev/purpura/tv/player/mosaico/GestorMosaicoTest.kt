@@ -654,4 +654,123 @@ class GestorMosaicoTest {
             gestor.estado.value.avisoDegradacion,
         )
     }
+
+    @Test
+    fun chatEsDelPrincipalSiTieneElSonidoYTambienSiElMosaicoEstaSilenciado() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertEquals("canal_1", gestor.estado.value.canalChat?.login)
+        assertEquals("Canal 1", gestor.estado.value.canalChat?.nombreVisible)
+
+        gestor.alternarSonido("canal_1")
+        assertTrue(gestor.estado.value.silenciado)
+        assertEquals("canal_1", gestor.estado.value.canalChat?.login)
+    }
+
+    @Test
+    fun chatEsDelSecundarioConSonidoYVuelveAlPrincipalAlSilenciar() {
+        val gestor = GestorMosaico(canales(3))
+
+        gestor.alternarSonido("canal_2")
+        assertEquals("canal_2", gestor.estado.value.canalChat?.login)
+
+        gestor.alternarSonido("canal_2")
+        assertEquals("canal_1", gestor.estado.value.canalChat?.login)
+    }
+
+    @Test
+    fun chatCambiaAlCambiarElPrincipalSegunDondeEsteElSonido() {
+        val gestor = GestorMosaico(canales(3))
+
+        // Sonido en el principal: al intercambiar, el sonido y el chat pasan al nuevo principal.
+        gestor.intercambiarConPrincipal("canal_2")
+        assertEquals("canal_2", gestor.estado.value.canalChat?.login)
+
+        // Silenciado: el chat sigue al principal, no al que tenía el sonido.
+        gestor.alternarSonido("canal_2")
+        gestor.intercambiarConPrincipal("canal_1")
+        assertTrue(gestor.estado.value.silenciado)
+        assertEquals("canal_1", gestor.estado.value.canalChat?.login)
+    }
+
+    @Test
+    fun chatPasaAlPrincipalCuandoSeQuitaElDirectoConSonido() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.alternarSonido("canal_3")
+        assertEquals("canal_3", gestor.estado.value.canalChat?.login)
+
+        gestor.actualizarPistasDisponibles("canal_3", listOf(
+            PistaVideo(alto = 360, fps = 30f, bitrate = 800_000, indiceGrupo = 0, indicePista = 0),
+        ))
+        gestor.seleccionarCalidadSecundario("canal_3", CalidadSecundario.P360)
+        val resultado = gestor.manejarFalloSecundario("canal_3")
+
+        assertTrue(resultado is ResultadoDegradacion.Quitado)
+        assertEquals("canal_1", gestor.estado.value.canalChat?.login)
+    }
+
+    @Test
+    fun sinDirectosNoHayCanalDeChat() {
+        assertNull(GestorMosaico(emptyList()).estado.value.canalChat)
+    }
+
+    @Test
+    fun chatArrancaOcultoConLosAjustesPorDefecto() {
+        val estado = GestorMosaico(canales(3)).estado.value
+
+        assertFalse(estado.chatVisible)
+        assertEquals(PosicionSecundarios.Abajo, estado.posicionSecundariosConChat)
+        assertEquals(PosicionSecundarios.Derecha, estado.posicionEnUso)
+    }
+
+    @Test
+    fun alternarChatCambiaLaVisibilidadYNoCierraElMenu() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.abrirMenuOpciones("canal_2")
+
+        assertTrue(gestor.alternarChat())
+        assertTrue(gestor.estado.value.chatVisible)
+        assertEquals("canal_2", gestor.estado.value.menuOpcionesLogin)
+
+        assertFalse(gestor.alternarChat())
+        assertFalse(gestor.estado.value.chatVisible)
+        assertEquals("canal_2", gestor.estado.value.menuOpcionesLogin)
+    }
+
+    @Test
+    fun posicionConChatEsAparteYLaOpcionCambiaLaQueEstaEnUso() {
+        val gestor = GestorMosaico(
+            canales(3),
+            posicionInicial = PosicionSecundarios.Izquierda,
+            posicionInicialConChat = PosicionSecundarios.Arriba,
+        )
+
+        // Sin chat rota la normal y deja la del chat intacta.
+        assertEquals(PosicionSecundarios.Arriba, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionSecundarios)
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionSecundariosConChat)
+
+        gestor.alternarChat()
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionEnUso)
+        assertEquals(PosicionSecundarios.Derecha, gestor.siguientePosicion())
+        assertEquals(PosicionSecundarios.Derecha, gestor.estado.value.posicionEnUso)
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionSecundarios)
+
+        // Al quitar el chat vuelve la otra.
+        gestor.alternarChat()
+        assertEquals(PosicionSecundarios.Arriba, gestor.estado.value.posicionEnUso)
+        assertEquals(PosicionSecundarios.Derecha, gestor.estado.value.posicionSecundariosConChat)
+    }
+
+    @Test
+    fun posicionYChatInicialesSeRespetan() {
+        val estado = GestorMosaico(
+            canales(2),
+            chatVisibleInicial = true,
+            posicionInicialConChat = PosicionSecundarios.Izquierda,
+        ).estado.value
+
+        assertTrue(estado.chatVisible)
+        assertEquals(PosicionSecundarios.Izquierda, estado.posicionEnUso)
+    }
 }

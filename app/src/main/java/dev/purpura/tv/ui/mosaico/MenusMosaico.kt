@@ -57,10 +57,12 @@ internal fun MenuOpcionesMosaico(
     etiquetaCalidad: String,
     tieneSonido: Boolean,
     posicionActual: PosicionSecundarios,
+    chatVisible: Boolean,
     selectorCalidadAbierto: Boolean,
     onAbrirCalidad: () -> Unit,
     onAlternarSonido: () -> Unit,
     onSiguientePosicion: () -> Unit,
+    onAlternarChat: () -> Unit,
     onCerrar: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -161,8 +163,28 @@ internal fun MenuOpcionesMosaico(
                     ayuda = stringResource(R.string.mosaico_opcion_posicion_ayuda),
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
-                    esUltima = true,
+                    esUltima = false,
                     onClick = onSiguientePosicion,
+                )
+                FilaOpcionMosaico(
+                    titulo = stringResource(
+                        if (chatVisible) {
+                            R.string.mosaico_opcion_chat_visible
+                        } else {
+                            R.string.mosaico_opcion_chat_oculto
+                        },
+                    ),
+                    ayuda = stringResource(
+                        if (chatVisible) {
+                            R.string.mosaico_opcion_chat_ocultar_ayuda
+                        } else {
+                            R.string.mosaico_opcion_chat_mostrar_ayuda
+                        },
+                    ),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = false,
+                    esUltima = true,
+                    onClick = onAlternarChat,
                 )
             }
         }

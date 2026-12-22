@@ -3,6 +3,7 @@ package dev.purpura.tv.datos.helix
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 data class PaginaDirectos(
     val directos: List<Directo>,
@@ -91,4 +92,144 @@ internal data class CanalBusquedaHelixDto(
     @SerialName("is_live") val isLive: Boolean = false,
     @SerialName("title") val title: String? = null,
     @SerialName("game_name") val gameName: String? = null,
+)
+
+data class PerfilCanal(
+    val id: String,
+    val login: String,
+    val nombreVisible: String,
+    val descripcion: String,
+    val avatarUrl: String?,
+    val bannerUrl: String?,
+    val creadoEn: String?,
+    val titulo: String,
+    val categoria: String,
+    val enVivo: Boolean,
+    val espectadores: Int,
+    val seguidores: Int?,
+)
+
+data class Vod(
+    val id: String,
+    val titulo: String,
+    val miniaturaUrl: String?,
+    val duracion: String,
+    val fecha: String,
+    val vistas: Int,
+)
+
+data class PaginaVods(
+    val vods: List<Vod>,
+    val cursorSiguiente: String?,
+)
+
+data class Clip(
+    val id: String,
+    val titulo: String,
+    val miniaturaUrl: String?,
+    val duracionSegundos: Int,
+    val vistas: Int,
+    val creador: String,
+    val fecha: String,
+)
+
+data class PaginaClips(
+    val clips: List<Clip>,
+    val cursorSiguiente: String?,
+)
+
+private val REGEX_DURACION_HELIX = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$")
+
+fun formatearDuracionHelix(duracion: String?): String {
+    val limpia = duracion?.trim().orEmpty()
+    if (limpia.isEmpty()) return ""
+    val coincidencia = REGEX_DURACION_HELIX.matchEntire(limpia) ?: return ""
+    val horasTexto = coincidencia.groupValues[1]
+    val minutosTexto = coincidencia.groupValues[2]
+    val segundosTexto = coincidencia.groupValues[3]
+    if (horasTexto.isEmpty() && minutosTexto.isEmpty() && segundosTexto.isEmpty()) return ""
+
+    val horas = horasTexto.toLongOrNull() ?: 0L
+    val minutos = minutosTexto.toLongOrNull() ?: 0L
+    val segundos = segundosTexto.toLongOrNull() ?: 0L
+    return formatearSegundosDuracion(horas * 3600L + minutos * 60L + segundos)
+}
+
+fun formatearSegundosDuracion(totalSegundos: Long): String {
+    if (totalSegundos < 0L) return ""
+    val horas = totalSegundos / 3600L
+    val minutos = (totalSegundos % 3600L) / 60L
+    val segundos = totalSegundos % 60L
+    return if (horas > 0L) {
+        "%d:%02d:%02d".format(Locale.US, horas, minutos, segundos)
+    } else {
+        "%d:%02d".format(Locale.US, minutos, segundos)
+    }
+}
+
+@Serializable
+internal data class RespuestaUsuariosHelixDto(
+    @SerialName("data") val data: List<UsuarioHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class UsuarioHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("login") val login: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("description") val description: String? = null,
+    @SerialName("profile_image_url") val profileImageUrl: String? = null,
+    @SerialName("offline_image_url") val offlineImageUrl: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+internal data class RespuestaCanalesInfoHelixDto(
+    @SerialName("data") val data: List<CanalInfoHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class CanalInfoHelixDto(
+    @SerialName("broadcaster_id") val broadcasterId: String? = null,
+    @SerialName("title") val title: String? = null,
+    @SerialName("game_name") val gameName: String? = null,
+)
+
+@Serializable
+internal data class RespuestaSeguidoresCanalHelixDto(
+    @SerialName("total") val total: Int? = null,
+)
+
+@Serializable
+internal data class RespuestaVideosHelixDto(
+    @SerialName("data") val data: List<VideoHelixDto> = emptyList(),
+    @SerialName("pagination") val pagination: PaginacionHelixDto? = null,
+)
+
+@Serializable
+internal data class VideoHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("title") val title: String? = null,
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("duration") val duration: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("view_count") val viewCount: Int = 0,
+)
+
+@Serializable
+internal data class RespuestaClipsHelixDto(
+    @SerialName("data") val data: List<ClipHelixDto> = emptyList(),
+    @SerialName("pagination") val pagination: PaginacionHelixDto? = null,
+)
+
+@Serializable
+internal data class ClipHelixDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("title") val title: String? = null,
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("duration") val duration: Double = 0.0,
+    @SerialName("view_count") val viewCount: Int = 0,
+    @SerialName("creator_name") val creatorName: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
 )

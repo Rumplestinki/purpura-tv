@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="canal_cargando">Cargando canal…</string>
+    <string name="canal_cargando_mas">Cargando más…</string>
+    <string name="canal_ver_directo">Ver directo</string>
+    <string name="canal_seguidores">%1$s seguidores</string>
+    <string name="canal_espectadores">%1$s espectadores</string>
+    <string name="canal_pestana_videos">Videos</string>
+    <string name="canal_pestana_clips">Clips</string>
+    <string name="canal_pestana_acerca">Acerca de</string>
+    <string name="canal_videos_vacio">Este canal no tiene videos guardados</string>
+    <string name="canal_clips_vacio">Este canal no tiene clips</string>
+    <string name="canal_sin_descripcion">Este canal no tiene descripción</string>
+    <string name="canal_creado_el">En Twitch desde %1$s</string>
+    <string name="canal_acerca_titulo">Acerca de %1$s</string>
+    <string name="canal_vistas">%1$s vistas</string>
+    <string name="canal_clip_creador">por %1$s</string>
+    <string name="canal_vod_en_curso">En curso</string>
+    <string name="canal_reproduccion_pronto">La reproducción de videos llega pronto</string>
+    <string name="canal_reintentar">Reintentar</string>
+    <string name="canal_ir_a_ajustes">Ir a Ajustes</string>
+    <string name="canal_sin_sesion">Inicia sesión en Ajustes para ver este canal</string>
+    <string name="canal_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
+    <string name="canal_error_perfil">No se pudo cargar el canal. Inténtalo de nuevo.</string>
+    <string name="canal_error_videos">No se pudieron cargar los videos. Inténtalo de nuevo.</string>
+    <string name="canal_error_clips">No se pudieron cargar los clips. Inténtalo de nuevo.</string>
+    <string name="canal_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
+    <string name="canal_tarjeta_video_descripcion">%1$s, %2$s</string>
+</resources>

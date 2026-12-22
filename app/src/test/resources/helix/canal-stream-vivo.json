@@ -1,0 +1,13 @@
+{
+  "data": [
+    {
+      "user_login": "canal_ejemplo",
+      "user_name": "Canal Ejemplo",
+      "title": "Directo especial en vivo",
+      "game_name": "Just Chatting",
+      "viewer_count": 14250,
+      "thumbnail_url": "https://static-cdn.jtvnw.net/previews-ttv/live_user_canal_ejemplo-{width}x{height}.jpg"
+    }
+  ],
+  "pagination": {}
+}

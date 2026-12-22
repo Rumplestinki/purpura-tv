@@ -3,6 +3,8 @@ package dev.purpura.tv.datos.helix
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -11,6 +13,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import kotlin.math.roundToInt
 
 class ClienteHelix internal constructor(
     private val cliente: OkHttpClient,
@@ -141,6 +144,147 @@ class ClienteHelix internal constructor(
         return consultarHelix(url, accessToken, ::decodificarPaginaCategorias)
     }
 
+    suspend fun obtenerCanal(
+        accessToken: String,
+        idCanal: String,
+    ): ResultadoHelix<PerfilCanal> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val urlUsuario = construirUrl("users")
+            .addQueryParameter("id", idCanal)
+            .build()
+        val urlCanal = construirUrl("channels")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .build()
+        val urlStream = construirUrl("streams")
+            .addQueryParameter("user_id", idCanal)
+            .build()
+        val urlSeguidores = construirUrl("channels", "followers")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .addQueryParameter("first", "1")
+            .build()
+
+        val (resUsuario, resCanal, resStream, resSeguidores) = coroutineScope {
+            val usuarioDeferred = async {
+                consultarHelix(urlUsuario, accessToken, ::decodificarUsuario)
+            }
+            val canalDeferred = async {
+                consultarHelix(urlCanal, accessToken, ::decodificarCanalInfo)
+            }
+            val streamDeferred = async {
+                consultarHelix(urlStream, accessToken, ::decodificarPrimerStream)
+            }
+            val seguidoresDeferred = async {
+                consultarHelix(urlSeguidores, accessToken, ::decodificarTotalSeguidores)
+            }
+            CuadrupleCanal(
+                usuario = usuarioDeferred.await(),
+                canal = canalDeferred.await(),
+                stream = streamDeferred.await(),
+                seguidores = seguidoresDeferred.await(),
+            )
+        }
+
+        if (
+            resUsuario is ResultadoHelix.NoAutorizado ||
+            resCanal is ResultadoHelix.NoAutorizado ||
+            resStream is ResultadoHelix.NoAutorizado
+        ) {
+            return ResultadoHelix.NoAutorizado
+        }
+
+        val usuario = when (resUsuario) {
+            is ResultadoHelix.Ok -> resUsuario.datos
+                ?: return ResultadoHelix.Error("Canal no encontrado")
+            is ResultadoHelix.LimiteExcedido -> return resUsuario
+            is ResultadoHelix.Error -> return resUsuario
+            ResultadoHelix.NoAutorizado -> return ResultadoHelix.NoAutorizado
+        }
+
+        val idLimpio = usuario.id?.trim().orEmpty()
+        val loginLimpio = usuario.login?.trim().orEmpty()
+        if (idLimpio.isEmpty() || loginLimpio.isEmpty()) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val canalInfo = (resCanal as? ResultadoHelix.Ok)?.datos
+        val streamInfo = (resStream as? ResultadoHelix.Ok)?.datos
+        val totalSeguidores = (resSeguidores as? ResultadoHelix.Ok)?.datos
+
+        val enVivo = streamInfo != null
+        val titulo = streamInfo?.title?.takeIf { it.isNotBlank() }
+            ?: canalInfo?.title.orEmpty()
+        val categoria = streamInfo?.gameName?.takeIf { it.isNotBlank() }
+            ?: canalInfo?.gameName.orEmpty()
+
+        return ResultadoHelix.Ok(
+            PerfilCanal(
+                id = idLimpio,
+                login = loginLimpio,
+                nombreVisible = usuario.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: loginLimpio,
+                descripcion = usuario.description?.trim().orEmpty(),
+                avatarUrl = usuario.profileImageUrl?.trim()?.takeIf { it.isNotEmpty() },
+                bannerUrl = usuario.offlineImageUrl?.trim()?.takeIf { it.isNotEmpty() },
+                creadoEn = usuario.createdAt?.trim()?.takeIf { it.isNotEmpty() },
+                titulo = titulo,
+                categoria = categoria,
+                enVivo = enVivo,
+                espectadores = streamInfo?.viewerCount?.coerceAtLeast(0) ?: 0,
+                seguidores = totalSeguidores?.coerceAtLeast(0),
+            ),
+        )
+    }
+
+    suspend fun listarVods(
+        accessToken: String,
+        idCanal: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaVods> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val url = construirUrl("videos")
+            .addQueryParameter("user_id", idCanal)
+            .addQueryParameter("type", "archive")
+            .addQueryParameter("first", LIMITE_CONTENIDO_CANAL.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarHelix(url, accessToken, ::decodificarPaginaVods)
+    }
+
+    suspend fun listarClips(
+        accessToken: String,
+        idCanal: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaClips> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val url = construirUrl("clips")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .addQueryParameter("first", LIMITE_CONTENIDO_CANAL.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarHelix(url, accessToken, ::decodificarPaginaClips)
+    }
+
     private fun validarConsultaBusqueda(consulta: String): String? {
         val limpia = consulta.trim()
         return limpia.takeIf { it.length in LONGITUD_MIN_CONSULTA..LONGITUD_MAX_CONSULTA }
@@ -247,6 +391,137 @@ class ClienteHelix internal constructor(
         )
     }
 
+    private fun decodificarUsuario(cuerpo: String): ResultadoHelix<UsuarioHelixDto?> {
+        val dto = try {
+            json.decodeFromString<RespuestaUsuariosHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+        return ResultadoHelix.Ok(dto.data.firstOrNull())
+    }
+
+    private fun decodificarCanalInfo(cuerpo: String): ResultadoHelix<CanalInfoHelixDto?> {
+        val dto = try {
+            json.decodeFromString<RespuestaCanalesInfoHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+        return ResultadoHelix.Ok(dto.data.firstOrNull())
+    }
+
+    private fun decodificarPrimerStream(cuerpo: String): ResultadoHelix<StreamHelixDto?> {
+        val dto = try {
+            json.decodeFromString<RespuestaStreamsHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+        return ResultadoHelix.Ok(dto.data.firstOrNull())
+    }
+
+    private fun decodificarTotalSeguidores(cuerpo: String): ResultadoHelix<Int?> {
+        val dto = try {
+            json.decodeFromString<RespuestaSeguidoresCanalHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+        return ResultadoHelix.Ok(dto.total)
+    }
+
+    private fun decodificarPaginaVods(cuerpo: String): ResultadoHelix<PaginaVods> {
+        val dto = try {
+            json.decodeFromString<RespuestaVideosHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val vods = dto.data.mapNotNull { it.aVod() }
+        val cursorSiguiente = dto.pagination?.cursor?.takeIf { it.isNotBlank() }
+        return ResultadoHelix.Ok(
+            PaginaVods(
+                vods = vods,
+                cursorSiguiente = cursorSiguiente,
+            ),
+        )
+    }
+
+    private fun decodificarPaginaClips(cuerpo: String): ResultadoHelix<PaginaClips> {
+        val dto = try {
+            json.decodeFromString<RespuestaClipsHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val clips = dto.data.mapNotNull { it.aClip() }
+        val cursorSiguiente = dto.pagination?.cursor?.takeIf { it.isNotBlank() }
+        return ResultadoHelix.Ok(
+            PaginaClips(
+                clips = clips,
+                cursorSiguiente = cursorSiguiente,
+            ),
+        )
+    }
+
+    private fun VideoHelixDto.aVod(): Vod? {
+        val idLimpio = id?.trim().orEmpty()
+        if (idLimpio.isEmpty()) return null
+
+        val miniatura = thumbnailUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.replace("%{width}x%{height}", TAMANO_MINIATURA_VOD)
+            ?.replace("%{width}", ANCHO_MINIATURA_VOD)
+            ?.replace("%{height}", ALTO_MINIATURA_VOD)
+            ?.replace("{width}x{height}", TAMANO_MINIATURA_VOD)
+            ?.replace("{width}", ANCHO_MINIATURA_VOD)
+            ?.replace("{height}", ALTO_MINIATURA_VOD)
+
+        val fecha = createdAt?.trim()?.takeIf { it.isNotEmpty() }
+            ?: publishedAt?.trim().orEmpty()
+
+        return Vod(
+            id = idLimpio,
+            titulo = title?.trim().orEmpty(),
+            miniaturaUrl = miniatura,
+            duracion = formatearDuracionHelix(duration),
+            fecha = fecha,
+            vistas = viewCount.coerceAtLeast(0),
+        )
+    }
+
+    private fun ClipHelixDto.aClip(): Clip? {
+        val idLimpio = id?.trim().orEmpty()
+        if (idLimpio.isEmpty()) return null
+
+        val miniatura = thumbnailUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val duracionSeg = if (duration.isFinite() && duration >= 0.0) {
+            duration.roundToInt()
+        } else {
+            0
+        }
+
+        return Clip(
+            id = idLimpio,
+            titulo = title?.trim().orEmpty(),
+            miniaturaUrl = miniatura,
+            duracionSegundos = duracionSeg,
+            vistas = viewCount.coerceAtLeast(0),
+            creador = creatorName?.trim().orEmpty(),
+            fecha = createdAt?.trim().orEmpty(),
+        )
+    }
+
     private fun CanalBusquedaHelixDto.aCanalBusqueda(): CanalBusqueda? {
         val idLimpio = id?.trim().orEmpty()
         val loginLimpio = broadcasterLogin?.trim().orEmpty()
@@ -343,16 +618,27 @@ class ClienteHelix internal constructor(
         val ratelimitReset: String?,
     )
 
+    private data class CuadrupleCanal(
+        val usuario: ResultadoHelix<UsuarioHelixDto?>,
+        val canal: ResultadoHelix<CanalInfoHelixDto?>,
+        val stream: ResultadoHelix<StreamHelixDto?>,
+        val seguidores: ResultadoHelix<Int?>,
+    )
+
     companion object {
         const val BASE_HELIX_TWITCH = "https://api.twitch.tv/helix/"
         private const val LIMITE_SEGUIDOS = 100
         private const val LIMITE_POPULARES = 40
         private const val LIMITE_CATEGORIAS = 40
         private const val LIMITE_BUSQUEDA = 20
+        private const val LIMITE_CONTENIDO_CANAL = 20
         private const val LONGITUD_MIN_CONSULTA = 2
         private const val LONGITUD_MAX_CONSULTA = 100
         private const val ANCHO_MINIATURA = "440"
         private const val ALTO_MINIATURA = "248"
+        private const val ANCHO_MINIATURA_VOD = "320"
+        private const val ALTO_MINIATURA_VOD = "180"
+        private const val TAMANO_MINIATURA_VOD = "${ANCHO_MINIATURA_VOD}x${ALTO_MINIATURA_VOD}"
         private const val ANCHO_CARATULA = "285"
         private const val ALTO_CARATULA = "380"
         private const val TAMANO_CARATULA_BUSQUEDA = "52x72"

@@ -444,4 +444,59 @@ class CapaControlesTest {
             construirAjustesChat(ModoChat.SUPERPUESTO),
         )
     }
+
+    @Test
+    fun bloqueInfoDirectoSoloSeMuestraEnDirectosSinListasAbiertas() {
+        assertTrue(debeMostrarBloqueInfoDirecto(tieneInfoDirecto = true, listaAbierta = ListaControlesAbierta.NINGUNA))
+        assertFalse(debeMostrarBloqueInfoDirecto(tieneInfoDirecto = true, listaAbierta = ListaControlesAbierta.CALIDAD))
+        assertFalse(debeMostrarBloqueInfoDirecto(tieneInfoDirecto = true, listaAbierta = ListaControlesAbierta.CHAT))
+        assertFalse(debeMostrarBloqueInfoDirecto(tieneInfoDirecto = false, listaAbierta = ListaControlesAbierta.NINGUNA))
+    }
+
+    @Test
+    fun nombreSuperiorDesapareceEnDirectosYSeMantieneEnVideosYClips() {
+        assertFalse(debeMostrarNombreSuperior(tieneInfoDirecto = true))
+        assertTrue(debeMostrarNombreSuperior(tieneInfoDirecto = false))
+    }
+
+    @Test
+    fun scrimInferiorCreceConBloqueInfoDirectoYRespetaTopeDePantalla() {
+        val base1080 = 172.8.dp
+        val conInfo1080 = calcularAltoScrimInferiorControles(
+            altoScrimBase = base1080,
+            altoPantalla = 540.dp,
+            permiteControlTiempo = false,
+            mostrarBloqueInfoDirecto = true,
+        )
+        assertTrue(conInfo1080 > base1080)
+        assertTrue(conInfo1080 <= 540.dp * 0.56f)
+
+        val conInfo720 = calcularAltoScrimInferiorControles(
+            altoScrimBase = 120.dp,
+            altoPantalla = 360.dp,
+            permiteControlTiempo = false,
+            mostrarBloqueInfoDirecto = true,
+        )
+        assertTrue(conInfo720 > 120.dp)
+        assertTrue(conInfo720 <= 360.dp * 0.56f)
+
+        assertEquals(
+            120.dp,
+            calcularAltoScrimInferiorControles(
+                altoScrimBase = 120.dp,
+                altoPantalla = 360.dp,
+                permiteControlTiempo = false,
+                mostrarBloqueInfoDirecto = false,
+            ),
+        )
+        assertEquals(
+            192.dp,
+            calcularAltoScrimInferiorControles(
+                altoScrimBase = 120.dp,
+                altoPantalla = 360.dp,
+                permiteControlTiempo = true,
+                mostrarBloqueInfoDirecto = false,
+            ),
+        )
+    }
 }

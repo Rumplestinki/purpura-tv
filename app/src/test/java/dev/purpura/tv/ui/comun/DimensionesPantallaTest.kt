@@ -289,6 +289,10 @@ class DimensionesPantallaTest {
                 "${escenario.nombre}: anchoCategoriaBusqueda=${dim.anchoCategoriaBusqueda} debe respetar relacion 3:4",
                 kotlin.math.abs(dim.anchoCategoriaBusqueda.value - dim.altoCaratulaBusqueda.value * 0.75f) < 0.01f,
             )
+            assertTrue(
+                "${escenario.nombre}: tamanoAvatarInfoDirecto=${dim.tamanoAvatarInfoDirecto} fuera de limites",
+                dim.tamanoAvatarInfoDirecto.value in TAMANO_AVATAR_INFO_DIRECTO_MIN_DP..TAMANO_AVATAR_INFO_DIRECTO_MAX_DP,
+            )
         }
     }
 }

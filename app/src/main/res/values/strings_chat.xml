@@ -31,8 +31,8 @@
     <string name="chat_aviso_alguien_anonimo">Alguien anónimo</string>
     <string name="chat_aviso_sub_nueva">se suscribió con %1$s</string>
     <plurals name="chat_aviso_sub_renovo">
-        <item quantity="one">renovó con %1$s · %2$d mes</item>
-        <item quantity="other">renovó con %1$s · %2$d meses</item>
+        <item quantity="one">renovó con %1$s&#160;· %2$d mes</item>
+        <item quantity="other">renovó con %1$s&#160;· %2$d meses</item>
     </plurals>
     <plurals name="chat_aviso_sub_racha">
         <item quantity="one">(%1$d seguido)</item>

@@ -146,7 +146,7 @@ internal fun resolverEncabezadoAviso(
         val texto = if (meses <= 1) {
             textos.suscripcionNueva(planTexto)
         } else {
-            val base = textos.suscripcionRenovada(planTexto, meses)
+            val base = textos.suscripcionRenovada(planTexto, meses).replace(" ·", "\u00A0·")
             val racha = aviso.mesesSeguidos
             if (racha != null && racha > 0) {
                 "$base ${textos.suscripcionRacha(racha)}"

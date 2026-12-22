@@ -53,6 +53,7 @@ internal const val TIPO_AVISO_DISCRETO_CHAT = "aviso_discreto"
 private const val CLAVE_INLINE_ICONO_AVISO = "icono_aviso"
 private const val FACTOR_ICONO_AVISO = 1.12f
 private const val FACTOR_TINTE_TARJETA = 0.14f
+private const val FACTOR_ACLARADO_SUPERPUESTO = 0.45f
 private val ANCHO_BARRA_IZQUIERDA = 3.dp
 private val FormaTarjetaAviso = RoundedCornerShape(4.dp)
 
@@ -141,6 +142,13 @@ internal fun mezclarFondoAviso(
     )
 }
 
+internal fun colorAvisoSobreVideo(color: Color): Color =
+    mezclarFondoAviso(
+        base = color,
+        acento = Color.White,
+        factor = FACTOR_ACLARADO_SUPERPUESTO,
+    )
+
 @Composable
 internal fun FilaAvisoChat(
     mensaje: MensajeChat,
@@ -226,7 +234,7 @@ internal fun FilaAvisoChat(
                 style = estiloTexto,
                 fontSize = tamanoFuente,
                 lineHeight = tamanoFuente * 1.4f,
-                color = aspecto.color,
+                color = ColorMensajeTexto,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (contenido.cuerpo != null) {
@@ -356,11 +364,12 @@ private fun construirContenidoAviso(
     val encabezadoDatos = resolverEncabezadoAviso(mensaje, aviso, recursosAviso)
     val esAnuncio = aviso is AvisoChat.Anuncio
     val tamanoEncabezado = if (esAnuncio && !conSombra) tamanoFuente * 0.92f else tamanoFuente
+    val colorDestacado = if (conSombra) colorAvisoSobreVideo(aspecto.color) else aspecto.color
 
     val inlineEncabezado = mapOf(
         CLAVE_INLINE_ICONO_AVISO to crearInlineIconoAviso(
             iconoRes = aspecto.iconoRes,
-            color = aspecto.color,
+            color = colorDestacado,
             tamanoFuente = tamanoEncabezado,
         ),
     )
@@ -370,7 +379,7 @@ private fun construirContenidoAviso(
         append(" ")
         if (encabezadoDatos.autorNegrita != null) {
             val colorAutor = when {
-                conSombra -> aspecto.color
+                conSombra -> colorDestacado
                 encabezadoDatos.esAutorAnonimo -> ColorMensajeTexto
                 else -> colorUsuarioLegible(mensaje.colorUsuario, mensaje.usuario)
             }
@@ -379,10 +388,10 @@ private fun construirContenidoAviso(
             }
             append(" ")
         }
-        val estiloTexto = when {
-            esAnuncio -> SpanStyle(color = aspecto.color, fontWeight = FontWeight.Bold)
-            conSombra -> SpanStyle(color = aspecto.color)
-            else -> SpanStyle(color = ColorMensajeTexto)
+        val estiloTexto = if (esAnuncio) {
+            SpanStyle(color = colorDestacado, fontWeight = FontWeight.Bold)
+        } else {
+            SpanStyle(color = ColorMensajeTexto)
         }
         withStyle(estiloTexto) {
             append(encabezadoDatos.texto)

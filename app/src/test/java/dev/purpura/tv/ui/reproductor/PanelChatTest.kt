@@ -144,4 +144,18 @@ class PanelChatTest {
         assertTrue(mezclado.red > FondoLadoALado.red)
         assertTrue(mezclado.red < ColorAvisoRacha.red)
     }
+
+    @Test
+    fun colorAvisoSobreVideoAclaraElMoradoYEsOpaco() {
+        val moradoApp = Color(0xFF9146FF)
+        val sobreVideo = colorAvisoSobreVideo(moradoApp)
+
+        assertEquals(1f, sobreVideo.alpha, 0.0001f)
+        assertTrue(sobreVideo.red > moradoApp.red)
+        assertTrue(sobreVideo.green > moradoApp.green)
+        assertTrue(sobreVideo.blue >= moradoApp.blue)
+        val lumOriginal = 0.2126f * moradoApp.red + 0.7152f * moradoApp.green + 0.0722f * moradoApp.blue
+        val lumSobreVideo = 0.2126f * sobreVideo.red + 0.7152f * sobreVideo.green + 0.0722f * sobreVideo.blue
+        assertTrue(lumSobreVideo > lumOriginal)
+    }
 }

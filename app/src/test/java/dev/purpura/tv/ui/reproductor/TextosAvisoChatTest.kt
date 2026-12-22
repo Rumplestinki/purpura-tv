@@ -23,7 +23,7 @@ class TextosAvisoChatTest {
         override fun alguienAnonimo(): String = "Alguien anónimo"
         override fun suscripcionNueva(plan: String): String = "se suscribió con $plan"
         override fun suscripcionRenovada(plan: String, meses: Int): String =
-            if (meses == 1) "renovó con $plan · $meses mes" else "renovó con $plan · $meses meses"
+            if (meses == 1) "renovó con $plan\u00A0· $meses mes" else "renovó con $plan\u00A0· $meses meses"
 
         override fun suscripcionRacha(mesesSeguidos: Int): String =
             if (mesesSeguidos == 1) "($mesesSeguidos seguido)" else "($mesesSeguidos seguidos)"
@@ -115,16 +115,17 @@ class TextosAvisoChatTest {
         val conRacha = AvisoChat.Suscripcion(PlanSuscripcion.NIVEL_1, meses = 14, mesesSeguidos = 3)
         val conRachaUno = AvisoChat.Suscripcion(PlanSuscripcion.NIVEL_3, meses = 2, mesesSeguidos = 1)
 
+        val textoSinRacha = resolverEncabezadoAviso(mensajeBase(aviso = sinRacha), sinRacha, textos).texto
+        assertEquals("renovó con Nivel 1\u00A0· 14 meses", textoSinRacha)
+        assertTrue(textoSinRacha.contains("\u00A0·"))
+        assertFalse(textoSinRacha.contains(" ·"))
+
         assertEquals(
-            "renovó con Nivel 1 · 14 meses",
-            resolverEncabezadoAviso(mensajeBase(aviso = sinRacha), sinRacha, textos).texto,
-        )
-        assertEquals(
-            "renovó con Nivel 1 · 14 meses (3 seguidos)",
+            "renovó con Nivel 1\u00A0· 14 meses (3 seguidos)",
             resolverEncabezadoAviso(mensajeBase(aviso = conRacha), conRacha, textos).texto,
         )
         assertEquals(
-            "renovó con Nivel 3 · 2 meses (1 seguido)",
+            "renovó con Nivel 3\u00A0· 2 meses (1 seguido)",
             resolverEncabezadoAviso(mensajeBase(aviso = conRachaUno), conRachaUno, textos).texto,
         )
     }

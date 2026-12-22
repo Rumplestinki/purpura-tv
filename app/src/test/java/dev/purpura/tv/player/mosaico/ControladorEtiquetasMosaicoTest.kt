@@ -64,35 +64,27 @@ class ControladorEtiquetasMosaicoTest {
     }
 
     @Test
-    fun okLargoConEtiquetasOcultasSeConsumeEnteroYNoAbreNada() {
+    fun okConEtiquetasOcultasLasMuestraYNoSeConsumeParaQueActue() {
         val controlador = oculto()
 
-        assertTrue(
-            controlador.procesarTecla(ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.DOWN)
-                .consumido,
+        val bajada = controlador.procesarTecla(
+            ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.DOWN,
         )
+        assertFalse(bajada.consumido)
+        assertTrue(bajada.mostrarYReiniciarTemporizador)
+        assertTrue(controlador.visibles)
+
         repeat(5) { vuelta ->
-            assertTrue(
+            assertFalse(
                 controlador.procesarTecla(
                     ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.DOWN,
                     repeatCount = vuelta + 1,
                 ).consumido,
             )
         }
-        assertTrue(
+        assertFalse(
             controlador.procesarTecla(ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.UP)
                 .consumido,
-        )
-
-        // Nueva pulsación de OK: actúa normal (el OK largo ya puede abrir el menú)
-        val nueva = controlador.procesarTecla(
-            ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.DOWN,
-        )
-        assertFalse(nueva.consumido)
-        assertTrue(
-            controlador.procesarTecla(
-                ok, CategoriaTeclaMosaico.CONFIRMACION, TipoAccionTeclaMosaico.DOWN, repeatCount = 1,
-            ).let { !it.consumido },
         )
     }
 

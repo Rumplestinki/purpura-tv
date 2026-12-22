@@ -11,10 +11,35 @@ Cliente ligero y **no oficial** de Twitch para **Android TV / Google TV**, pensa
 - Ajustes: tamaño de los menús, color de la app y aviso de directos.
 
 ## Instalar
-1. Descarga el APK desde [Releases](../../releases) e instálalo en la tele (con Downloader o `adb install`). Android pedirá el permiso de instalar apps una sola vez.
-2. Inicia sesión con el código QR o con el código corto.
+Descarga la última versión desde <https://github.com/Rumplestinki/purpura-tv/releases/latest>. El archivo es `purpura-tv.apk` (pesa unos 3 MB) y requiere **Android 8.0 o posterior**.
+
+Purpura TV no está en Google Play, así que Android puede avisar de que viene de fuera de la tienda. Descárgala solo desde esta página.
+
+### Desde la tele
+1. Instala **Downloader by AFTVnews** desde Google Play en la tele (si no aparece, busca «aftvnews»).
+2. Abre Downloader, escribe el código **1008970** y pulsa «Go». Puede salir unos segundos una página con el enlace: espera y la descarga empieza sola.
+3. La primera vez, Android pide permitir que Downloader instale apps: actívalo y vuelve atrás.
+4. Pulsa «Instalar».
+
+El código abre `https://github.com/Rumplestinki/purpura-tv/releases/latest/download/purpura-tv.apk`, que siempre es la última versión.
+
+### Desde una computadora
+Con la depuración activada en la tele, descarga el `.apk` e instálalo con `adb`:
+
+```sh
+adb connect <ip-de-la-tele>:5555
+adb install purpura-tv.apk
+```
+
+### Iniciar sesión
+Abre la app, ve a **Ajustes** y escanea el código QR con el celular o escribe el código en `twitch.tv/activate`. Cada persona usa su propia cuenta de Twitch y no hay que configurar nada más.
 
 **Actualizar:** Ajustes → Acerca de → Buscar actualizaciones.
+
+## Probado en
+- **Xiaomi TV Box S (3.ª generación):** Google TV con Android 14 y 2 GB de RAM. Funciona bien: directos a 1080p60, chat y mosaico de 4 directos.
+
+En otros aparatos con Android TV o Google TV debería funcionar, pero todavía no se ha probado. Si la pruebas en otro dispositivo, puedes contar cómo va en [Issues](../../issues).
 
 ## Cómo obtiene el video
 La lista de canales y el chat usan las API oficiales de Twitch. El video usa la misma vía no oficial que la web de Twitch, así que puede dejar de funcionar si Twitch la cambia.

@@ -24,6 +24,177 @@ class GestorMosaicoTest {
     )
 
     @Test
+    fun darSonidoASecundarioSilenciaAlPrincipalYElChatLoSigue() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertTrue(gestor.darSonido("canal_2"))
+
+        val estado = gestor.estado.value
+        assertEquals("canal_2", estado.loginConSonido)
+        assertEquals(0f, requireNotNull(estado.principal).volumen)
+        assertEquals(1f, requireNotNull(estado.buscarPorLogin("canal_2")).volumen)
+        assertEquals(0f, requireNotNull(estado.buscarPorLogin("canal_3")).volumen)
+        assertEquals("canal_2", estado.canalChat?.login)
+        assertEquals("canal_1", estado.principal?.login)
+    }
+
+    @Test
+    fun darSonidoAlPrincipalDevuelveElSonidoYSilenciaAlSecundario() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.darSonido("canal_2")
+
+        assertTrue(gestor.darSonido("canal_1"))
+
+        val estado = gestor.estado.value
+        assertEquals("canal_1", estado.loginConSonido)
+        assertEquals(0f, requireNotNull(estado.buscarPorLogin("canal_2")).volumen)
+        assertEquals("canal_1", estado.canalChat?.login)
+    }
+
+    @Test
+    fun darSonidoRepetidoNoCambiaNadaYNuncaSilencia() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.darSonido("canal_2")
+        val antes = gestor.estado.value
+
+        assertTrue(gestor.darSonido("canal_2"))
+
+        assertEquals(antes, gestor.estado.value)
+        assertEquals("canal_2", gestor.estado.value.loginConSonido)
+    }
+
+    @Test
+    fun darSonidoConLoginInexistenteNoCambiaNada() {
+        val gestor = GestorMosaico(canales(3))
+        val antes = gestor.estado.value
+
+        assertFalse(gestor.darSonido("nadie"))
+
+        assertEquals(antes, gestor.estado.value)
+    }
+
+    @Test
+    fun darSonidoDesdeTodoEnSilencioLoActivaEnEseDirecto() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.alternarSonido("canal_1")
+        assertTrue(gestor.estado.value.silenciado)
+
+        assertTrue(gestor.darSonido("canal_3"))
+
+        assertEquals("canal_3", gestor.estado.value.loginConSonido)
+        assertEquals("canal_3", gestor.estado.value.canalChat?.login)
+    }
+
+    @Test
+    fun quitarSecundarioSinSonidoConservaElSonidoYCierraMenus() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.abrirMenuOpciones("canal_2")
+        gestor.abrirSelectorCalidad("canal_2")
+
+        assertTrue(gestor.quitar("canal_2"))
+
+        val estado = gestor.estado.value
+        assertEquals(listOf("canal_3"), estado.secundarios.map { it.login })
+        assertEquals("canal_1", estado.principal?.login)
+        assertEquals("canal_1", estado.loginConSonido)
+        assertFalse(estado.hayMenuAbierto)
+        assertNull(estado.avisoDegradacion)
+    }
+
+    @Test
+    fun quitarSecundarioConSonidoPasaElSonidoAlPrincipal() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.darSonido("canal_2")
+
+        assertTrue(gestor.quitar("canal_2"))
+
+        val estado = gestor.estado.value
+        assertEquals("canal_1", estado.loginConSonido)
+        assertEquals(1f, requireNotNull(estado.principal).volumen)
+        assertNull(estado.avisoDegradacion)
+    }
+
+    @Test
+    fun quitarSecundarioConTodoEnSilencioSigueEnSilencio() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.alternarSonido("canal_1")
+
+        assertTrue(gestor.quitar("canal_2"))
+
+        assertTrue(gestor.estado.value.silenciado)
+    }
+
+    @Test
+    fun quitarPrincipalConSonidoEnElLoReemplazaElPrimerSecundario() {
+        val gestor = GestorMosaico(canales(3))
+
+        assertTrue(gestor.quitar("canal_1"))
+
+        val estado = gestor.estado.value
+        val principal = requireNotNull(estado.principal)
+        assertEquals("canal_2", principal.login)
+        assertTrue(principal.esPrincipal)
+        assertEquals(listOf("canal_3"), estado.secundarios.map { it.login })
+        assertEquals("canal_2", estado.loginConSonido)
+        assertEquals(1f, principal.volumen)
+        assertEquals(CalidadSecundario.AUTO, principal.calidadEfectiva)
+        assertNull(estado.avisoDegradacion)
+    }
+
+    @Test
+    fun quitarPrincipalLoReemplazaElSecundarioQueTieneElSonido() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.darSonido("canal_3")
+
+        assertTrue(gestor.quitar("canal_1"))
+
+        val estado = gestor.estado.value
+        assertEquals("canal_3", estado.principal?.login)
+        assertEquals(listOf("canal_2"), estado.secundarios.map { it.login })
+        assertEquals("canal_3", estado.loginConSonido)
+    }
+
+    @Test
+    fun quitarPrincipalConTodoEnSilencioPromueveAlPrimeroYSigueEnSilencio() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.alternarSonido("canal_1")
+
+        assertTrue(gestor.quitar("canal_1"))
+
+        val estado = gestor.estado.value
+        assertEquals("canal_2", estado.principal?.login)
+        assertEquals(listOf("canal_3"), estado.secundarios.map { it.login })
+        assertTrue(estado.silenciado)
+    }
+
+    @Test
+    fun puedeQuedarUnSoloDirectoYSiSeQuitaElUltimoElMosaicoQuedaVacio() {
+        val gestor = GestorMosaico(canales(2))
+
+        assertTrue(gestor.quitar("canal_2"))
+        val unico = gestor.estado.value
+        assertEquals("canal_1", unico.principal?.login)
+        assertTrue(unico.secundarios.isEmpty())
+        assertEquals("canal_1", unico.loginConSonido)
+
+        assertTrue(gestor.quitar("canal_1"))
+        val vacio = gestor.estado.value
+        assertNull(vacio.principal)
+        assertTrue(vacio.todosLosRecuadros.isEmpty())
+        assertNull(vacio.loginConSonido)
+    }
+
+    @Test
+    fun quitarLoginInexistenteNoCambiaNada() {
+        val gestor = GestorMosaico(canales(3))
+        val antes = gestor.estado.value
+
+        assertFalse(gestor.quitar("nadie"))
+
+        assertEquals(antes, gestor.estado.value)
+    }
+
+    @Test
     fun estadoInicialConfiguraPrincipalConAudioAutoYSecundariosEnSilencio480p() {
         val gestor = GestorMosaico(canales(4))
         val estado = gestor.estado.value

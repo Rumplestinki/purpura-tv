@@ -59,6 +59,9 @@ internal fun MenuOpcionesMosaico(
     posicionActual: PosicionSecundarios,
     chatVisible: Boolean,
     selectorCalidadAbierto: Boolean,
+    esPrincipal: Boolean,
+    onHacerPrincipal: () -> Unit,
+    onQuitar: () -> Unit,
     onAbrirCalidad: () -> Unit,
     onAlternarSonido: () -> Unit,
     onSiguientePosicion: () -> Unit,
@@ -117,7 +120,9 @@ internal fun MenuOpcionesMosaico(
             ),
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                modifier = Modifier
+                    .padding(vertical = 12.dp, horizontal = 8.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
@@ -183,8 +188,26 @@ internal fun MenuOpcionesMosaico(
                     ),
                     habilitadoFoco = !selectorCalidadAbierto,
                     esPrimera = false,
-                    esUltima = true,
+                    esUltima = false,
                     onClick = onAlternarChat,
+                )
+                if (!esPrincipal) {
+                    FilaOpcionMosaico(
+                        titulo = stringResource(R.string.mosaico_opcion_hacer_principal),
+                        ayuda = stringResource(R.string.mosaico_opcion_hacer_principal_ayuda),
+                        habilitadoFoco = !selectorCalidadAbierto,
+                        esPrimera = false,
+                        esUltima = false,
+                        onClick = onHacerPrincipal,
+                    )
+                }
+                FilaOpcionMosaico(
+                    titulo = stringResource(R.string.mosaico_opcion_quitar),
+                    ayuda = stringResource(R.string.mosaico_opcion_quitar_ayuda),
+                    habilitadoFoco = !selectorCalidadAbierto,
+                    esPrimera = false,
+                    esUltima = true,
+                    onClick = onQuitar,
                 )
             }
         }

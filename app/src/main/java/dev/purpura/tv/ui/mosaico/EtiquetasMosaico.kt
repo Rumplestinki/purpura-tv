@@ -56,7 +56,8 @@ internal fun AyudaSecundario(
         text = stringResource(R.string.mosaico_ayuda_secundario),
         style = MaterialTheme.typography.bodySmall.escalar(dimensiones.escalaTitulos),
         color = TextoClaro,
-        maxLines = 1,
+        // Con chat y 3 secundarios la zona se estrecha: que baje a otra línea en vez de cortarse.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .graphicsLayer { alpha = alfa }

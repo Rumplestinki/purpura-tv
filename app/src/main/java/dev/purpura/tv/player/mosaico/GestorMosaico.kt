@@ -110,6 +110,61 @@ class GestorMosaico(
         return cambiado
     }
 
+    /**
+     * Pasa el sonido a [login] y silencia a los demás. Idempotente: si ya lo tenía no cambia
+     * nada (OK nunca silencia). Devuelve `false` solo si el login no está en el mosaico.
+     */
+    fun darSonido(login: String): Boolean {
+        var existe = false
+        _estado.update { actual ->
+            if (actual.buscarPorLogin(login) == null) return@update actual
+            existe = true
+            if (actual.loginConSonido == login) actual else sincronizarSonido(actual, login)
+        }
+        return existe
+    }
+
+    /**
+     * Quita un directo a mano (no es un fallo del aparato: sin aviso de degradación).
+     * Si era el principal lo reemplaza el secundario con sonido o, si ninguno lo tiene, el
+     * primero. Si tenía el sonido, pasa al (nuevo) principal; en silencio sigue en silencio.
+     * Cierra los menús. Si era el último, el mosaico queda vacío.
+     */
+    fun quitar(login: String): Boolean {
+        var quitado = false
+        _estado.update { actual ->
+            if (actual.buscarPorLogin(login) == null) return@update actual
+            quitado = true
+            val principalActual = actual.principal
+            val teniaSonido = actual.loginConSonido == login
+            val restantes = actual.secundarios.filterNot { it.login == login }
+
+            val nuevoPrincipal: RecuadroMosaico?
+            val nuevosSecundarios: List<RecuadroMosaico>
+            if (principalActual?.login == login) {
+                val reemplazo = restantes.firstOrNull { it.login == actual.loginConSonido }
+                    ?: restantes.firstOrNull()
+                nuevoPrincipal = reemplazo?.copy(esPrincipal = true)
+                nuevosSecundarios = restantes.filterNot { it.login == reemplazo?.login }
+            } else {
+                nuevoPrincipal = principalActual
+                nuevosSecundarios = restantes
+            }
+
+            val nuevoLoginConSonido = if (teniaSonido) nuevoPrincipal?.login else actual.loginConSonido
+            sincronizarSonido(
+                actual = actual.copy(
+                    principal = nuevoPrincipal,
+                    secundarios = nuevosSecundarios,
+                    menuOpcionesLogin = null,
+                    selectorCalidadLogin = null,
+                ),
+                loginConSonido = nuevoLoginConSonido,
+            )
+        }
+        return quitado
+    }
+
     fun intercambiarConPrincipal(loginSecundario: String): Boolean {
         var intercambiado = false
         _estado.update { actual ->

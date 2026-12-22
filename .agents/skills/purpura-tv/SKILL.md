@@ -45,8 +45,8 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - Si corres Gradle a mano: `.\gradlew.bat <tarea> --console=plain --quiet` y lee **solo los errores**, nunca el log completo.
 
 ## Reglas de arquitectura y foco TV
-1. UI 100% enfocada a control remoto (D-pad: arriba/abajo/izq/der/OK/Atrás) con `androidx.tv:tv-material`; nunca usar Leanback clásico ni controles solo táctiles. El control del dueño solo tiene flechas, OK, Atrás, Inicio y volumen: nada puede depender de Menú, Mute ni Play/Pausa.
-2. Foco siempre visible, determinista y restaurable (`focusRestorer` en contenido y `onEnter` + `FocusRequester` por `Destino` en el menú lateral para enfocar el destino actual sin saltar al primer ítem; al elegir destino el foco vuelve al contenido; Atrás sale del menú → vuelve a Inicio → sale de la app).
+1. UI 100% enfocada a control remoto (D-pad: arriba/abajo/izq/der/OK/Atrás) con `androidx.tv:tv-material`; nunca usar Leanback clásico ni controles solo táctiles. Muchos controles de TV box solo tienen flechas, OK, Atrás, Inicio y volumen: nada puede depender de Menú, Mute ni Play/Pausa.
+2. Foco siempre visible, determinista y restaurable (`focusRestorer` en contenido y `onEnter` + `FocusRequester` por `Destino` en el menú lateral para enfocar el destino actual sin saltar al primer ítem; al elegir destino el foco vuelve al contenido; Atrás en el contenido abre el menú con el foco en la sección actual; con el menú abierto pide confirmar la salida, y Atrás en ese diálogo cancela).
 3. El `Player` de Media3 vive en un state holder ligado al ciclo de vida, nunca instanciado dentro de un `@Composable`.
 4. Ligereza: cero trabajo pesado en el hilo principal, sin recomposiciones ociosas sobre vídeo en reproducción, tokens cifrados con Android Keystore (nunca en claro ni en logs).
 5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.

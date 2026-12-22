@@ -432,36 +432,6 @@ fun PantallaReproductor(
                             }
                         }
 
-                        if (mostrarChat && vmChat != null && modoChat != ModoChat.OCULTO) {
-                            PanelChat(
-                                estado = estadoChat,
-                                modo = modoChat,
-                                ancho = anchoChat,
-                                letra = letraChat,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
-
-                        if (panelAbierto && vmEscribir != null && estadoEscribir != null) {
-                            PanelEscribirChat(
-                                estado = estadoEscribir,
-                                onCambioTexto = vmEscribir::cambiarTexto,
-                                onEnviar = vmEscribir::enviar,
-                                onCancelarPermiso = vmEscribir::cerrar,
-                                onReintentarPermiso = vmEscribir::reintentarPermiso,
-                                // Anclado arriba: el teclado flotante de Android TV ocupa la mitad inferior
-                                // y no comunica su alto, así que el panel no puede depender de insets.
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(end = paddingFinVideo)
-                                    .padding(
-                                        horizontal = dimensiones.margenHorizontal,
-                                        vertical = dimensiones.margenVertical,
-                                    )
-                                    .heightIn(max = dimensiones.altoPantalla / 2 - dimensiones.margenVertical),
-                            )
-                        }
-
                         AnimatedVisibility(
                             visible = !avisoContinuando.isNullOrBlank() && !capaVisible,
                             enter = fadeIn(),
@@ -561,6 +531,39 @@ fun PantallaReproductor(
                                 ),
                                 scrimAnchoCompleto = mostrarChat && vmChat != null &&
                                     modoChat == ModoChat.SUPERPUESTO,
+                            )
+                        }
+
+                        // Después de la capa de controles: en superpuesto sus degradados (a todo el
+                        // ancho) quedan por debajo de las letras del chat. El panel de escribir va
+                        // el último, por encima del chat.
+                        if (mostrarChat && vmChat != null && modoChat != ModoChat.OCULTO) {
+                            PanelChat(
+                                estado = estadoChat,
+                                modo = modoChat,
+                                ancho = anchoChat,
+                                letra = letraChat,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
+
+                        if (panelAbierto && vmEscribir != null && estadoEscribir != null) {
+                            PanelEscribirChat(
+                                estado = estadoEscribir,
+                                onCambioTexto = vmEscribir::cambiarTexto,
+                                onEnviar = vmEscribir::enviar,
+                                onCancelarPermiso = vmEscribir::cerrar,
+                                onReintentarPermiso = vmEscribir::reintentarPermiso,
+                                // Anclado arriba: el teclado flotante de Android TV ocupa la mitad inferior
+                                // y no comunica su alto, así que el panel no puede depender de insets.
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(end = paddingFinVideo)
+                                    .padding(
+                                        horizontal = dimensiones.margenHorizontal,
+                                        vertical = dimensiones.margenVertical,
+                                    )
+                                    .heightIn(max = dimensiones.altoPantalla / 2 - dimensiones.margenVertical),
                             )
                         }
                     }

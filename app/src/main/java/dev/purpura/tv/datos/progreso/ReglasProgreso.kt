@@ -133,26 +133,6 @@ fun calcularTiempoRestante(posicionMs: Long, duracionMs: Long): TiempoRestante {
     }
 }
 
-fun formatearTiempoRestante(posicionMs: Long, duracionMs: Long): String =
-    when (val restante = calcularTiempoRestante(posicionMs, duracionMs)) {
-        TiempoRestante.MenosDeUnMinuto -> "Queda menos de 1 min"
-        is TiempoRestante.SoloMinutos -> if (restante.minutos == 1L) {
-            "Queda 1 min"
-        } else {
-            "Quedan ${restante.minutos} min"
-        }
-        is TiempoRestante.SoloHoras -> if (restante.horas == 1L) {
-            "Queda 1 h"
-        } else {
-            "Quedan ${restante.horas} h"
-        }
-        is TiempoRestante.HorasYMinutos -> if (restante.horas == 1L) {
-            "Queda 1 h ${restante.minutos} min"
-        } else {
-            "Quedan ${restante.horas} h ${restante.minutos} min"
-        }
-    }
-
 fun formatearPosicionContinuar(posicionMs: Long): String {
     val segundosTotales = posicionMs.coerceAtLeast(0L) / 1_000L
     val horas = segundosTotales / 3_600L
@@ -164,6 +144,3 @@ fun formatearPosicionContinuar(posicionMs: Long): String {
         String.format(Locale.ROOT, "%02d:%02d", minutos, segundos)
     }
 }
-
-fun formatearAvisoContinuandoDesde(posicionMs: Long): String =
-    "Continuando desde ${formatearPosicionContinuar(posicionMs)}"

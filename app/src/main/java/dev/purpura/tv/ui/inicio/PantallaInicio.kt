@@ -36,6 +36,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -425,6 +430,7 @@ private fun DialogoQuitarDeLista(
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val focoQuitar = remember { FocusRequester() }
+    val guardiaConfirmacion = remember(progreso.idVod) { GuardiaConfirmacionDialogo() }
     val formaPanel = RoundedCornerShape(16.dp)
     val anchoMaximo = (dimensiones.anchoPantalla * 0.52f).coerceIn(300.dp, 500.dp)
 
@@ -448,6 +454,21 @@ private fun DialogoQuitarDeLista(
                 .widthIn(min = 260.dp, max = anchoMaximo)
                 .background(SuperficieOscura, formaPanel)
                 .border(BorderStroke(1.5.dp, AcentoPurpura.copy(alpha = 0.7f)), formaPanel)
+                .onPreviewKeyEvent { evento ->
+                    val tipo = when (evento.type) {
+                        KeyEventType.KeyDown -> TipoEventoTecla.DOWN
+                        KeyEventType.KeyUp -> TipoEventoTecla.UP
+                        else -> TipoEventoTecla.OTRO
+                    }
+                    val esConfirmacion = evento.key == Key.DirectionCenter ||
+                        evento.key == Key.Enter ||
+                        evento.key == Key.NumPadEnter
+                    guardiaConfirmacion.procesarEvento(
+                        esTeclaConfirmacion = esConfirmacion,
+                        tipo = tipo,
+                        repeatCount = evento.nativeKeyEvent.repeatCount,
+                    )
+                }
                 .padding(dimensiones.paddingPanel),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.Start,

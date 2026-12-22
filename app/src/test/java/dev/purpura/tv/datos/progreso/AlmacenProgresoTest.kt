@@ -171,27 +171,27 @@ class AlmacenProgresoTest {
     }
 
     @Test
-    fun `formatea tiempo restante con y sin horas`() {
+    fun `calcula tiempo restante con y sin horas`() {
         val min = 60_000L
         val hora = 60 * min
 
-        assertEquals("Queda menos de 1 min", formatearTiempoRestante(59 * min + 30_000L, 60 * min))
-        assertEquals("Queda menos de 1 min", formatearTiempoRestante(60 * min, 60 * min))
-        assertEquals("Queda 1 min", formatearTiempoRestante(59 * min, 60 * min))
-        assertEquals("Quedan 24 min", formatearTiempoRestante(36 * min, 60 * min))
-        assertEquals("Queda 1 h", formatearTiempoRestante(30 * min, 90 * min))
-        assertEquals("Queda 1 h 15 min", formatearTiempoRestante(45 * min, 2 * hora))
-        assertEquals("Quedan 2 h", formatearTiempoRestante(0L, 2 * hora))
-        assertEquals("Quedan 2 h 30 min", formatearTiempoRestante(30 * min, 3 * hora))
+        assertEquals(TiempoRestante.MenosDeUnMinuto, calcularTiempoRestante(59 * min + 30_000L, 60 * min))
+        assertEquals(TiempoRestante.MenosDeUnMinuto, calcularTiempoRestante(60 * min, 60 * min))
+        assertEquals(TiempoRestante.SoloMinutos(1L), calcularTiempoRestante(59 * min, 60 * min))
+        assertEquals(TiempoRestante.SoloMinutos(24L), calcularTiempoRestante(36 * min, 60 * min))
+        assertEquals(TiempoRestante.SoloHoras(1L), calcularTiempoRestante(30 * min, 90 * min))
+        assertEquals(TiempoRestante.HorasYMinutos(1L, 15L), calcularTiempoRestante(45 * min, 2 * hora))
+        assertEquals(TiempoRestante.SoloHoras(2L), calcularTiempoRestante(0L, 2 * hora))
+        assertEquals(TiempoRestante.HorasYMinutos(2L, 30L), calcularTiempoRestante(30 * min, 3 * hora))
     }
 
     @Test
-    fun `formatea aviso continuando desde con y sin horas`() {
-        assertEquals("Continuando desde 00:45", formatearAvisoContinuandoDesde(45_000L))
-        assertEquals("Continuando desde 12:34", formatearAvisoContinuandoDesde((12 * 60 + 34) * 1_000L))
-        assertEquals("Continuando desde 1:05:12", formatearAvisoContinuandoDesde((3_600 + 5 * 60 + 12) * 1_000L))
-        assertEquals("Continuando desde 2:00:00", formatearAvisoContinuandoDesde(7_200 * 1_000L))
-        assertEquals("Continuando desde 00:00", formatearAvisoContinuandoDesde(-5_000L))
+    fun `formatea posicion para continuando desde con y sin horas`() {
+        assertEquals("00:45", formatearPosicionContinuar(45_000L))
+        assertEquals("12:34", formatearPosicionContinuar((12 * 60 + 34) * 1_000L))
+        assertEquals("1:05:12", formatearPosicionContinuar((3_600 + 5 * 60 + 12) * 1_000L))
+        assertEquals("2:00:00", formatearPosicionContinuar(7_200 * 1_000L))
+        assertEquals("00:00", formatearPosicionContinuar(-5_000L))
     }
 
     @Test

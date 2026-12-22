@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -59,6 +60,8 @@ private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
 private val ColorMensajeTexto = Color(0xFFF2F2F2)
 
 internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
+private const val TIPO_MENSAJE_CHAT = "mensaje"
+private const val TIPO_SEPARADOR_CHAT = "separador"
 private const val LUMINANCIA_MINIMA = 0.35f
 private const val LUMINANCIA_OBJETIVO = 0.50f
 private const val FACTOR_ALTO_EMOTE = 1.6f
@@ -237,7 +240,7 @@ private fun ListaMensajesChat(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val mensajesInvertidos = remember(mensajes) { mensajes.asReversed() }
+    val tramos = remember(mensajes) { repartirTramosChat(mensajes) }
     val ultimoId = mensajes.lastOrNull()?.id
 
     LaunchedEffect(ultimoId) {
@@ -254,23 +257,40 @@ private fun ListaMensajesChat(
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
         modifier = modifier.focusProperties { canFocus = false },
     ) {
-        val hayDirecto = mensajes.any { !it.esHistorico }
-        var separadorPuesto = false
-        for (mensaje in mensajesInvertidos) {
-            if (hayDirecto && mensaje.esHistorico && !separadorPuesto) {
-                separadorPuesto = true
-                item(key = CLAVE_SEPARADOR_HISTORIAL) {
-                    SeparadorMensajesAnteriores(tamanoFuente = tamanoFuente)
-                }
-            }
-            item(key = mensaje.id) {
-                FilaMensajeChat(
-                    mensaje = mensaje,
-                    tamanoFuente = tamanoFuente,
-                )
+        items(
+            items = tramos.directos,
+            key = { it.id },
+            contentType = { TIPO_MENSAJE_CHAT },
+        ) { mensaje ->
+            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
+        }
+        if (tramos.hayDeAmbosTipos) {
+            item(key = CLAVE_SEPARADOR_HISTORIAL, contentType = TIPO_SEPARADOR_CHAT) {
+                SeparadorMensajesAnteriores(tamanoFuente = tamanoFuente)
             }
         }
+        items(
+            items = tramos.anteriores,
+            key = { it.id },
+            contentType = { TIPO_MENSAJE_CHAT },
+        ) { mensaje ->
+            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
+        }
     }
+}
+
+/** Mensajes ya invertidos (el más nuevo primero) para la lista con reverseLayout. */
+internal data class TramosChat(
+    val directos: List<MensajeChat>,
+    val anteriores: List<MensajeChat>,
+) {
+    val hayDeAmbosTipos: Boolean get() = directos.isNotEmpty() && anteriores.isNotEmpty()
+}
+
+internal fun repartirTramosChat(mensajes: List<MensajeChat>): TramosChat {
+    if (mensajes.isEmpty()) return TramosChat(emptyList(), emptyList())
+    val (anteriores, directos) = mensajes.partition { it.esHistorico }
+    return TramosChat(directos = directos.asReversed(), anteriores = anteriores.asReversed())
 }
 
 @Composable

@@ -81,6 +81,10 @@ class ReproductorActivity : ComponentActivity() {
     private var almacenandoBuffer by mutableStateOf(false)
     private var reproductorActivo by mutableStateOf<ExoPlayer?>(null)
     private var capaVisible by mutableStateOf(false)
+
+    // Lo escribe la UI; lo lee dispatchKeyEvent para que el panel de escribir no cambie de canal.
+    @Volatile
+    private var panelEscribirAbierto = false
     private var listaCalidadAbierta by mutableStateOf(false)
     private var opcionesDeCalidad by mutableStateOf(opcionesCalidad(emptyList()))
     private var calidadSeleccionada by mutableStateOf<OpcionCalidad>(OpcionCalidad.Auto)
@@ -206,6 +210,8 @@ class ReproductorActivity : ComponentActivity() {
                     onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
                     onActividadTecla = ::registrarActividadCapa,
                     onAtrasCapa = ::manejarAtrasCapa,
+                    onPanelEscribirAbierto = { panelEscribirAbierto = it },
+                    onOcultarCapa = ::ocultarCapa,
                     onReintentar = ::iniciarResolucion,
                     onCerrar = ::finish,
                 )
@@ -222,6 +228,12 @@ class ReproductorActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (panelEscribirAbierto) {
+            return when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> true
+                else -> super.dispatchKeyEvent(event)
+            }
+        }
         val tecla = when (event.keyCode) {
             KeyEvent.KEYCODE_CHANNEL_UP -> TeclaCambioCanal.CANAL_ARRIBA
             KeyEvent.KEYCODE_CHANNEL_DOWN -> TeclaCambioCanal.CANAL_ABAJO
@@ -627,6 +639,11 @@ class ReproductorActivity : ComponentActivity() {
         if (!estadoCapa.capaVisible) return
         estadoCapa.registrarInteraccion()
         programarAutoOcultado()
+    }
+
+    private fun ocultarCapa() {
+        estadoCapa.ocultar()
+        sincronizarEstadoCapa()
     }
 
     private fun manejarAtrasCapa(): Boolean {

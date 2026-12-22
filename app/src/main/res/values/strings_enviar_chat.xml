@@ -25,4 +25,15 @@
     <string name="enviar_chat_motivo_caracteres">El mensaje tiene caracteres que Twitch no admite.</string>
     <string name="enviar_chat_motivo_correo_vetado">Este canal ha vetado tu correo electrónico.</string>
     <string name="enviar_chat_motivo_telefono_vetado">Este canal ha vetado tu teléfono.</string>
+    <string name="enviar_chat_boton">Escribir</string>
+    <string name="enviar_chat_enviar">Enviar</string>
+    <string name="enviar_chat_enviando">Enviando…</string>
+    <string name="enviar_chat_placeholder">Escribe un mensaje</string>
+    <string name="enviar_chat_contador">%1$d/%2$d</string>
+    <string name="enviar_chat_aviso_sin_sesion">Inicia sesión en Ajustes para escribir en el chat.</string>
+    <string name="enviar_chat_aviso_demasiados">Estás enviando mensajes muy rápido. Espera un momento.</string>
+    <string name="enviar_chat_permiso_titulo">Para escribir en el chat tienes que autorizar este permiso en Twitch</string>
+    <string name="enviar_chat_permiso_codigo">Código: %1$s</string>
+    <string name="enviar_chat_permiso_preparando">Preparando la autorización…</string>
+    <string name="enviar_chat_permiso_descripcion_qr">Código QR para autorizar escribir en el chat</string>
 </resources>

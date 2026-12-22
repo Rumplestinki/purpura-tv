@@ -238,6 +238,92 @@ class RepositorioDirectosTest {
         assertFalse(resultado.mensaje.contains("{"))
     }
 
+    @Test
+    fun error401PersistenteSoloEnPopularesDevuelveListoConRecomendadosVacio() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_1", "token_2")),
+        )
+        val helix = HelixFalso(
+            respuestaSeguidos = { _, _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("canal_vivo", 2_500)), null))
+            },
+            respuestaPopulares = { _ -> ResultadoHelix.NoAutorizado },
+        )
+        val repo = RepositorioDirectos(proveedorSesion = proveedor, fuenteHelix = helix)
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(listOf("canal_vivo"), resultado.enVivo.map { it.login })
+        assertTrue(resultado.recomendados.isEmpty())
+        assertEquals(2, proveedor.solicitudesToken)
+        assertEquals(1, helix.llamadasSeguidos)
+        assertEquals(2, helix.llamadasPopulares)
+    }
+
+    @Test
+    fun error401PersistenteEnSeguidosDevuelveSesionCaducada() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_1", "token_2")),
+        )
+        val helix = HelixFalso(
+            respuestaSeguidos = { _, _ -> ResultadoHelix.NoAutorizado },
+            respuestaPopulares = { _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("popular", 9_000)), null))
+            },
+        )
+        val repo = RepositorioDirectos(proveedorSesion = proveedor, fuenteHelix = helix)
+
+        val resultado = repo.cargar()
+
+        assertEquals(EstadoSiguiendo.SesionCaducada, resultado)
+        assertEquals(2, proveedor.solicitudesToken)
+        assertEquals(2, helix.llamadasSeguidos)
+        assertEquals(1, helix.llamadasPopulares)
+    }
+
+    @Test
+    fun parametroCacheMiniaturaApareceUnaSolaVezEnLaUrl() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        )
+        val helix = HelixFalso(
+            respuestaSeguidos = { _, _ ->
+                ResultadoHelix.Ok(
+                    PaginaDirectos(
+                        directos = listOf(
+                            directo("normal", 300, "https://img.example/normal.jpg"),
+                            directo("con_query", 200, "https://img.example/q.jpg?w=440"),
+                            directo("con_t", 100, "https://img.example/t.jpg?t=99"),
+                        ),
+                        cursorSiguiente = null,
+                    ),
+                )
+            },
+            respuestaPopulares = { _ ->
+                ResultadoHelix.Ok(PaginaDirectos(emptyList(), null))
+            },
+        )
+        val repo = RepositorioDirectos(
+            proveedorSesion = proveedor,
+            fuenteHelix = helix,
+            ahoraMs = { 600_000L },
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+        val patronParametroT = Regex("[?&]t=")
+
+        assertEquals("https://img.example/normal.jpg?t=2", resultado.enVivo[0].miniaturaUrl)
+        assertEquals("https://img.example/q.jpg?w=440&t=2", resultado.enVivo[1].miniaturaUrl)
+        assertEquals("https://img.example/t.jpg?t=99", resultado.enVivo[2].miniaturaUrl)
+        resultado.enVivo.forEach { directo ->
+            val url = requireNotNull(directo.miniaturaUrl)
+            assertEquals(1, patronParametroT.findAll(url).count())
+        }
+    }
+
     private fun directo(
         login: String,
         espectadores: Int,

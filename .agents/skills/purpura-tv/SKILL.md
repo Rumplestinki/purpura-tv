@@ -19,7 +19,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
 - `dev.purpura.tv.ui.siguiendo`: `EstadoSiguiendo`, `SiguiendoViewModel` (`StateFlow<EstadoSiguiendo>`, factory sin Hilt, refresco cada 2 min sin mover foco) y `PantallaSiguiendo`.
 - `dev.purpura.tv.ui.navegacion` y `dev.purpura.tv.ui.ajustes`: `Destino`/`MenuLateral` y `PantallaAjustes` (cuenta de Twitch con QR, código corto y foco D-pad).
-- `dev.purpura.tv.ui.comun`: `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
+- `dev.purpura.tv.ui.comun`: `DimensionesPantalla` (medidas responsivas por pantalla), `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
 - `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt` (`PlayerSurface` a pantalla completa y estados de carga/offline/error).
@@ -45,6 +45,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 4. Ligereza: cero trabajo pesado en el hilo principal, sin recomposiciones ociosas sobre vídeo en reproducción, tokens cifrados con Android Keystore (nunca en claro ni en logs).
 5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.
 6. Endpoints no oficiales de Twitch solo detrás de `StreamResolver` (nunca dispersos por UI o reproductor).
+7. UI responsiva: toda UI usa `DimensionesPantalla`; nada de anchos fijos grandes; probar en 720p, 1080p y 4K.
 
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.

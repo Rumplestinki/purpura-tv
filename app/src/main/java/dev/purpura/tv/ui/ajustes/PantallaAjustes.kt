@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -39,6 +42,8 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.escalar
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -78,6 +83,8 @@ fun ContenidoAjustes(
         runCatching { focoInicial.requestFocus() }
     }
 
+    val dimensiones = LocalDimensionesPantalla.current
+
     Surface(
         modifier = modifier.fillMaxSize(),
         colors = SurfaceDefaults.colors(
@@ -88,21 +95,29 @@ fun ContenidoAjustes(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 48.dp, vertical = 36.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = dimensiones.margenHorizontal,
+                    vertical = dimensiones.margenVertical,
+                ),
             verticalArrangement = Arrangement.Top,
         ) {
             Text(
                 text = stringResource(R.string.nav_ajustes),
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
                 color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.sesion_seccion_cuenta),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.escalar(dimensiones.escalaTitulos),
                 color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -112,7 +127,7 @@ fun ContenidoAjustes(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                 ),
             ) {
-                Box(modifier = Modifier.padding(32.dp)) {
+                Box(modifier = Modifier.padding(dimensiones.paddingPanel)) {
                     when (estado) {
                         EstadoSesion.Restaurando -> SeccionRestaurando(
                             focoInicial = focoInicial,
@@ -212,51 +227,94 @@ private fun SeccionEsperandoAprobacion(
         }
     }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(36.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CodigoQr(
-            contenido = estado.urlVerificacion,
-            tamano = 224.dp,
-        )
+    val dimensiones = LocalDimensionesPantalla.current
+    if (dimensiones.ajustesEnColumna) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = stringResource(R.string.sesion_instruccion_qr),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+            CodigoQr(
+                contenido = estado.urlVerificacion,
+                tamano = dimensiones.tamanoQr,
             )
-            Text(
-                text = estado.codigoUsuario,
-                fontSize = 40.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 4.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = stringResource(R.string.sesion_instruccion_activar),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(
-                    R.string.sesion_expira_en,
-                    formatearCuentaAtras(segundosRestantes),
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            BotonAjustes(
-                texto = stringResource(R.string.sesion_cancelar),
-                onClick = onCancelar,
-                focoRequester = focoInicial,
+            DetalleAprobacion(
+                codigoUsuario = estado.codigoUsuario,
+                segundosRestantes = segundosRestantes,
+                onCancelar = onCancelar,
+                focoInicial = focoInicial,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.paddingPanel),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CodigoQr(
+                contenido = estado.urlVerificacion,
+                tamano = dimensiones.tamanoQr,
+            )
+            DetalleAprobacion(
+                codigoUsuario = estado.codigoUsuario,
+                segundosRestantes = segundosRestantes,
+                onCancelar = onCancelar,
+                focoInicial = focoInicial,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetalleAprobacion(
+    codigoUsuario: String,
+    segundosRestantes: Int,
+    onCancelar: () -> Unit,
+    focoInicial: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.sesion_instruccion_qr),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = codigoUsuario,
+            fontSize = (40f * dimensiones.escalaTitulos).sp,
+            lineHeight = (46f * dimensiones.escalaTitulos).sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 4.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(R.string.sesion_instruccion_activar),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(
+                R.string.sesion_expira_en,
+                formatearCuentaAtras(segundosRestantes),
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        BotonAjustes(
+            texto = stringResource(R.string.sesion_cancelar),
+            onClick = onCancelar,
+            focoRequester = focoInicial,
+        )
     }
 }
 
@@ -266,13 +324,16 @@ private fun SeccionConectado(
     onCerrarSesion: () -> Unit,
     focoInicial: FocusRequester,
 ) {
+    val dimensiones = LocalDimensionesPantalla.current
     Column(
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
     ) {
         Text(
             text = stringResource(R.string.sesion_conectado_como, login),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
             color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         BotonAjustes(
             texto = stringResource(R.string.sesion_cerrar),

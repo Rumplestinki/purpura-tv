@@ -1,0 +1,193 @@
+package dev.purpura.tv.ui.comun
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import kotlin.math.floor
+
+internal const val MARGEN_HORIZONTAL_MIN_DP = 16f
+internal const val MARGEN_HORIZONTAL_MAX_DP = 48f
+internal const val MARGEN_VERTICAL_MIN_DP = 16f
+internal const val MARGEN_VERTICAL_MAX_DP = 36f
+internal const val ANCHO_MENU_CERRADO_MIN_DP = 68f
+internal const val ANCHO_MENU_CERRADO_MAX_DP = 80f
+internal const val ANCHO_MENU_ABIERTO_MIN_DP = 176f
+internal const val ANCHO_MENU_ABIERTO_MAX_DP = 240f
+internal const val SEPARACION_TARJETAS_MIN_DP = 12f
+internal const val SEPARACION_TARJETAS_MAX_DP = 20f
+internal const val ANCHO_TARJETA_MIN_DP = 120f
+internal const val ANCHO_TARJETA_MAX_DP = 280f
+internal const val TAMANO_QR_MIN_DP = 120f
+internal const val TAMANO_QR_MAX_DP = 300f
+internal const val UMBRAL_ANCHO_COLUMNA_DP = 600f
+
+@Immutable
+data class DimensionesPantalla(
+    val anchoPantalla: Dp,
+    val altoPantalla: Dp,
+    val anchoTarjeta: Dp,
+    val separacionTarjetas: Dp,
+    val margenHorizontal: Dp,
+    val margenVertical: Dp,
+    val tamanoQr: Dp,
+    val escalaTitulos: Float,
+    val ajustesEnColumna: Boolean,
+    val anchoMenuCerrado: Dp,
+    val anchoMenuAbierto: Dp,
+    val espaciadoSecciones: Dp,
+    val paddingPanel: Dp,
+    val altoScrimSuperior: Dp,
+    val altoScrimInferior: Dp,
+    val anchoMinSelectorCalidad: Dp,
+    val anchoMaxSelectorCalidad: Dp,
+    val altoMaxSelectorCalidad: Dp,
+) {
+    val anchoDisponibleFila: Dp
+        get() = (anchoPantalla - anchoMenuCerrado - margenHorizontal).coerceAtLeast(160.dp)
+}
+
+fun calcularDimensionesPantalla(
+    ancho: Dp,
+    alto: Dp,
+): DimensionesPantalla {
+    val anchoF = ancho.value.coerceAtLeast(240f)
+    val altoF = alto.value.coerceAtLeast(240f)
+
+    val margenHorizontal = (anchoF * 0.05f).coerceIn(MARGEN_HORIZONTAL_MIN_DP, MARGEN_HORIZONTAL_MAX_DP)
+    val margenVertical = (altoF * 0.05f).coerceIn(MARGEN_VERTICAL_MIN_DP, MARGEN_VERTICAL_MAX_DP)
+
+    val anchoMenuCerrado = (anchoF * 0.075f).coerceIn(ANCHO_MENU_CERRADO_MIN_DP, ANCHO_MENU_CERRADO_MAX_DP)
+    val anchoMenuAbierto = (anchoF * 0.22f).coerceIn(ANCHO_MENU_ABIERTO_MIN_DP, ANCHO_MENU_ABIERTO_MAX_DP)
+
+    val separacionTarjetas = (anchoF * 0.017f).coerceIn(SEPARACION_TARJETAS_MIN_DP, SEPARACION_TARJETAS_MAX_DP)
+    val anchoDisponibleFila = (anchoF - anchoMenuCerrado - margenHorizontal).coerceAtLeast(160f)
+
+    val esTelefonoVertical = anchoF < altoF && anchoF < UMBRAL_ANCHO_COLUMNA_DP
+    val tarjetasObjetivo = if (esTelefonoVertical) {
+        1.75f
+    } else {
+        val progreso = ((anchoF - 640f) / (1280f - 640f)).coerceIn(0f, 1f)
+        val base = 3.65f + progreso * (5.35f - 3.65f)
+        asegurarTarjetaParcial(base)
+    }
+    val tarjetasEnteras = floor(tarjetasObjetivo)
+    val anchoTarjeta = ((anchoDisponibleFila - tarjetasEnteras * separacionTarjetas) / tarjetasObjetivo)
+        .coerceIn(ANCHO_TARJETA_MIN_DP, ANCHO_TARJETA_MAX_DP)
+
+    val paddingPanel = (minOf(anchoF, altoF) * 0.055f).coerceIn(16f, 36f)
+    val anchoInteriorPanel = (anchoF - anchoMenuCerrado - margenHorizontal * 2f - paddingPanel * 2f)
+        .coerceAtLeast(120f)
+    val tamanoQr = minOf(altoF * 0.42f, anchoInteriorPanel * 0.8f)
+        .coerceIn(TAMANO_QR_MIN_DP, TAMANO_QR_MAX_DP)
+
+    val escalaTitulos = (anchoF / 960f).coerceIn(0.8f, 1.25f)
+    val ajustesEnColumna = anchoF < altoF || anchoF < UMBRAL_ANCHO_COLUMNA_DP
+
+    val espaciadoSecciones = (altoF * 0.03f).coerceIn(12f, 28f)
+    val altoScrimSuperior = (altoF * 0.25f).coerceIn(96f, 180f)
+    val altoScrimInferior = (altoF * 0.32f).coerceIn(120f, 220f)
+    val anchoMaxDisponibleSelector = (anchoF - margenHorizontal * 2f).coerceAtLeast(180f)
+    val anchoMinSelectorCalidad = (anchoF * 0.24f)
+        .coerceIn(180f, 280f)
+        .coerceAtMost(anchoMaxDisponibleSelector)
+    val anchoMaxSelectorCalidad = (anchoF * 0.36f)
+        .coerceIn(240f, 380f)
+        .coerceAtMost(anchoMaxDisponibleSelector)
+        .coerceAtLeast(anchoMinSelectorCalidad)
+    val altoMaxSelectorCalidad = (altoF * 0.56f).coerceIn(160f, 420f)
+
+    return DimensionesPantalla(
+        anchoPantalla = anchoF.dp,
+        altoPantalla = altoF.dp,
+        anchoTarjeta = anchoTarjeta.dp,
+        separacionTarjetas = separacionTarjetas.dp,
+        margenHorizontal = margenHorizontal.dp,
+        margenVertical = margenVertical.dp,
+        tamanoQr = tamanoQr.dp,
+        escalaTitulos = escalaTitulos,
+        ajustesEnColumna = ajustesEnColumna,
+        anchoMenuCerrado = anchoMenuCerrado.dp,
+        anchoMenuAbierto = anchoMenuAbierto.dp,
+        espaciadoSecciones = espaciadoSecciones.dp,
+        paddingPanel = paddingPanel.dp,
+        altoScrimSuperior = altoScrimSuperior.dp,
+        altoScrimInferior = altoScrimInferior.dp,
+        anchoMinSelectorCalidad = anchoMinSelectorCalidad.dp,
+        anchoMaxSelectorCalidad = anchoMaxSelectorCalidad.dp,
+        altoMaxSelectorCalidad = altoMaxSelectorCalidad.dp,
+    )
+}
+
+fun calcularTarjetasVisibles(
+    anchoDisponible: Dp,
+    anchoTarjeta: Dp,
+    separacion: Dp,
+): Float {
+    val disponible = anchoDisponible.value
+    val tarjeta = anchoTarjeta.value
+    val sep = separacion.value
+    if (disponible <= 0f || tarjeta <= 0f) return 0f
+    val paso = tarjeta + sep
+    val completas = floor(disponible / paso)
+    val restante = disponible - completas * paso
+    val fraccion = (restante / tarjeta).coerceIn(0f, 1f)
+    return completas + fraccion
+}
+
+private fun asegurarTarjetaParcial(valor: Float): Float {
+    val entero = floor(valor)
+    val fraccion = valor - entero
+    return when {
+        fraccion < 0.30f -> entero + 0.35f
+        fraccion > 0.70f -> entero + 0.65f
+        else -> valor
+    }
+}
+
+fun TextStyle.escalar(escala: Float): TextStyle {
+    if (escala == 1f) return this
+    return copy(
+        fontSize = if (fontSize.isSpecified) fontSize * escala else fontSize,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * escala else lineHeight,
+    )
+}
+
+val LocalDimensionesPantalla = compositionLocalOf {
+    calcularDimensionesPantalla(ancho = 960.dp, alto = 540.dp)
+}
+
+@Composable
+fun rememberDimensionesPantalla(): DimensionesPantalla {
+    val configuracion = LocalConfiguration.current
+    val ancho = configuracion.screenWidthDp.dp
+    val alto = configuracion.screenHeightDp.dp
+    return remember(ancho, alto) {
+        calcularDimensionesPantalla(ancho = ancho, alto = alto)
+    }
+}
+
+@Composable
+fun ProveedorDimensionesPantalla(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val dimensiones = remember(maxWidth, maxHeight) {
+            calcularDimensionesPantalla(ancho = maxWidth, alto = maxHeight)
+        }
+        CompositionLocalProvider(
+            LocalDimensionesPantalla provides dimensiones,
+            content = content,
+        )
+    }
+}

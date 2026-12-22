@@ -72,27 +72,26 @@ class RepositorioDirectos internal constructor(
         if (seguidosNoAutorizado || popularesNoAutorizado) {
             val tokenRenovado = proveedorSesion.tokenVigente()
             if (tokenRenovado.isNullOrBlank()) {
-                return EstadoSiguiendo.SesionCaducada
-            }
-            val (nuevoSeguidos, nuevoPopulares) = coroutineScope {
-                val segDeferred = if (seguidosNoAutorizado) {
-                    async { fuenteHelix.directosSeguidos(tokenRenovado, sesion.userId) }
-                } else {
-                    null
+                if (seguidosNoAutorizado) {
+                    return EstadoSiguiendo.SesionCaducada
                 }
-                val popDeferred = if (popularesNoAutorizado) {
-                    async { fuenteHelix.directosPopulares(tokenRenovado) }
-                } else {
-                    null
+            } else {
+                val (nuevoSeguidos, nuevoPopulares) = coroutineScope {
+                    val segDeferred = if (seguidosNoAutorizado) {
+                        async { fuenteHelix.directosSeguidos(tokenRenovado, sesion.userId) }
+                    } else {
+                        null
+                    }
+                    val popDeferred = if (popularesNoAutorizado) {
+                        async { fuenteHelix.directosPopulares(tokenRenovado) }
+                    } else {
+                        null
+                    }
+                    (segDeferred?.await() ?: resSeguidos) to (popDeferred?.await() ?: resPopulares)
                 }
-                (segDeferred?.await() ?: resSeguidos) to (popDeferred?.await() ?: resPopulares)
+                resSeguidos = nuevoSeguidos
+                resPopulares = nuevoPopulares
             }
-            resSeguidos = nuevoSeguidos
-            resPopulares = nuevoPopulares
-        }
-
-        if (resSeguidos is ResultadoHelix.NoAutorizado || resPopulares is ResultadoHelix.NoAutorizado) {
-            return EstadoSiguiendo.SesionCaducada
         }
 
         return when (val seguidos = resSeguidos) {

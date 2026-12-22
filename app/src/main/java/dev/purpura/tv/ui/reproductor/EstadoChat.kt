@@ -70,6 +70,34 @@ enum class LetraChat(
     }
 }
 
+/** Mensajes ya invertidos (el más nuevo primero) para la lista con reverseLayout. */
+@Immutable
+data class TramosChat(
+    val directos: List<MensajeChat> = emptyList(),
+    val anteriores: List<MensajeChat> = emptyList(),
+) {
+    val hayDeAmbosTipos: Boolean get() = directos.isNotEmpty() && anteriores.isNotEmpty()
+
+    companion object {
+        val VACIO = TramosChat()
+    }
+}
+
+fun repartirTramosChat(mensajes: List<MensajeChat>): TramosChat {
+    if (mensajes.isEmpty()) return TramosChat.VACIO
+    val directos = ArrayList<MensajeChat>()
+    val anteriores = ArrayList<MensajeChat>()
+    for (i in mensajes.size - 1 downTo 0) {
+        val mensaje = mensajes[i]
+        if (mensaje.esHistorico) {
+            anteriores.add(mensaje)
+        } else {
+            directos.add(mensaje)
+        }
+    }
+    return TramosChat(directos = directos, anteriores = anteriores)
+}
+
 @Immutable
 sealed interface EstadoChat {
     data object Conectando : EstadoChat
@@ -77,11 +105,13 @@ sealed interface EstadoChat {
     @Immutable
     data class Conectado(
         val mensajes: List<MensajeChat>,
+        val tramos: TramosChat = repartirTramosChat(mensajes),
     ) : EstadoChat
 
     @Immutable
     data class Reconectando(
         val enMs: Long,
         val mensajes: List<MensajeChat>,
+        val tramos: TramosChat = repartirTramosChat(mensajes),
     ) : EstadoChat
 }

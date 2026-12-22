@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -476,6 +478,215 @@ class ViewModelChatTest {
 
         val estado = viewModel.estado.value as EstadoChat.Conectado
         assertEquals(listOf(msg1, msg2), estado.mensajes)
+    }
+
+    @Test
+    fun cienMensajesEnUnSegundoPublicanComoMuchoOchoVecesSinPerderOrden() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 256)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        val publicaciones = mutableListOf<EstadoChat.Conectado>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.estado.collect { estado ->
+                if (estado is EstadoChat.Conectado && estado.mensajes.isNotEmpty()) {
+                    publicaciones.add(estado)
+                }
+            }
+        }
+
+        for (i in 1..100) {
+            flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m$i", texto = "msg $i")))
+            advanceTimeBy(10L)
+        }
+        advanceUntilIdle()
+
+        assertTrue(
+            "Se esperaban como mucho 8 publicaciones y hubo ${publicaciones.size}",
+            publicaciones.size <= 8,
+        )
+        assertTrue("Debe haber al menos 2 publicaciones al agrupar por tandas", publicaciones.size >= 2)
+        val final = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals((1..100).map { "m$it" }, final.mensajes.map { it.id })
+        assertEquals(final.mensajes.asReversed().map { it.id }, final.tramos.directos.map { it.id })
+    }
+
+    @Test
+    fun mensajeSueltoTrasCalmaSaleSinEsperar() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        // Primer mensaje sale en t = 0 sin avanzar el reloj
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", texto = "hola")))
+        runCurrent()
+        val trasPrimero = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1"), trasPrimero.mensajes.map { it.id })
+
+        // Tras pasar la calma (> 150 ms), el siguiente mensaje suelto también sale al instante
+        advanceTimeBy(ViewModelChat.INTERVALO_TANDA_MS + 1L)
+        runCurrent()
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m2", texto = "buenas")))
+        runCurrent()
+        val trasSegundo = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1", "m2"), trasSegundo.mensajes.map { it.id })
+    }
+
+    @Test
+    fun borradoConMensajesPendientesBorraTambienElPendienteYPublicaEnseguida() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        // m1 sale al instante y abre la ventana de tanda
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", usuario = "Ana")))
+        runCurrent()
+        assertEquals(listOf("m1"), (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { it.id })
+
+        // m2 y m3 quedan pendientes dentro de los 150 ms
+        advanceTimeBy(20L)
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m2", usuario = "Spam")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m3", usuario = "Luis")))
+        runCurrent()
+        assertEquals(listOf("m1"), (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { it.id })
+
+        // Un borrado por id alcanza el pendiente y publica enseguida sin esperar
+        flujo.emit(EventoChat.Borrado(idMensaje = "m2", usuario = "Spam"))
+        runCurrent()
+        val trasBorrado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1", "m3"), trasBorrado.mensajes.map { it.id })
+
+        // También un borrado por usuario alcanza mensajes pendientes
+        advanceTimeBy(20L)
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m4", usuario = "Bot")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m5", usuario = "Marta")))
+        runCurrent()
+        assertEquals(listOf("m1", "m3"), (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { it.id })
+
+        flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "bot"))
+        runCurrent()
+        val trasBorradoUsuario = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1", "m3", "m5"), trasBorradoUsuario.mensajes.map { it.id })
+    }
+
+    @Test
+    fun descartaRepetidosDentroDeLaMismaTandaYEntreTandas() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 32)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", texto = "original")))
+        runCurrent()
+
+        advanceTimeBy(10L)
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", texto = "duplicado previo")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m2", texto = "segundo")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m2", texto = "segundo duplicado")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m3", texto = "tercero")))
+        advanceTimeBy(ViewModelChat.INTERVALO_TANDA_MS)
+        runCurrent()
+
+        val trasPrimeraTanda = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1", "m2", "m3"), trasPrimeraTanda.mensajes.map { it.id })
+        assertEquals("original", (trasPrimeraTanda.mensajes[0].segmentos.first() as Segmento.Texto).texto)
+        assertEquals("segundo", (trasPrimeraTanda.mensajes[1].segmentos.first() as Segmento.Texto).texto)
+
+        advanceTimeBy(ViewModelChat.INTERVALO_TANDA_MS)
+        runCurrent()
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m2", texto = "duplicado entre tandas")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m3", texto = "duplicado entre tandas")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m4", texto = "cuarto")))
+        advanceUntilIdle()
+
+        val trasSegundaTanda = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("m1", "m2", "m3", "m4"), trasSegundaTanda.mensajes.map { it.id })
+    }
+
+    @Test
+    fun alSuperar150MensajesQuedanLosUltimosYUnIdDescartadoPuedeVolverAEntrar() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 256)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        for (i in 1..160) {
+            flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m$i", texto = "msg $i")))
+        }
+        advanceUntilIdle()
+
+        val trasOverflow = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(ViewModelChat.MAX_MENSAJES_VISIBLES, trasOverflow.mensajes.size)
+        assertEquals("m11", trasOverflow.mensajes.first().id)
+        assertEquals("m160", trasOverflow.mensajes.last().id)
+
+        // m1 salió de la ventana de 150 visibles, así que puede volver a entrar
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", texto = "reingreso")))
+        advanceUntilIdle()
+
+        val trasReingreso = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(ViewModelChat.MAX_MENSAJES_VISIBLES, trasReingreso.mensajes.size)
+        assertEquals("m12", trasReingreso.mensajes.first().id)
+        assertEquals("m1", trasReingreso.mensajes.last().id)
+        assertEquals("reingreso", (trasReingreso.mensajes.last().segmentos.first() as Segmento.Texto).texto)
+    }
+
+    @Test
+    fun cambioDeCanalConPendientesDescartaLosDelCanalAnterior() = runTest(dispatcherPrueba) {
+        val flujos = mutableMapOf<String, MutableSharedFlow<EventoChat>>()
+        val viewModel = ViewModelChat(
+            fuenteEventos = { canal ->
+                flujos.getOrPut(canal) { MutableSharedFlow(extraBufferCapacity = 32) }
+            },
+        )
+
+        viewModel.conectar("canala")
+        runCurrent()
+        flujos.getValue("canala").emit(EventoChat.Conectado)
+        flujos.getValue("canala").emit(EventoChat.Mensaje(mensajePrueba(id = "a1", texto = "canal A")))
+        runCurrent()
+        assertEquals(listOf("a1"), (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { it.id })
+
+        // Dejamos mensajes pendientes en la tanda del canal A
+        advanceTimeBy(20L)
+        flujos.getValue("canala").emit(EventoChat.Mensaje(mensajePrueba(id = "a2", texto = "pendiente A")))
+        flujos.getValue("canala").emit(EventoChat.Mensaje(mensajePrueba(id = "a3", texto = "pendiente A2")))
+        runCurrent()
+
+        // Cambiamos de canal antes de que venza la ventana de 150 ms
+        viewModel.conectar("canalb")
+        runCurrent()
+        assertEquals(EstadoChat.Conectando, viewModel.estado.value)
+
+        // Aunque venza el tiempo de la tanda anterior, no aparece nada del canal A
+        advanceTimeBy(ViewModelChat.INTERVALO_TANDA_MS * 2)
+        runCurrent()
+        assertEquals(EstadoChat.Conectando, viewModel.estado.value)
+
+        flujos.getValue("canalb").emit(EventoChat.Conectado)
+        flujos.getValue("canalb").emit(EventoChat.Mensaje(mensajePrueba(id = "b1", texto = "canal B")))
+        advanceUntilIdle()
+
+        val estadoFinal = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("b1"), estadoFinal.mensajes.map { it.id })
     }
 
     private class SharedPreferencesEnMemoria(

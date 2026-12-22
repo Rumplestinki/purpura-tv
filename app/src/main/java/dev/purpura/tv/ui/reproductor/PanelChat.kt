@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.reproductor
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -42,6 +45,8 @@ import androidx.compose.ui.unit.em
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.chat.MensajeChat
 import dev.purpura.tv.datos.chat.Segmento
@@ -51,6 +56,7 @@ import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
 import dev.purpura.tv.ui.theme.AcentoTenue
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private val FondoLadoALado = Color(0xFF0E0E10)
 private val FondoSuperpuesto = Color(0xA30A0A0D)
@@ -180,7 +186,8 @@ fun PanelChat(
                         )
                     } else {
                         ListaMensajesChat(
-                            mensajes = estado.mensajes,
+                            tramos = estado.tramos,
+                            ultimoId = estado.mensajes.lastOrNull()?.id,
                             tamanoFuente = tamanoFuente,
                             modifier = Modifier
                                 .weight(1f)
@@ -200,7 +207,8 @@ fun PanelChat(
                         )
                     } else {
                         ListaMensajesChat(
-                            mensajes = estado.mensajes,
+                            tramos = estado.tramos,
+                            ultimoId = estado.mensajes.lastOrNull()?.id,
                             tamanoFuente = tamanoFuente,
                             modifier = Modifier
                                 .weight(1f)
@@ -235,13 +243,18 @@ private fun EstadoVacioChat(
 
 @Composable
 private fun ListaMensajesChat(
-    mensajes: List<MensajeChat>,
+    tramos: TramosChat,
+    ultimoId: String?,
     tamanoFuente: TextUnit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val tramos = remember(mensajes) { repartirTramosChat(mensajes) }
-    val ultimoId = mensajes.lastOrNull()?.id
+    val contexto = LocalContext.current
+    val densidad = LocalDensity.current
+    val (anchoEmotePx, altoEmotePx) = remember(tamanoFuente, densidad) {
+        val fuentePx = with(densidad) { tamanoFuente.toPx() }
+        calcularTamanoEmotePx(fuentePx)
+    }
 
     LaunchedEffect(ultimoId) {
         if (ultimoId != null) {
@@ -262,7 +275,13 @@ private fun ListaMensajesChat(
             key = { it.id },
             contentType = { TIPO_MENSAJE_CHAT },
         ) { mensaje ->
-            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
+            FilaMensajeChat(
+                mensaje = mensaje,
+                tamanoFuente = tamanoFuente,
+                contexto = contexto,
+                anchoEmotePx = anchoEmotePx,
+                altoEmotePx = altoEmotePx,
+            )
         }
         if (tramos.hayDeAmbosTipos) {
             item(key = CLAVE_SEPARADOR_HISTORIAL, contentType = TIPO_SEPARADOR_CHAT) {
@@ -274,23 +293,21 @@ private fun ListaMensajesChat(
             key = { it.id },
             contentType = { TIPO_MENSAJE_CHAT },
         ) { mensaje ->
-            FilaMensajeChat(mensaje = mensaje, tamanoFuente = tamanoFuente)
+            FilaMensajeChat(
+                mensaje = mensaje,
+                tamanoFuente = tamanoFuente,
+                contexto = contexto,
+                anchoEmotePx = anchoEmotePx,
+                altoEmotePx = altoEmotePx,
+            )
         }
     }
 }
 
-/** Mensajes ya invertidos (el más nuevo primero) para la lista con reverseLayout. */
-internal data class TramosChat(
-    val directos: List<MensajeChat>,
-    val anteriores: List<MensajeChat>,
-) {
-    val hayDeAmbosTipos: Boolean get() = directos.isNotEmpty() && anteriores.isNotEmpty()
-}
-
-internal fun repartirTramosChat(mensajes: List<MensajeChat>): TramosChat {
-    if (mensajes.isEmpty()) return TramosChat(emptyList(), emptyList())
-    val (anteriores, directos) = mensajes.partition { it.esHistorico }
-    return TramosChat(directos = directos.asReversed(), anteriores = anteriores.asReversed())
+internal fun calcularTamanoEmotePx(tamanoFuentePx: Float): Pair<Int, Int> {
+    val ancho = (tamanoFuentePx * FACTOR_ANCHO_EMOTE).roundToInt().coerceAtLeast(1)
+    val alto = (tamanoFuentePx * FACTOR_ALTO_EMOTE).roundToInt().coerceAtLeast(1)
+    return ancho to alto
 }
 
 @Composable
@@ -316,10 +333,19 @@ private fun SeparadorMensajesAnteriores(
 private fun FilaMensajeChat(
     mensaje: MensajeChat,
     tamanoFuente: TextUnit,
+    contexto: Context,
+    anchoEmotePx: Int,
+    altoEmotePx: Int,
     modifier: Modifier = Modifier,
 ) {
-    val contenido = remember(mensaje, tamanoFuente) {
-        construirContenidoMensaje(mensaje, tamanoFuente)
+    val contenido = remember(mensaje, tamanoFuente, contexto, anchoEmotePx, altoEmotePx) {
+        construirContenidoMensaje(
+            mensaje = mensaje,
+            tamanoFuente = tamanoFuente,
+            contexto = contexto,
+            anchoEmotePx = anchoEmotePx,
+            altoEmotePx = altoEmotePx,
+        )
     }
 
     Text(
@@ -340,6 +366,9 @@ private data class ContenidoMensajeRender(
 private fun construirContenidoMensaje(
     mensaje: MensajeChat,
     tamanoFuente: TextUnit,
+    contexto: Context,
+    anchoEmotePx: Int,
+    altoEmotePx: Int,
 ): ContenidoMensajeRender {
     val colorUsuario = colorUsuarioLegible(mensaje.colorUsuario, mensaje.usuario)
     val insignias = filtrarInsigniasSoportadas(mensaje.insignias)
@@ -372,7 +401,14 @@ private fun construirContenidoMensaje(
                     fontStyle = FontStyle.Italic,
                 ),
             ) {
-                agregarSegmentos(mensaje.segmentos, tamanoFuente, inlineMap)
+                agregarSegmentos(
+                    segmentos = mensaje.segmentos,
+                    tamanoFuente = tamanoFuente,
+                    contexto = contexto,
+                    anchoEmotePx = anchoEmotePx,
+                    altoEmotePx = altoEmotePx,
+                    inlineMap = inlineMap,
+                )
             }
         } else {
             withStyle(
@@ -385,7 +421,14 @@ private fun construirContenidoMensaje(
             }
             withStyle(SpanStyle(color = ColorMensajeTexto)) {
                 append(": ")
-                agregarSegmentos(mensaje.segmentos, tamanoFuente, inlineMap)
+                agregarSegmentos(
+                    segmentos = mensaje.segmentos,
+                    tamanoFuente = tamanoFuente,
+                    contexto = contexto,
+                    anchoEmotePx = anchoEmotePx,
+                    altoEmotePx = altoEmotePx,
+                    inlineMap = inlineMap,
+                )
             }
         }
     }
@@ -399,6 +442,9 @@ private fun construirContenidoMensaje(
 private fun AnnotatedString.Builder.agregarSegmentos(
     segmentos: List<Segmento>,
     tamanoFuente: TextUnit,
+    contexto: Context,
+    anchoEmotePx: Int,
+    altoEmotePx: Int,
     inlineMap: MutableMap<String, InlineTextContent>,
 ) {
     for (segmento in segmentos) {
@@ -407,7 +453,13 @@ private fun AnnotatedString.Builder.agregarSegmentos(
             is Segmento.Emote -> {
                 val clave = "emote_${segmento.url}"
                 if (!inlineMap.containsKey(clave)) {
-                    inlineMap[clave] = crearInlineEmote(segmento, tamanoFuente)
+                    inlineMap[clave] = crearInlineEmote(
+                        emote = segmento,
+                        tamanoFuente = tamanoFuente,
+                        contexto = contexto,
+                        anchoEmotePx = anchoEmotePx,
+                        altoEmotePx = altoEmotePx,
+                    )
                 }
                 appendInlineContent(clave, segmento.nombre)
             }
@@ -445,19 +497,30 @@ private fun crearInlineInsignia(
 private fun crearInlineEmote(
     emote: Segmento.Emote,
     tamanoFuente: TextUnit,
-): InlineTextContent = InlineTextContent(
-    placeholder = Placeholder(
-        width = tamanoFuente * FACTOR_ANCHO_EMOTE,
-        height = tamanoFuente * FACTOR_ALTO_EMOTE,
-        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-    ),
-) {
-    AsyncImage(
-        model = emote.url,
-        contentDescription = emote.nombre,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxSize(),
-    )
+    contexto: Context,
+    anchoEmotePx: Int,
+    altoEmotePx: Int,
+): InlineTextContent {
+    val peticion = ImageRequest.Builder(contexto)
+        .data(emote.url)
+        .size(anchoEmotePx, altoEmotePx)
+        .crossfade(false)
+        .build()
+
+    return InlineTextContent(
+        placeholder = Placeholder(
+            width = tamanoFuente * FACTOR_ANCHO_EMOTE,
+            height = tamanoFuente * FACTOR_ALTO_EMOTE,
+            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+        ),
+    ) {
+        AsyncImage(
+            model = peticion,
+            contentDescription = emote.nombre,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 internal fun filtrarInsigniasSoportadas(insignias: List<String>): List<InsigniaChat> {

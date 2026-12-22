@@ -7,8 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -189,5 +191,29 @@ class ViewModelChatHistorialTest {
         advanceUntilIdle()
 
         assertEquals(listOf("v1"), mensajesDe(e.vm.estado.value).map { it.id })
+    }
+
+    @Test
+    fun historialConMensajesPendientesVaciaPendientesYPublicaTramosAlInstante() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(msg("v1")))
+        runCurrent()
+
+        // v2 queda pendiente dentro de la ventana de 150 ms
+        advanceTimeBy(20L)
+        e.flujo.emit(EventoChat.Mensaje(msg("v2")))
+        runCurrent()
+        assertEquals(listOf("v1"), mensajesDe(e.vm.estado.value).map { it.id })
+
+        // Al llegar el historial se vacía v2, se deduplica y se publica enseguida con los tramos listos
+        e.flujo.emit(EventoChat.Historial(listOf(hist("h1"), hist("v2"), hist("h2"))))
+        runCurrent()
+
+        val estado = e.vm.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("h1", "h2", "v1", "v2"), estado.mensajes.map { it.id })
+        assertEquals(listOf("v2", "v1"), estado.tramos.directos.map { it.id })
+        assertEquals(listOf("h2", "h1"), estado.tramos.anteriores.map { it.id })
+        assertTrue(estado.tramos.hayDeAmbosTipos)
     }
 }

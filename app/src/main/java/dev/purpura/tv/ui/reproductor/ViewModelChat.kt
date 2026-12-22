@@ -8,12 +8,19 @@ import androidx.lifecycle.viewModelScope
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.EventoChat
 import dev.purpura.tv.datos.chat.MensajeChat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 interface PreferenciasModoChat {
     fun leer(): ModoChat
@@ -67,10 +74,17 @@ private object PreferenciasModoChatMemoria : PreferenciasModoChat {
     override fun guardar(modo: ModoChat) = Unit
 }
 
+private class InstantaneaChat(
+    val mensajes: List<MensajeChat>,
+    val tramos: TramosChat,
+)
+
 class ViewModelChat(
     private val fuenteEventos: (String) -> Flow<EventoChat>,
     private val preferenciasModo: PreferenciasModoChat = PreferenciasModoChatMemoria,
     private val maxMensajes: Int = MAX_MENSAJES_VISIBLES,
+    private val intervaloTandaMs: Long = INTERVALO_TANDA_MS,
+    private val contextoProceso: CoroutineContext = EmptyCoroutineContext,
 ) : ViewModel() {
 
     constructor(
@@ -81,6 +95,8 @@ class ViewModelChat(
         fuenteEventos = clienteChat::mensajes,
         preferenciasModo = preferenciasModo,
         maxMensajes = maxMensajes,
+        intervaloTandaMs = INTERVALO_TANDA_MS,
+        contextoProceso = Dispatchers.Default,
     )
 
     private val _estado = MutableStateFlow<EstadoChat>(EstadoChat.Conectando)
@@ -95,41 +111,48 @@ class ViewModelChat(
     private val _letra = MutableStateFlow(preferenciasModo.leerLetra())
     val letra: StateFlow<LetraChat> = _letra.asStateFlow()
 
+    private val candadoEstado = Any()
+    private var generacionActiva: Long = 0L
     private var canalActual: String? = null
     private var trabajoChat: Job? = null
-    private var mensajesActuales: List<MensajeChat> = emptyList()
-    private var contadorIdLocal: Long = 0L
-    private var historialRecibido = false
-    private var chatVaciadoAntesDelHistorial = false
-    private val idsBorradosAntesDelHistorial = HashSet<String>()
-    private val usuariosBorradosAntesDelHistorial = HashSet<String>()
 
     fun conectar(canalLogin: String) {
         val canal = canalLogin.trim().removePrefix("#").lowercase()
         if (canal.isEmpty()) return
-        if (canal == canalActual && trabajoChat?.isActive == true) return
 
-        canalActual = canal
-        trabajoChat?.cancel()
-        mensajesActuales = emptyList()
-        historialRecibido = false
-        chatVaciadoAntesDelHistorial = false
-        idsBorradosAntesDelHistorial.clear()
-        usuariosBorradosAntesDelHistorial.clear()
-        _estado.value = EstadoChat.Conectando
+        val generacion: Long
+        val trabajoAnterior: Job?
+        synchronized(candadoEstado) {
+            if (canal == canalActual && trabajoChat?.isActive == true) return
+            generacionActiva++
+            generacion = generacionActiva
+            canalActual = canal
+            trabajoAnterior = trabajoChat
+            _estado.value = EstadoChat.Conectando
+        }
+        trabajoAnterior?.cancel()
 
-        trabajoChat = viewModelScope.launch {
-            fuenteEventos(canal).collect { evento ->
-                if (evento is EventoChat.Historial && canal != canalActual) return@collect
-                procesarEvento(evento)
+        val nuevoTrabajo = viewModelScope.launch(contextoProceso) {
+            ejecutarSesionCanal(generacion = generacion, canal = canal)
+        }
+        synchronized(candadoEstado) {
+            if (generacion == generacionActiva) {
+                trabajoChat = nuevoTrabajo
+            } else {
+                nuevoTrabajo.cancel()
             }
         }
     }
 
     fun desconectar() {
-        trabajoChat?.cancel()
-        trabajoChat = null
-        canalActual = null
+        val trabajoAnterior: Job?
+        synchronized(candadoEstado) {
+            generacionActiva++
+            canalActual = null
+            trabajoAnterior = trabajoChat
+            trabajoChat = null
+        }
+        trabajoAnterior?.cancel()
     }
 
     fun ciclarModo(): ModoChat {
@@ -158,123 +181,375 @@ class ViewModelChat(
         super.onCleared()
     }
 
-    private fun procesarEvento(evento: EventoChat) {
-        when (evento) {
-            EventoChat.Conectando -> {
-                if (mensajesActuales.isEmpty()) {
-                    _estado.value = EstadoChat.Conectando
-                } else {
-                    _estado.value = EstadoChat.Reconectando(
-                        enMs = 0L,
-                        mensajes = mensajesActuales,
+    private fun esGeneracionVigente(generacion: Long): Boolean =
+        synchronized(candadoEstado) { generacion == generacionActiva }
+
+    private fun publicarEstadoSiVigente(generacion: Long, nuevoEstado: EstadoChat) {
+        synchronized(candadoEstado) {
+            if (generacion == generacionActiva) {
+                _estado.value = nuevoEstado
+            }
+        }
+    }
+
+    private suspend fun CoroutineScope.ejecutarSesionCanal(
+        generacion: Long,
+        canal: String,
+    ) {
+        val sesion = SesionChat(generacion = generacion, scope = this)
+        val eventos = Channel<EventoChat>(Channel.UNLIMITED)
+        val recolector = launch {
+            try {
+                fuenteEventos(canal).collect { evento ->
+                    eventos.send(evento)
+                }
+            } finally {
+                eventos.close()
+            }
+        }
+
+        try {
+            var abierto = true
+            while (abierto && esGeneracionVigente(generacion)) {
+                select<Unit> {
+                    eventos.onReceiveCatching { resultado ->
+                        val evento = resultado.getOrNull()
+                        if (evento == null) {
+                            abierto = false
+                        } else if (esGeneracionVigente(generacion)) {
+                            sesion.procesarEvento(evento)
+                        }
+                    }
+                    sesion.ticks.onReceive { token ->
+                        if (esGeneracionVigente(generacion)) {
+                            sesion.alVencerVentana(token)
+                        }
+                    }
+                }
+            }
+            if (!abierto && esGeneracionVigente(generacion)) {
+                sesion.vaciarPendientesAlCerrar()
+            }
+        } finally {
+            sesion.limpiar()
+            recolector.cancel()
+            eventos.close()
+        }
+    }
+
+    private inner class SesionChat(
+        private val generacion: Long,
+        private val scope: CoroutineScope,
+    ) {
+        val ticks = Channel<Long>(Channel.CONFLATED)
+
+        private val bufferMensajes = ArrayDeque<MensajeChat>(maxMensajes.coerceAtLeast(0))
+        private val idsVisibles = HashSet<String>((maxMensajes * 2).coerceAtLeast(16))
+        private var estadoLocal: EstadoChat = EstadoChat.Conectando
+        private var hayPendientes = false
+        private var enVentanaDeTanda = false
+        private var tokenVentana = 0L
+        private var trabajoVentana: Job? = null
+        private var contadorIdLocal = 0L
+        private var historialRecibido = false
+        private var chatVaciadoAntesDelHistorial = false
+        private val idsBorradosAntesDelHistorial = HashSet<String>()
+        private val usuariosBorradosAntesDelHistorial = HashSet<String>()
+
+        fun procesarEvento(evento: EventoChat) {
+            when (evento) {
+                EventoChat.Conectando -> {
+                    hayPendientes = false
+                    cancelarVentana()
+                    val nuevoEstado = if (bufferMensajes.isEmpty()) {
+                        EstadoChat.Conectando
+                    } else {
+                        val instantanea = tomarInstantanea()
+                        EstadoChat.Reconectando(
+                            enMs = 0L,
+                            mensajes = instantanea.mensajes,
+                            tramos = instantanea.tramos,
+                        )
+                    }
+                    publicar(nuevoEstado)
+                }
+
+                EventoChat.Conectado -> {
+                    val habiaPendientes = hayPendientes
+                    hayPendientes = false
+                    if (habiaPendientes && intervaloTandaMs > 0L) {
+                        programarVentana()
+                    }
+                    val instantanea = tomarInstantanea()
+                    publicar(
+                        EstadoChat.Conectado(
+                            mensajes = instantanea.mensajes,
+                            tramos = instantanea.tramos,
+                        ),
+                    )
+                }
+
+                is EventoChat.Mensaje -> {
+                    if (maxMensajes <= 0) return
+                    val mensajeNormalizado = normalizarId(evento.mensaje)
+                    if (!idsVisibles.add(mensajeNormalizado.id)) return
+                    if (bufferMensajes.size >= maxMensajes) {
+                        val descartado = bufferMensajes.removeFirst()
+                        idsVisibles.remove(descartado.id)
+                    }
+                    bufferMensajes.addLast(mensajeNormalizado)
+
+                    if (!enVentanaDeTanda || intervaloTandaMs <= 0L) {
+                        hayPendientes = false
+                        val instantanea = tomarInstantanea()
+                        publicar(
+                            EstadoChat.Conectado(
+                                mensajes = instantanea.mensajes,
+                                tramos = instantanea.tramos,
+                            ),
+                        )
+                        if (intervaloTandaMs > 0L) {
+                            programarVentana()
+                        }
+                    } else {
+                        hayPendientes = true
+                    }
+                }
+
+                is EventoChat.Historial -> aplicarHistorial(evento.mensajes)
+
+                is EventoChat.Borrado -> {
+                    recordarBorradoSiFaltaHistorial(evento)
+                    val habiaPendientes = hayPendientes
+                    hayPendientes = false
+                    val borroAlgo = aplicarBorrado(evento)
+
+                    if (habiaPendientes) {
+                        val instantanea = tomarInstantanea()
+                        publicar(
+                            EstadoChat.Conectado(
+                                mensajes = instantanea.mensajes,
+                                tramos = instantanea.tramos,
+                            ),
+                        )
+                        if (intervaloTandaMs > 0L) {
+                            programarVentana()
+                        }
+                    } else if (borroAlgo) {
+                        publicarMensajesSinCambiarConexion()
+                    }
+                }
+
+                is EventoChat.Desconectado -> {
+                    hayPendientes = false
+                    cancelarVentana()
+                    val instantanea = tomarInstantanea()
+                    publicar(
+                        EstadoChat.Reconectando(
+                            enMs = evento.reintentoEnMs,
+                            mensajes = instantanea.mensajes,
+                            tramos = instantanea.tramos,
+                        ),
                     )
                 }
             }
+        }
 
-            EventoChat.Conectado -> {
-                _estado.value = EstadoChat.Conectado(mensajes = mensajesActuales)
-            }
-
-            is EventoChat.Mensaje -> {
-                val mensajeNormalizado = normalizarId(evento.mensaje)
-                if (mensajesActuales.any { it.id == mensajeNormalizado.id }) return
-                val actualizados = ArrayList<MensajeChat>(minOf(mensajesActuales.size + 1, maxMensajes))
-                val inicio = (mensajesActuales.size + 1 - maxMensajes).coerceAtLeast(0)
-                for (i in inicio until mensajesActuales.size) {
-                    actualizados.add(mensajesActuales[i])
-                }
-                actualizados.add(mensajeNormalizado)
-                mensajesActuales = actualizados
-                _estado.value = EstadoChat.Conectado(mensajes = mensajesActuales)
-            }
-
-            is EventoChat.Historial -> aplicarHistorial(evento.mensajes)
-
-            is EventoChat.Borrado -> {
-                recordarBorradoSiFaltaHistorial(evento)
-                val actualizados = aplicarBorrado(mensajesActuales, evento)
-                if (actualizados !== mensajesActuales) {
-                    mensajesActuales = actualizados
-                    publicarMensajesSinCambiarConexion()
-                }
-            }
-
-            is EventoChat.Desconectado -> {
-                _estado.value = EstadoChat.Reconectando(
-                    enMs = evento.reintentoEnMs,
-                    mensajes = mensajesActuales,
+        fun alVencerVentana(token: Long) {
+            if (token != tokenVentana) return
+            trabajoVentana = null
+            if (hayPendientes) {
+                hayPendientes = false
+                val instantanea = tomarInstantanea()
+                publicar(
+                    EstadoChat.Conectado(
+                        mensajes = instantanea.mensajes,
+                        tramos = instantanea.tramos,
+                    ),
                 )
+                programarVentana()
+            } else {
+                enVentanaDeTanda = false
             }
         }
-    }
 
-    private fun publicarMensajesSinCambiarConexion() {
-        _estado.value = when (val estadoPrevio = _estado.value) {
-            is EstadoChat.Reconectando -> estadoPrevio.copy(mensajes = mensajesActuales)
-            is EstadoChat.Conectado -> EstadoChat.Conectado(mensajes = mensajesActuales)
-            EstadoChat.Conectando -> EstadoChat.Conectando
+        fun vaciarPendientesAlCerrar() {
+            if (!hayPendientes) return
+            hayPendientes = false
+            cancelarVentana()
+            val instantanea = tomarInstantanea()
+            publicar(
+                EstadoChat.Conectado(
+                    mensajes = instantanea.mensajes,
+                    tramos = instantanea.tramos,
+                ),
+            )
         }
-    }
 
-    private fun recordarBorradoSiFaltaHistorial(borrado: EventoChat.Borrado) {
-        if (historialRecibido) return
-        val id = borrado.idMensaje?.takeIf { it.isNotBlank() }
-        val usuario = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
-        when {
-            id != null -> idsBorradosAntesDelHistorial.add(id)
-            usuario != null -> usuariosBorradosAntesDelHistorial.add(usuario.lowercase())
-            else -> chatVaciadoAntesDelHistorial = true
+        fun limpiar() {
+            cancelarVentana()
+            ticks.close()
         }
-    }
 
-    private fun aplicarHistorial(historial: List<MensajeChat>) {
-        if (historialRecibido) return
-        historialRecibido = true
-        val vaciado = chatVaciadoAntesDelHistorial
-        val idsVistos = mensajesActuales.mapTo(HashSet()) { it.id }
-        val previos = if (vaciado) {
-            emptyList()
-        } else {
-            historial.filter { mensaje ->
-                mensaje.id.isNotBlank() &&
-                    mensaje.id !in idsBorradosAntesDelHistorial &&
-                    mensaje.usuario.lowercase() !in usuariosBorradosAntesDelHistorial &&
-                    idsVistos.add(mensaje.id)
+        private fun programarVentana() {
+            trabajoVentana?.cancel()
+            val token = ++tokenVentana
+            enVentanaDeTanda = true
+            trabajoVentana = scope.launch {
+                delay(intervaloTandaMs)
+                ticks.trySend(token)
             }
         }
-        idsBorradosAntesDelHistorial.clear()
-        usuariosBorradosAntesDelHistorial.clear()
-        if (previos.isEmpty()) return
-        mensajesActuales = (previos + mensajesActuales).takeLast(maxMensajes)
-        publicarMensajesSinCambiarConexion()
-    }
 
-    private fun normalizarId(mensaje: MensajeChat): MensajeChat {
-        if (mensaje.id.isNotBlank()) return mensaje
-        contadorIdLocal++
-        return mensaje.copy(id = "local-$contadorIdLocal")
-    }
+        private fun cancelarVentana() {
+            trabajoVentana?.cancel()
+            trabajoVentana = null
+            tokenVentana++
+            enVentanaDeTanda = false
+        }
 
-    private fun aplicarBorrado(
-        mensajes: List<MensajeChat>,
-        borrado: EventoChat.Borrado,
-    ): List<MensajeChat> {
-        if (mensajes.isEmpty()) return mensajes
-        val idObjetivo = borrado.idMensaje?.takeIf { it.isNotBlank() }
-        if (idObjetivo != null) {
-            val filtrados = mensajes.filterNot { it.id == idObjetivo }
-            return if (filtrados.size == mensajes.size) mensajes else filtrados
+        private fun publicar(nuevoEstado: EstadoChat) {
+            estadoLocal = nuevoEstado
+            publicarEstadoSiVigente(generacion, nuevoEstado)
         }
-        val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
-        if (usuarioObjetivo != null) {
-            val filtrados = mensajes.filterNot { it.usuario.equals(usuarioObjetivo, ignoreCase = true) }
-            return if (filtrados.size == mensajes.size) mensajes else filtrados
+
+        private fun publicarMensajesSinCambiarConexion() {
+            when (val estadoPrevio = estadoLocal) {
+                is EstadoChat.Reconectando -> {
+                    val instantanea = tomarInstantanea()
+                    publicar(
+                        EstadoChat.Reconectando(
+                            enMs = estadoPrevio.enMs,
+                            mensajes = instantanea.mensajes,
+                            tramos = instantanea.tramos,
+                        ),
+                    )
+                }
+
+                is EstadoChat.Conectado -> {
+                    val instantanea = tomarInstantanea()
+                    publicar(
+                        EstadoChat.Conectado(
+                            mensajes = instantanea.mensajes,
+                            tramos = instantanea.tramos,
+                        ),
+                    )
+                }
+
+                EstadoChat.Conectando -> Unit
+            }
         }
-        return emptyList()
+
+        private fun tomarInstantanea(): InstantaneaChat {
+            if (bufferMensajes.isEmpty()) {
+                return InstantaneaChat(emptyList(), TramosChat.VACIO)
+            }
+            val lista = ArrayList<MensajeChat>(bufferMensajes)
+            return InstantaneaChat(
+                mensajes = lista,
+                tramos = repartirTramosChat(lista),
+            )
+        }
+
+        private fun recordarBorradoSiFaltaHistorial(borrado: EventoChat.Borrado) {
+            if (historialRecibido) return
+            val id = borrado.idMensaje?.takeIf { it.isNotBlank() }
+            val usuario = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
+            when {
+                id != null -> idsBorradosAntesDelHistorial.add(id)
+                usuario != null -> usuariosBorradosAntesDelHistorial.add(usuario.lowercase())
+                else -> chatVaciadoAntesDelHistorial = true
+            }
+        }
+
+        private fun aplicarHistorial(historial: List<MensajeChat>) {
+            val habiaPendientes = hayPendientes
+            hayPendientes = false
+
+            var historialAgrego = false
+            if (!historialRecibido) {
+                historialRecibido = true
+                val vaciado = chatVaciadoAntesDelHistorial
+                val idsHistorialVistos = HashSet<String>(historial.size)
+                val previos = if (vaciado) {
+                    emptyList()
+                } else {
+                    historial.filter { mensaje ->
+                        mensaje.id.isNotBlank() &&
+                            mensaje.id !in idsBorradosAntesDelHistorial &&
+                            mensaje.usuario.lowercase() !in usuariosBorradosAntesDelHistorial &&
+                            mensaje.id !in idsVisibles &&
+                            idsHistorialVistos.add(mensaje.id)
+                    }
+                }
+                idsBorradosAntesDelHistorial.clear()
+                usuariosBorradosAntesDelHistorial.clear()
+
+                val espacioLibre = (maxMensajes - bufferMensajes.size).coerceAtLeast(0)
+                if (espacioLibre > 0 && previos.isNotEmpty()) {
+                    val inicio = (previos.size - espacioLibre).coerceAtLeast(0)
+                    for (i in previos.lastIndex downTo inicio) {
+                        val mensaje = previos[i]
+                        bufferMensajes.addFirst(mensaje)
+                        idsVisibles.add(mensaje.id)
+                    }
+                    historialAgrego = true
+                }
+            }
+
+            if (habiaPendientes) {
+                val instantanea = tomarInstantanea()
+                publicar(
+                    EstadoChat.Conectado(
+                        mensajes = instantanea.mensajes,
+                        tramos = instantanea.tramos,
+                    ),
+                )
+                if (intervaloTandaMs > 0L) {
+                    programarVentana()
+                }
+            } else if (historialAgrego) {
+                publicarMensajesSinCambiarConexion()
+            }
+        }
+
+        private fun normalizarId(mensaje: MensajeChat): MensajeChat {
+            if (mensaje.id.isNotBlank()) return mensaje
+            contadorIdLocal++
+            return mensaje.copy(id = "local-$contadorIdLocal")
+        }
+
+        private fun aplicarBorrado(borrado: EventoChat.Borrado): Boolean {
+            if (bufferMensajes.isEmpty()) return false
+            val idObjetivo = borrado.idMensaje?.takeIf { it.isNotBlank() }
+            if (idObjetivo != null) {
+                if (!idsVisibles.remove(idObjetivo)) return false
+                val indice = bufferMensajes.indexOfFirst { it.id == idObjetivo }
+                if (indice >= 0) {
+                    bufferMensajes.removeAt(indice)
+                    return true
+                }
+                return false
+            }
+            val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
+            if (usuarioObjetivo != null) {
+                return bufferMensajes.removeAll { mensaje ->
+                    val coincide = mensaje.usuario.equals(usuarioObjetivo, ignoreCase = true)
+                    if (coincide) {
+                        idsVisibles.remove(mensaje.id)
+                    }
+                    coincide
+                }
+            }
+            bufferMensajes.clear()
+            idsVisibles.clear()
+            return true
+        }
     }
 
     companion object {
         const val MAX_MENSAJES_VISIBLES = 150
+        const val INTERVALO_TANDA_MS = 150L
 
         fun factory(
             clienteChat: ClienteChatTwitch,

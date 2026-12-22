@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -39,6 +43,8 @@ import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
 import dev.purpura.tv.ui.theme.AcentoTenue
+import dev.purpura.tv.ui.theme.FondoOled
+import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
@@ -59,7 +65,7 @@ private val EstiloAltoLineaFijo = LineHeightStyle(
 
 private val EstiloNombreDirecto = TextStyle(
     fontSize = 16.sp,
-    lineHeight = 22.sp,
+    lineHeight = 24.sp,
     fontWeight = FontWeight.SemiBold,
     platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
@@ -67,7 +73,7 @@ private val EstiloNombreDirecto = TextStyle(
 
 private val EstiloTituloDirecto = TextStyle(
     fontSize = 15.sp,
-    lineHeight = 21.sp,
+    lineHeight = 23.sp,
     fontWeight = FontWeight.Normal,
     platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
@@ -75,7 +81,7 @@ private val EstiloTituloDirecto = TextStyle(
 
 private val EstiloCategoriaDirecto = TextStyle(
     fontSize = 14.sp,
-    lineHeight = 20.sp,
+    lineHeight = 22.sp,
     fontWeight = FontWeight.Normal,
     platformStyle = EstiloPlataformaSinPadding,
     lineHeightStyle = EstiloAltoLineaFijo,
@@ -183,6 +189,11 @@ fun TarjetaDirecto(
                 )
             }
 
+            val densidad = LocalDensity.current
+            val altoNombre = with(densidad) { EstiloNombreDirecto.lineHeight.toDp() }
+            val altoTitulo = with(densidad) { EstiloTituloDirecto.lineHeight.toDp() }
+            val altoCategoria = with(densidad) { EstiloCategoriaDirecto.lineHeight.toDp() }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -195,6 +206,7 @@ fun TarjetaDirecto(
                     style = EstiloNombreDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(altoNombre),
                 )
                 Text(
                     text = directo.titulo,
@@ -202,6 +214,7 @@ fun TarjetaDirecto(
                     style = EstiloTituloDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(altoTitulo),
                 )
                 Text(
                     text = directo.categoria,
@@ -209,6 +222,7 @@ fun TarjetaDirecto(
                     style = EstiloCategoriaDirecto,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(altoCategoria),
                 )
             }
         }
@@ -221,4 +235,62 @@ internal fun obtenerIniciales(nombre: String): String {
         return "${palabras[0].first()}${palabras[1].first()}".uppercase()
     }
     return palabras.firstOrNull().orEmpty().take(2).uppercase()
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 960, heightDp = 540)
+@Composable
+fun PreviewTarjetasDirectoMultiIdioma() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            val dimensiones = LocalDimensionesPantalla.current
+            val muestra = listOf(
+                Directo(
+                    login = "configuracion_es",
+                    nombreVisible = "Configuración",
+                    titulo = "Jugando rápido en directo",
+                    categoria = "Categoría",
+                    espectadores = 12400,
+                ),
+                Directo(
+                    login = "jp_stream",
+                    nombreVisible = "布団ちゃんと申します",
+                    titulo = "あにーやってるー？放送！",
+                    categoria = "雑談・ゲーム",
+                    espectadores = 16300,
+                ),
+                Directo(
+                    login = "kr_stream",
+                    nombreVisible = "페이커_방송국",
+                    titulo = "랭크 게임 달리는 중입니다!",
+                    categoria = "리그 오브 레전드",
+                    espectadores = 8900,
+                ),
+                Directo(
+                    login = "th_stream",
+                    nombreVisible = "สตรีมเมอร์ไทย",
+                    titulo = "เล่นเกมสนุกๆ กับเพื่อนวันนี้",
+                    categoria = "เกมผจญภัย",
+                    espectadores = 4200,
+                ),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(FondoOled)
+                    .padding(horizontal = dimensiones.margenHorizontal, vertical = dimensiones.margenVertical),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+                ) {
+                    muestra.forEach { directo ->
+                        TarjetaDirecto(
+                            directo = directo,
+                            onClick = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

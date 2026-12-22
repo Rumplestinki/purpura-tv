@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.avisos
 
+import dev.purpura.tv.ui.comun.TipoEventoTecla
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ class ControlOkAvisoTest {
             AccionOkAviso.CONSUMIR,
             control.procesarEvento(
                 esTeclaOk = true,
-                tipo = TipoEventoTeclaAviso.DOWN,
+                tipo = TipoEventoTecla.DOWN,
                 repeatCount = 0,
                 tarjetaVisible = true,
                 ahoraMs = 1_000L,
@@ -27,7 +28,7 @@ class ControlOkAvisoTest {
             AccionOkAviso.ENTREGAR_CORTA,
             control.procesarEvento(
                 esTeclaOk = true,
-                tipo = TipoEventoTeclaAviso.UP,
+                tipo = TipoEventoTecla.UP,
                 tarjetaVisible = true,
                 ahoraMs = 1_599L,
             ),
@@ -43,7 +44,7 @@ class ControlOkAvisoTest {
             AccionOkAviso.CONSUMIR,
             control.procesarEvento(
                 esTeclaOk = true,
-                tipo = TipoEventoTeclaAviso.DOWN,
+                tipo = TipoEventoTecla.DOWN,
                 repeatCount = 0,
                 tarjetaVisible = true,
                 ahoraMs = 1_000L,
@@ -53,7 +54,7 @@ class ControlOkAvisoTest {
             AccionOkAviso.ABRIR,
             control.procesarEvento(
                 esTeclaOk = true,
-                tipo = TipoEventoTeclaAviso.UP,
+                tipo = TipoEventoTecla.UP,
                 tarjetaVisible = true,
                 ahoraMs = 1_600L,
             ),
@@ -67,27 +68,27 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 1, tarjetaVisible = true, ahoraMs = 300L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 1, tarjetaVisible = true, ahoraMs = 300L),
         )
         assertEquals(
             AccionOkAviso.ABRIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 2, tarjetaVisible = true, ahoraMs = 600L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 2, tarjetaVisible = true, ahoraMs = 600L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 3, tarjetaVisible = true, ahoraMs = 700L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 3, tarjetaVisible = true, ahoraMs = 700L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 4, tarjetaVisible = true, ahoraMs = 800L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 4, tarjetaVisible = true, ahoraMs = 800L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = true, ahoraMs = 900L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 900L),
         )
     }
 
@@ -97,18 +98,64 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 100L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 100L),
         )
         assertEquals(AccionOkAviso.CONSUMIR, control.alComprobarTiempo(tarjetaVisible = true, ahoraMs = 699L))
         assertEquals(AccionOkAviso.ABRIR, control.alComprobarTiempo(tarjetaVisible = true, ahoraMs = 700L))
         assertEquals(AccionOkAviso.CONSUMIR, control.alComprobarTiempo(tarjetaVisible = true, ahoraMs = 800L))
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 1, tarjetaVisible = true, ahoraMs = 850L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 1, tarjetaVisible = true, ahoraMs = 850L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = true, ahoraMs = 900L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 900L),
+        )
+    }
+
+    @Test
+    fun abrirSinRecibirUpPermiteQueElSiguienteOkCortoFuncioneConTarjetaYSinTarjeta() {
+        // Caso 1: abrir sin UP, luego OK corto con tarjeta visible
+        val controlConTarjeta = ControlOkAviso()
+        assertEquals(
+            AccionOkAviso.CONSUMIR,
+            controlConTarjeta.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+        )
+        assertEquals(
+            AccionOkAviso.ABRIR,
+            controlConTarjeta.alComprobarTiempo(tarjetaVisible = true, ahoraMs = 600L),
+        )
+        // No llega el UP (lo recibió otra actividad). Al volver, un nuevo OK corto con tarjeta visible:
+        assertEquals(
+            AccionOkAviso.CONSUMIR,
+            controlConTarjeta.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 2_000L),
+        )
+        assertTrue(controlConTarjeta.hayPulsacionRetenida)
+        assertEquals(
+            AccionOkAviso.ENTREGAR_CORTA,
+            controlConTarjeta.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 2_150L),
+        )
+        assertFalse(controlConTarjeta.hayPulsacionRetenida)
+
+        // Caso 2: abrir sin UP, luego OK corto sin tarjeta visible
+        val controlSinTarjeta = ControlOkAviso()
+        assertEquals(
+            AccionOkAviso.CONSUMIR,
+            controlSinTarjeta.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+        )
+        assertEquals(
+            AccionOkAviso.ABRIR,
+            controlSinTarjeta.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 1, tarjetaVisible = true, ahoraMs = 600L),
+        )
+        // No llega el UP. Al volver sin tarjeta visible, el siguiente OK corto debe pasar intacto:
+        assertEquals(
+            AccionOkAviso.PASAR,
+            controlSinTarjeta.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = false, ahoraMs = 2_000L),
+        )
+        assertFalse(controlSinTarjeta.hayPulsacionRetenida)
+        assertEquals(
+            AccionOkAviso.PASAR,
+            controlSinTarjeta.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = false, ahoraMs = 2_150L),
         )
     }
 
@@ -118,7 +165,7 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
         )
 
         // La tarjeta desaparece mientras el usuario mantiene OK pulsado
@@ -127,7 +174,7 @@ class ControlOkAvisoTest {
         // Aunque pase de 600 ms con repeticiones o comprobación de tiempo, nunca abre
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 1, tarjetaVisible = false, ahoraMs = 700L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 1, tarjetaVisible = false, ahoraMs = 700L),
         )
         assertEquals(
             AccionOkAviso.CONSUMIR,
@@ -137,7 +184,7 @@ class ControlOkAvisoTest {
         // Al soltar OK acaba como pulsación corta
         assertEquals(
             AccionOkAviso.ENTREGAR_CORTA,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = false, ahoraMs = 800L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = false, ahoraMs = 800L),
         )
     }
 
@@ -147,11 +194,11 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
         )
         assertEquals(
             AccionOkAviso.ENTREGAR_CORTA,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = false, ahoraMs = 900L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = false, ahoraMs = 900L),
         )
     }
 
@@ -161,15 +208,15 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = false, ahoraMs = 0L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = false, ahoraMs = 0L),
         )
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 1, tarjetaVisible = false, ahoraMs = 700L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 1, tarjetaVisible = false, ahoraMs = 700L),
         )
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = false, ahoraMs = 800L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = false, ahoraMs = 800L),
         )
         assertFalse(control.hayPulsacionRetenida)
     }
@@ -180,29 +227,29 @@ class ControlOkAvisoTest {
 
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(false, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
+            control.procesarEvento(false, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 0L),
         )
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(false, TipoEventoTeclaAviso.UP, tarjetaVisible = true, ahoraMs = 100L),
+            control.procesarEvento(false, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 100L),
         )
 
         // Incluso con OK retenido, otras teclas pasan siempre y OK conserva su estado
         assertEquals(
             AccionOkAviso.CONSUMIR,
-            control.procesarEvento(true, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 200L),
+            control.procesarEvento(true, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 200L),
         )
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(false, TipoEventoTeclaAviso.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 300L),
+            control.procesarEvento(false, TipoEventoTecla.DOWN, repeatCount = 0, tarjetaVisible = true, ahoraMs = 300L),
         )
         assertEquals(
             AccionOkAviso.PASAR,
-            control.procesarEvento(false, TipoEventoTeclaAviso.UP, tarjetaVisible = true, ahoraMs = 350L),
+            control.procesarEvento(false, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 350L),
         )
         assertEquals(
             AccionOkAviso.ENTREGAR_CORTA,
-            control.procesarEvento(true, TipoEventoTeclaAviso.UP, tarjetaVisible = true, ahoraMs = 500L),
+            control.procesarEvento(true, TipoEventoTecla.UP, tarjetaVisible = true, ahoraMs = 500L),
         )
     }
 }

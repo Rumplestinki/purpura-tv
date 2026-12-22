@@ -1,10 +1,6 @@
 package dev.purpura.tv.ui.avisos
 
-enum class TipoEventoTeclaAviso {
-    DOWN,
-    UP,
-    OTRO,
-}
+import dev.purpura.tv.ui.comun.TipoEventoTecla
 
 enum class AccionOkAviso {
     PASAR,
@@ -58,28 +54,28 @@ class ControlOkAviso(
 
     fun procesarEvento(
         esTeclaOk: Boolean,
-        tipo: TipoEventoTeclaAviso,
+        tipo: TipoEventoTecla,
         repeatCount: Int = 0,
         tarjetaVisible: Boolean,
         ahoraMs: Long,
     ): AccionOkAviso {
-        if (!esTeclaOk || tipo == TipoEventoTeclaAviso.OTRO) {
+        if (!esTeclaOk || tipo == TipoEventoTecla.OTRO) {
             return AccionOkAviso.PASAR
         }
 
         return when (tipo) {
-            TipoEventoTeclaAviso.DOWN -> procesarDown(
+            TipoEventoTecla.DOWN -> procesarDown(
                 repeatCount = repeatCount,
                 tarjetaVisible = tarjetaVisible,
                 ahoraMs = ahoraMs,
             )
 
-            TipoEventoTeclaAviso.UP -> procesarUp(
+            TipoEventoTecla.UP -> procesarUp(
                 tarjetaVisible = tarjetaVisible,
                 ahoraMs = ahoraMs,
             )
 
-            TipoEventoTeclaAviso.OTRO -> AccionOkAviso.PASAR
+            TipoEventoTecla.OTRO -> AccionOkAviso.PASAR
         }
     }
 
@@ -89,34 +85,18 @@ class ControlOkAviso(
         ahoraMs: Long,
     ): AccionOkAviso {
         if (repeatCount == 0) {
-            if (!tarjetaVisible && inicioPulsacionMs == null && !yaAbrio) {
+            cancelar()
+            if (!tarjetaVisible) {
                 return AccionOkAviso.PASAR
             }
-            if (inicioPulsacionMs == null && !yaAbrio) {
-                inicioPulsacionMs = ahoraMs
-                tarjetaDesaparecioDurantePulsacion = false
-            }
+            inicioPulsacionMs = ahoraMs
             return AccionOkAviso.CONSUMIR
         }
 
-        if (yaAbrio) {
-            return AccionOkAviso.CONSUMIR
-        }
-
-        val inicio = inicioPulsacionMs ?: return AccionOkAviso.PASAR
-
-        if (!tarjetaVisible) {
-            tarjetaDesaparecioDurantePulsacion = true
-            return AccionOkAviso.CONSUMIR
-        }
-
-        if (!tarjetaDesaparecioDurantePulsacion && (ahoraMs - inicio) >= umbralLargaMs) {
-            yaAbrio = true
-            inicioPulsacionMs = null
-            return AccionOkAviso.ABRIR
-        }
-
-        return AccionOkAviso.CONSUMIR
+        return alComprobarTiempo(
+            tarjetaVisible = tarjetaVisible,
+            ahoraMs = ahoraMs,
+        )
     }
 
     private fun procesarUp(

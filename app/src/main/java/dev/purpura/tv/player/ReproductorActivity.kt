@@ -30,6 +30,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.avisos.AvisoDirecto
@@ -118,6 +119,21 @@ class ReproductorActivity : ComponentActivity() {
     private var trabajoGuardadoProgreso: Job? = null
     private var trabajoAvisoContinuar: Job? = null
     private lateinit var anfitrionAvisos: AnfitrionAvisos
+
+    /** Última estimación medida de verdad en esta sesión (0 = ninguna todavía). */
+    private var medicionRedReal = 0L
+
+    private val listenerAnchoBanda = object : AnalyticsListener {
+        @OptIn(UnstableApi::class)
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalLoadTimeMs: Int,
+            totalBytesLoaded: Long,
+            bitrateEstimate: Long,
+        ) {
+            if (totalBytesLoaded > 0L && bitrateEstimate > 0L) medicionRedReal = bitrateEstimate
+        }
+    }
 
     private val listenerReproductor = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -363,10 +379,15 @@ class ReproductorActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     override fun onStart() {
         super.onStart()
-        val player = ExoPlayer.Builder(this).build().apply {
+        medicionRedReal = 0L
+        val player = ExoPlayer.Builder(this)
+            .setBandwidthMeter(MedidorRed.obtener(this))
+            .build().apply {
             addListener(listenerReproductor)
+            addAnalyticsListener(listenerAnchoBanda)
             setPlaybackSpeed(velocidadVideo.factor)
         }
         reproductorActivo = player
@@ -387,6 +408,7 @@ class ReproductorActivity : ComponentActivity() {
         super.onPause()
     }
 
+    @OptIn(UnstableApi::class)
     override fun onStop() {
         val player = reproductorActivo
         if (
@@ -414,6 +436,9 @@ class ReproductorActivity : ComponentActivity() {
         actualizarPantallaEncendida(false)
         reproductorActivo = null
         player?.removeListener(listenerReproductor)
+        player?.removeAnalyticsListener(listenerAnchoBanda)
+        if (medicionRedReal > 0L) MedidorRed.guardar(this, medicionRedReal)
+        medicionRedReal = 0L
         player?.release()
         super.onStop()
     }

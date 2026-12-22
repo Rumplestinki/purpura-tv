@@ -11,10 +11,19 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -52,6 +61,7 @@ data class AccionesAcercaDe(
     val onBuscar: () -> Unit = {},
     val onCambiarAvisar: (Boolean) -> Unit = {},
     val onActualizar: () -> Unit = {},
+    val onVolver: () -> Unit = {},
 )
 
 /** Foco de la sección, creado una vez en `ContenidoAjustes`. */
@@ -65,6 +75,32 @@ class FocosAcercaDe(
 internal fun Modifier.abajoVaA(destino: FocusRequester): Modifier = onPreviewKeyEvent { evento ->
     val esAbajo = evento.key == Key.DirectionDown && evento.type == KeyEventType.KeyDown
     esAbajo && runCatching { destino.requestFocus() }.getOrDefault(false)
+}
+
+/**
+ * Avisa al volver a la app tras haberla dejado (p. ej. la pantalla del permiso de Android).
+ * Solo cuenta un `ON_RESUME` precedido de un `ON_PAUSE` con la sección en pantalla: el `ON_RESUME`
+ * que llega al registrar el observador no es un regreso.
+ */
+@Composable
+private fun AlVolverDeOtraPantalla(alVolver: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val alVolverActual by rememberUpdatedState(alVolver)
+    DisposableEffect(lifecycleOwner) {
+        var huboPausa = false
+        val observador = LifecycleEventObserver { _, evento ->
+            when (evento) {
+                Lifecycle.Event.ON_PAUSE -> huboPausa = true
+                Lifecycle.Event.ON_RESUME -> if (huboPausa) {
+                    huboPausa = false
+                    alVolverActual()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observador) }
+    }
 }
 
 @Composable
@@ -83,10 +119,23 @@ internal fun SeccionAcercaDe(
     val alcance = rememberCoroutineScope()
     val traerAVista: () -> Unit = { alcance.launch { bringIntoViewRequester.bringIntoView() } }
     val disponible = estado.busqueda as? BusquedaActualizacion.Disponible
+    var focoDentro by remember { mutableStateOf(false) }
+
+    // La sección crece sola (nueva versión, mensajes): si el foco está aquí, se trae a la vista
+    // después de medir; si está en otra parte de Ajustes, no se mueve nada.
+    val traerSiHayFoco: suspend () -> Unit = {
+        if (focoDentro) {
+            withFrameNanos { }
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+    LaunchedEffect(disponible != null) { if (disponible != null) traerSiHayFoco() }
+    AlVolverDeOtraPantalla(acciones.onVolver)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .onFocusChanged { focoDentro = it.hasFocus }
             .bringIntoViewRequester(bringIntoViewRequester),
     ) {
         Text(
@@ -142,6 +191,7 @@ internal fun SeccionAcercaDe(
                         foco = focos.actualizar,
                         focoArriba = focos.boton,
                         focoAbajo = focos.interruptor,
+                        onMensaje = traerSiHayFoco,
                         onEnfocado = {
                             onFocoActualizar()
                             traerAVista()
@@ -244,6 +294,7 @@ private fun BloqueActualizar(
     foco: FocusRequester,
     focoArriba: FocusRequester,
     focoAbajo: FocusRequester,
+    onMensaje: suspend () -> Unit,
     onEnfocado: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -258,9 +309,12 @@ private fun BloqueActualizar(
     val mensaje = when (val e = actual) {
         is EstadoActualizacion.NecesitaPermiso ->
             stringResource(if (e.mostrarRuta) R.string.acerca_de_permiso_ruta else R.string.acerca_de_permiso)
+        EstadoActualizacion.EsperandoConfirmacion -> stringResource(R.string.acerca_de_confirmar)
         is EstadoActualizacion.Fallo -> stringResource(textoFallo(e.motivo))
         else -> null
     }
+    // El mensaje agranda la sección por debajo del botón: que no quede cortado.
+    LaunchedEffect(mensaje) { if (mensaje != null) onMensaje() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Siempre el mismo nodo: no se desactiva al trabajar, para no perder el foco.

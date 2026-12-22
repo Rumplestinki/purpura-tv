@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.io.File
 
@@ -121,13 +122,89 @@ class ControladorActualizacionTest {
         c.iniciar(apk); advanceUntilIdle()
 
         c.alEstadoDelSistema(EstadoDelSistema.PideConfirmacion)
-        assertEquals(EstadoActualizacion.Instalando, c.estado.value)
+        assertEquals(EstadoActualizacion.EsperandoConfirmacion, c.estado.value)
 
         c.alEstadoDelSistema(EstadoDelSistema.Fallo(MotivoFallo.FirmaDistinta))
         assertEquals(EstadoActualizacion.Fallo(MotivoFallo.FirmaDistinta), c.estado.value)
 
         c.alEstadoDelSistema(EstadoDelSistema.Exito)
         assertEquals(EstadoActualizacion.Inactivo, c.estado.value)
+    }
+
+    @Test
+    fun esperandoConfirmacionNoEstaOcupadoYPermiteVolverAPulsar() = runTest {
+        val sistema = SistemaFalso()
+        val c = crear(sistema) { _, _, _ -> ResultadoDescarga.Listo(File("x")) }
+        c.iniciar(apk); advanceUntilIdle()
+        c.alEstadoDelSistema(EstadoDelSistema.PideConfirmacion)
+
+        assertFalse(c.estado.value.ocupado)
+
+        c.iniciar(apk); advanceUntilIdle()
+        assertEquals(EstadoActualizacion.Instalando, c.estado.value)
+        assertEquals(2, sistema.instalaciones)
+    }
+
+    @Test
+    fun trasLaConfirmacionExitoYCanceladaDanElEstadoDeSiempre() = runTest {
+        val c = crear(SistemaFalso()) { _, _, _ -> ResultadoDescarga.Listo(File("x")) }
+        c.iniciar(apk); advanceUntilIdle()
+
+        c.alEstadoDelSistema(EstadoDelSistema.PideConfirmacion)
+        c.alEstadoDelSistema(EstadoDelSistema.Exito)
+        assertEquals(EstadoActualizacion.Inactivo, c.estado.value)
+
+        c.alEstadoDelSistema(EstadoDelSistema.PideConfirmacion)
+        c.alEstadoDelSistema(EstadoDelSistema.Fallo(MotivoFallo.Cancelada))
+        assertEquals(EstadoActualizacion.Fallo(MotivoFallo.Cancelada), c.estado.value)
+    }
+
+    @Test
+    fun alVolverConElPermisoRecienDadoDescargaUnaSolaVez() = runTest {
+        var llamadas = 0
+        val sistema = SistemaFalso(permiso = false)
+        val c = crear(sistema) { _, _, _ -> llamadas++; ResultadoDescarga.Listo(File("x")) }
+        c.iniciar(apk)
+
+        sistema.permiso = true
+        c.alVolver(); c.alVolver(); advanceUntilIdle()
+
+        assertEquals(1, llamadas)
+        assertEquals(1, sistema.instalaciones)
+        assertEquals(1, sistema.peticionesPermiso)
+    }
+
+    @Test
+    fun alVolverSinPermisoNoDescargaNiVuelveAPedirlo() = runTest {
+        var llamadas = 0
+        val sistema = SistemaFalso(permiso = false)
+        val c = crear(sistema) { _, _, _ -> llamadas++; ResultadoDescarga.Listo(File("x")) }
+        c.iniciar(apk)
+
+        c.alVolver(); advanceUntilIdle()
+
+        assertEquals(0, llamadas)
+        assertEquals(1, sistema.peticionesPermiso)
+        assertEquals(EstadoActualizacion.NecesitaPermiso(mostrarRuta = false), c.estado.value)
+    }
+
+    @Test
+    fun alVolverEnInactivoDescargandoOFalloNoHaceNada() = runTest {
+        var llamadas = 0
+        val puerta = CompletableDeferred<Unit>()
+        val c = crear(SistemaFalso()) { _, _, _ -> llamadas++; puerta.await(); ResultadoDescarga.Fallo(MotivoFallo.SinConexion) }
+
+        c.alVolver(); advanceUntilIdle()
+        assertEquals(EstadoActualizacion.Inactivo, c.estado.value)
+
+        c.iniciar(apk); advanceUntilIdle()
+        c.alVolver(); advanceUntilIdle()
+        assertEquals(1, llamadas)
+
+        puerta.complete(Unit); advanceUntilIdle()
+        c.alVolver(); advanceUntilIdle()
+        assertEquals(1, llamadas)
+        assertEquals(EstadoActualizacion.Fallo(MotivoFallo.SinConexion), c.estado.value)
     }
 
     @Test

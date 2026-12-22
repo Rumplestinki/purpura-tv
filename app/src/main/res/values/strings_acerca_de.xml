@@ -18,7 +18,8 @@
     <string name="acerca_de_comprobando">Comprobando…</string>
     <string name="acerca_de_instalando">Instalando…</string>
     <string name="acerca_de_aviso_cierre">La app se cerrará al instalar. Vuelve a abrirla.</string>
-    <string name="acerca_de_permiso">Android pide permitir instalar desde Purpura TV una sola vez. Actívalo y vuelve aquí.</string>
+    <string name="acerca_de_permiso">Android pide permiso para instalar. Busca «Purpura TV» en la lista, actívalo y vuelve aquí. Solo se hace una vez.</string>
+    <string name="acerca_de_confirmar">Confirma la instalación en la ventana de Android. Si la cerraste, pulsa Actualizar otra vez.</string>
     <string name="acerca_de_permiso_ruta">Android pide permitir instalar desde Purpura TV una sola vez. Actívalo en Ajustes → Seguridad y restricciones → Orígenes desconocidos → Purpura TV y vuelve aquí.</string>
     <string name="acerca_de_fallo_conexion">No hay conexión. Inténtalo de nuevo.</string>
     <string name="acerca_de_fallo_danado">El archivo descargado está dañado o no coincide. Inténtalo de nuevo.</string>

@@ -335,8 +335,8 @@ class ControladorEtiquetasMosaico(
         }
 
         if (!visibles) {
-            val debeConsumir = categoria == CategoriaTeclaMosaico.DIRECCION ||
-                categoria == CategoriaTeclaMosaico.CONFIRMACION
+            // OK despierta las etiquetas y además actúa (corto, doble y largo); solo las flechas se consumen.
+            val debeConsumir = categoria == CategoriaTeclaMosaico.DIRECCION
             visibles = true
             if (debeConsumir) {
                 if (accion == TipoAccionTeclaMosaico.DOWN) {

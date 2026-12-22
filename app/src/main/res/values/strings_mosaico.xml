@@ -22,7 +22,11 @@
     <string name="mosaico_error_reproduccion">No se pudo reproducir</string>
     <string name="mosaico_aviso_degradacion">Este dispositivo no puede reproducir tantos directos; quitamos uno</string>
     <string name="mosaico_aviso_bajada_calidad">Bajamos la calidad de %1$s para que no se trabe</string>
-    <string name="mosaico_ayuda_secundario">OK: Principal · Mantener OK: Opciones</string>
+    <string name="mosaico_ayuda_secundario">OK: Sonido · Doble OK: Principal · Mantener OK: Opciones</string>
+    <string name="mosaico_opcion_hacer_principal">Hacer principal</string>
+    <string name="mosaico_opcion_hacer_principal_ayuda">OK para pasarlo al recuadro grande</string>
+    <string name="mosaico_opcion_quitar">Quitar del mosaico</string>
+    <string name="mosaico_opcion_quitar_ayuda">OK para dejar de ver este directo</string>
     <string name="mosaico_menu_opciones_titulo">Opciones · %1$s</string>
     <string name="mosaico_opcion_calidad">Calidad: %1$s</string>
     <string name="mosaico_opcion_calidad_ayuda">OK para elegir resolución</string>

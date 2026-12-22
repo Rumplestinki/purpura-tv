@@ -36,6 +36,8 @@ internal const val ANCHO_PANEL_CHAT_MIN_DP = 260f
 internal const val ANCHO_PANEL_CHAT_MAX_DP = 420f
 internal const val TAMANO_TEXTO_CHAT_MIN_SP = 14f
 internal const val TAMANO_TEXTO_CHAT_MAX_SP = 18f
+internal const val ALTO_CARATULA_BUSQUEDA_MIN_DP = 104f
+internal const val ALTO_CARATULA_BUSQUEDA_MAX_DP = 200f
 
 @Immutable
 data class DimensionesPantalla(
@@ -59,9 +61,13 @@ data class DimensionesPantalla(
     val altoMaxSelectorCalidad: Dp,
     val anchoPanelChat: Dp,
     val tamanoTextoChat: TextUnit,
+    val altoCaratulaBusqueda: Dp,
 ) {
     val anchoDisponibleFila: Dp
         get() = (anchoPantalla - anchoMenuCerrado - margenHorizontal).coerceAtLeast(160.dp)
+
+    val anchoCategoriaBusqueda: Dp
+        get() = altoCaratulaBusqueda * 0.75f
 }
 
 fun calcularDimensionesPantalla(
@@ -119,6 +125,9 @@ fun calcularDimensionesPantalla(
         TAMANO_TEXTO_CHAT_MIN_SP +
             progresoChat * (TAMANO_TEXTO_CHAT_MAX_SP - TAMANO_TEXTO_CHAT_MIN_SP)
         ).coerceIn(TAMANO_TEXTO_CHAT_MIN_SP, TAMANO_TEXTO_CHAT_MAX_SP)
+    val altoDisponibleBusqueda = (altoF - margenVertical * 2f - 52f).coerceAtLeast(180f)
+    val altoCaratulaBusqueda = (altoDisponibleBusqueda * 0.38f)
+        .coerceIn(ALTO_CARATULA_BUSQUEDA_MIN_DP, ALTO_CARATULA_BUSQUEDA_MAX_DP)
 
     return DimensionesPantalla(
         anchoPantalla = anchoF.dp,
@@ -141,6 +150,7 @@ fun calcularDimensionesPantalla(
         altoMaxSelectorCalidad = altoMaxSelectorCalidad.dp,
         anchoPanelChat = anchoPanelChat.dp,
         tamanoTextoChat = tamanoTextoChat.sp,
+        altoCaratulaBusqueda = altoCaratulaBusqueda.dp,
     )
 }
 

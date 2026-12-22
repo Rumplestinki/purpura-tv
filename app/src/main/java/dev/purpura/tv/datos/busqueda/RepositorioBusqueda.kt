@@ -139,7 +139,7 @@ class RepositorioBusqueda internal constructor(
             }
         }
 
-        if (resCanales is ResultadoHelix.NoAutorizado || resCategorias is ResultadoHelix.NoAutorizado) {
+        if (resCanales is ResultadoHelix.NoAutorizado && resCategorias is ResultadoHelix.NoAutorizado) {
             return ResultadoBusqueda.SesionCaducada
         }
 

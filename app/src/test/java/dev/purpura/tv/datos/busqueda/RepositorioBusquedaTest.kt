@@ -153,6 +153,43 @@ class RepositorioBusquedaTest {
     }
 
     @Test
+    fun error401PersistenteEnUnaSolaBusquedaDevuelveResultadosDeLaOtra() = runTest {
+        val proveedor1 = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_1", "token_2")),
+        )
+        val helix401Canales = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ -> ResultadoHelix.NoAutorizado },
+            respuestaCategorias = { _, _, _ ->
+                ResultadoHelix.Ok(PaginaCategorias(listOf(categoria("509658", "Just Chatting")), null))
+            },
+        )
+        val res1 = RepositorioBusqueda(proveedor1, helix401Canales).buscar("just") as ResultadoBusqueda.Ok
+        assertTrue(res1.canales.isEmpty())
+        assertEquals(listOf("509658"), res1.categorias.map { it.id })
+        assertEquals(2, proveedor1.solicitudesToken)
+        assertEquals(2, helix401Canales.llamadasCanales)
+        assertEquals(1, helix401Canales.llamadasCategorias)
+
+        val proveedor2 = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_1", "token_2")),
+        )
+        val helix401Categorias = HelixBusquedaFalso(
+            respuestaCanales = { _, _, _ ->
+                ResultadoHelix.Ok(PaginaCanalesBusqueda(listOf(canal("1", "ibai", enVivo = true)), null))
+            },
+            respuestaCategorias = { _, _, _ -> ResultadoHelix.NoAutorizado },
+        )
+        val res2 = RepositorioBusqueda(proveedor2, helix401Categorias).buscar("ibai") as ResultadoBusqueda.Ok
+        assertEquals(listOf("ibai"), res2.canales.map { it.login })
+        assertTrue(res2.categorias.isEmpty())
+        assertEquals(2, proveedor2.solicitudesToken)
+        assertEquals(1, helix401Categorias.llamadasCanales)
+        assertEquals(2, helix401Categorias.llamadasCategorias)
+    }
+
+    @Test
     fun sinSesionNoHacePeticiones() = runTest {
         val proveedor = SesionFalsa(
             estadoActual = EstadoSesion.SinSesion(),

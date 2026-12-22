@@ -54,8 +54,8 @@ fun TarjetaCanal(
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val anchoTarjeta = (dimensiones.anchoTarjeta * 0.78f).coerceIn(136.dp, 200.dp)
-    val tamanoAvatar = (anchoTarjeta * 0.48f).coerceIn(64.dp, 88.dp)
+    val anchoTarjeta = (dimensiones.anchoTarjeta * 0.74f).coerceIn(124.dp, 184.dp)
+    val tamanoAvatar = (dimensiones.altoPantalla * 0.105f).coerceIn(44.dp, 72.dp)
     val formaTarjeta = RoundedCornerShape(12.dp)
     val urlAvatar = canal.avatarUrl?.takeIf { it.isNotBlank() }
     val iniciales = remember(canal.nombreVisible) { obtenerInicialesCanal(canal.nombreVisible) }
@@ -93,12 +93,12 @@ fun TarjetaCanal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
-                modifier = Modifier.size(tamanoAvatar + 10.dp),
+                modifier = Modifier.size(tamanoAvatar + 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

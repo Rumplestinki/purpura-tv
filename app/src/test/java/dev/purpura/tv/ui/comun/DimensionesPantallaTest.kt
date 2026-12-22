@@ -166,4 +166,25 @@ class DimensionesPantallaTest {
             )
         }
     }
+
+    @Test
+    fun caratulaBusquedaDentroDeLimitesYProporcion3A4() {
+        escenarios.forEach { escenario ->
+            val dim = calcularDimensionesPantalla(escenario.ancho, escenario.alto)
+            val altoUtil = escenario.alto - dim.margenVertical * 2
+
+            assertTrue(
+                "${escenario.nombre}: altoCaratulaBusqueda=${dim.altoCaratulaBusqueda} fuera de limites",
+                dim.altoCaratulaBusqueda.value in ALTO_CARATULA_BUSQUEDA_MIN_DP..ALTO_CARATULA_BUSQUEDA_MAX_DP,
+            )
+            assertTrue(
+                "${escenario.nombre}: altoCaratulaBusqueda=${dim.altoCaratulaBusqueda} debe caber en altoUtil=$altoUtil",
+                dim.altoCaratulaBusqueda < altoUtil * 0.5f,
+            )
+            assertTrue(
+                "${escenario.nombre}: anchoCategoriaBusqueda=${dim.anchoCategoriaBusqueda} debe respetar relacion 3:4",
+                kotlin.math.abs(dim.anchoCategoriaBusqueda.value - dim.altoCaratulaBusqueda.value * 0.75f) < 0.01f,
+            )
+        }
+    }
 }

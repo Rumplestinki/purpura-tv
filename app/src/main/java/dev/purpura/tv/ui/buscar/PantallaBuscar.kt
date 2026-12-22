@@ -217,6 +217,9 @@ fun PantallaBuscar(
         -> false
     }
 
+    val margenSuperior = (dimensiones.margenVertical * 0.65f).coerceAtLeast(12.dp)
+    val espaciadoCompacto = (dimensiones.espaciadoSecciones * 0.6f).coerceAtLeast(8.dp)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -225,7 +228,7 @@ fun PantallaBuscar(
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
+            verticalArrangement = Arrangement.spacedBy(espaciadoCompacto),
         ) {
             BarraBusqueda(
                 consulta = consulta,
@@ -240,7 +243,7 @@ fun PantallaBuscar(
                     .padding(
                         start = dimensiones.margenHorizontal,
                         end = dimensiones.margenHorizontal,
-                        top = dimensiones.margenVertical,
+                        top = margenSuperior,
                     ),
             )
 
@@ -477,7 +480,7 @@ private fun BarraBusqueda(
                             color = if (campoEnfocado) AcentoPurpura else BordeCampoReposo,
                             shape = formaCampo,
                         )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -656,11 +659,13 @@ private fun ContenidoResultadosBuscar(
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val focoCategorias = remember { FocusRequester() }
+    val espaciadoFilas = (dimensiones.espaciadoSecciones * 0.6f).coerceAtLeast(8.dp)
+    val margenInferior = (dimensiones.margenVertical * 0.65f).coerceAtLeast(12.dp)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = dimensiones.margenVertical),
-        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
+        contentPadding = PaddingValues(bottom = margenInferior),
+        verticalArrangement = Arrangement.spacedBy(espaciadoFilas),
     ) {
         if (canales.isNotEmpty()) {
             item(key = "seccion_canales", contentType = "canales") {
@@ -696,13 +701,13 @@ private fun FilaCanalesBusqueda(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = stringResource(R.string.buscar_seccion_canales),
             color = TextoClaro,
-            fontSize = (22f * dimensiones.escalaTitulos).sp,
-            lineHeight = (28f * dimensiones.escalaTitulos).sp,
+            fontSize = (20f * dimensiones.escalaTitulos).sp,
+            lineHeight = (24f * dimensiones.escalaTitulos).sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -721,7 +726,7 @@ private fun FilaCanalesBusqueda(
                     }
                 }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = dimensiones.margenHorizontal, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = dimensiones.margenHorizontal, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
         ) {
             itemsIndexed(
@@ -764,19 +769,19 @@ private fun FilaCategoriasBusqueda(
     onClickCategoria: (Categoria) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val anchoCategoria = (dimensiones.anchoTarjeta * 0.72f).coerceIn(124.dp, 180.dp)
+    val anchoCategoria = dimensiones.anchoCategoriaBusqueda
     val focosActivos = remember(categorias) { mutableMapOf<String, FocusRequester>() }
     var ultimoIdEnfocado by remember(categorias) { mutableStateOf(categorias.first().id) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = stringResource(R.string.buscar_seccion_categorias),
             color = TextoClaro,
-            fontSize = (22f * dimensiones.escalaTitulos).sp,
-            lineHeight = (28f * dimensiones.escalaTitulos).sp,
+            fontSize = (20f * dimensiones.escalaTitulos).sp,
+            lineHeight = (24f * dimensiones.escalaTitulos).sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -795,7 +800,12 @@ private fun FilaCategoriasBusqueda(
                     }
                 }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = dimensiones.margenHorizontal, vertical = 10.dp),
+            contentPadding = PaddingValues(
+                start = dimensiones.margenHorizontal,
+                end = dimensiones.margenHorizontal,
+                top = 6.dp,
+                bottom = 8.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
         ) {
             itemsIndexed(

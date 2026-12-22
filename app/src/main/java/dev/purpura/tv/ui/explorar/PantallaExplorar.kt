@@ -68,13 +68,14 @@ import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 private val FondoTarjetaCategoria = Color(0xFF0A0A0D)
-private val FondoInicialCategoria = Color(0xFF1F1A2E)
 
 @Composable
 fun PantallaExplorar(
@@ -414,7 +415,7 @@ fun TarjetaCategoria(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(52.dp)
-                        .background(FondoInicialCategoria, CircleShape),
+                        .background(AcentoTenue, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -493,7 +494,7 @@ internal fun PantallaEstadoAccionExplorar(
                 containerColor = SuperficieOscura,
                 contentColor = TextoClaro,
                 focusedContainerColor = AcentoPurpura,
-                focusedContentColor = Color.White,
+                focusedContentColor = TextoSobreAcento,
             ),
         ) {
             Text(text = textoBoton)
@@ -516,6 +517,8 @@ internal fun IndicadorCargaExplorar(
         ),
         label = "angulo_carga_explorar",
     )
+    val colorPista = SuperficieOscura
+    val colorAcento = AcentoPurpura
     Canvas(
         modifier = modifier
             .size(tamano)
@@ -523,14 +526,14 @@ internal fun IndicadorCargaExplorar(
     ) {
         val grosor = 4.dp.toPx()
         drawArc(
-            color = SuperficieOscura,
+            color = colorPista,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
             style = Stroke(width = grosor, cap = StrokeCap.Round),
         )
         drawArc(
-            color = AcentoPurpura,
+            color = colorAcento,
             startAngle = angulo,
             sweepAngle = 110f,
             useCenter = false,

@@ -522,6 +522,7 @@ private fun BotonControlReproductor(
     onClick: () -> Unit,
 ) {
     val colorFoco = MaterialTheme.colorScheme.primary
+    val colorTextoFoco = MaterialTheme.colorScheme.onPrimary
     var enfocado by remember { mutableStateOf(false) }
     val relleno = if (compacto) {
         PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -539,9 +540,9 @@ private fun BotonControlReproductor(
         contentPadding = relleno,
         colors = ButtonDefaults.colors(
             containerColor = if (enfocado) colorFoco else FondoBotonInactivo,
-            contentColor = Color.White,
+            contentColor = if (enfocado) colorTextoFoco else Color.White,
             focusedContainerColor = colorFoco,
-            focusedContentColor = Color.White,
+            focusedContentColor = colorTextoFoco,
         ),
         modifier = Modifier
             .focusRequester(focusRequester)

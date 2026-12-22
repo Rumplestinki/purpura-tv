@@ -62,17 +62,16 @@ import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.formatearEspectadores
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.BordeFoco
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 import kotlinx.coroutines.launch
 
 private val FondoTarjetaSeleccion = Color(0xFF0A0A0D)
-private val FondoTarjetaMarcada = Color(0xFF1A1229)
-private val FondoContador = Color(0xFF1E1A2B)
-private val FondoIniciales = Color(0xFF1F1A2E)
 private val FondoEspectadores = Color(0xCC000000)
 private val ColorAvisoCapacidad = Color(0xFFFFC107)
 
@@ -215,7 +214,7 @@ fun PantallaSeleccionMosaico(
                     color = TextoClaro,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .background(FondoContador, RoundedCornerShape(8.dp))
+                        .background(AcentoTenue, RoundedCornerShape(8.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
 
@@ -224,9 +223,9 @@ fun PantallaSeleccionMosaico(
                     enabled = estado.puedeVerMosaico,
                     colors = ButtonDefaults.colors(
                         containerColor = AcentoPurpura,
-                        contentColor = Color.White,
+                        contentColor = TextoSobreAcento,
                         focusedContainerColor = AcentoPurpuraClaro,
-                        focusedContentColor = Color.White,
+                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
                         disabledContainerColor = SuperficieOscura,
                         disabledContentColor = TextoSecundario,
                     ),
@@ -323,8 +322,8 @@ private fun TarjetaSeleccionMosaico(
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
         shape = CardDefaults.shape(shape = forma),
         colors = CardDefaults.colors(
-            containerColor = if (seleccionado) FondoTarjetaMarcada else FondoTarjetaSeleccion,
-            focusedContainerColor = if (seleccionado) FondoTarjetaMarcada else SuperficieOscura,
+            containerColor = if (seleccionado) AcentoTenue else FondoTarjetaSeleccion,
+            focusedContainerColor = if (seleccionado) AcentoTenue else SuperficieOscura,
         ),
         scale = CardDefaults.scale(focusedScale = 1.04f),
         border = CardDefaults.border(
@@ -353,7 +352,7 @@ private fun TarjetaSeleccionMosaico(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(tamanoIniciales)
-                        .background(FondoIniciales, CircleShape),
+                        .background(AcentoTenue, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -379,11 +378,11 @@ private fun TarjetaSeleccionMosaico(
                             .align(Alignment.TopEnd)
                             .padding(8.dp)
                             .background(
-                                color = if (esPrincipal) AcentoPurpura else FondoContador,
+                                color = if (esPrincipal) AcentoPurpura else AcentoTenue,
                                 shape = RoundedCornerShape(6.dp),
                             )
                             .padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Color.White,
+                        color = if (esPrincipal) TextoSobreAcento else Color.White,
                         fontSize = 12.sp,
                         lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,

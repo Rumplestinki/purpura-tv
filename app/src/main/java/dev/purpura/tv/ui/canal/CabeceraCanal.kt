@@ -41,13 +41,13 @@ import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.formatearEspectadores
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
+import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 
-private val BannerFallbackTop = Color(0xFF24153E)
-private val FondoAvatarFallback = Color(0xFF1F1A2E)
 private val RojoEnVivo = Color(0xFFE91916)
 
 @Composable
@@ -80,7 +80,7 @@ internal fun CabeceraCanal(
             .clip(formaBanner)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(BannerFallbackTop, SuperficieOscura),
+                    colors = listOf(AcentoTenue, SuperficieOscura),
                 ),
             ),
     ) {
@@ -117,7 +117,7 @@ internal fun CabeceraCanal(
                 modifier = Modifier
                     .size(tamanoAvatar)
                     .clip(CircleShape)
-                    .background(FondoAvatarFallback)
+                    .background(AcentoTenue)
                     .border(
                         width = 2.dp,
                         color = if (perfil.enVivo) RojoEnVivo else AcentoPurpuraClaro.copy(alpha = 0.7f),
@@ -220,7 +220,7 @@ internal fun CabeceraCanal(
                         },
                     colors = ButtonDefaults.colors(
                         containerColor = AcentoPurpura,
-                        contentColor = Color.White,
+                        contentColor = TextoSobreAcento,
                         focusedContainerColor = Color.White,
                         focusedContentColor = FondoOled,
                     ),

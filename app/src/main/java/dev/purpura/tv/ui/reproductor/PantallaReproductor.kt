@@ -115,6 +115,8 @@ fun PantallaReproductor(
     onOcultarCapa: () -> Unit = {},
     velocidad: VelocidadVideo = VelocidadVideo.X1,
     onCiclarVelocidad: () -> Unit = {},
+    pausaDirecto: Boolean = false,
+    onReanudarDirecto: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val app = contexto.applicationContext as? PurpuraApp
@@ -301,6 +303,12 @@ fun PantallaReproductor(
                                 val esOk = evento.key == Key.DirectionCenter ||
                                     evento.key == Key.Enter ||
                                     evento.key == Key.NumPadEnter
+                                if (pausaDirecto && esOk) {
+                                    if (evento.type == KeyEventType.KeyUp) {
+                                        onReanudarDirecto()
+                                    }
+                                    return@onPreviewKeyEvent true
+                                }
                                 if (!capaVisible) {
                                     if (esOk) {
                                         if (evento.type == KeyEventType.KeyUp) {
@@ -369,7 +377,7 @@ fun PantallaReproductor(
                                     )
                                 }
 
-                                if (soloAudio) {
+                                if (soloAudio && !pausaDirecto) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -391,10 +399,14 @@ fun PantallaReproductor(
                                     }
                                 }
 
-                                when (cargaVisible) {
-                                    CargaVisible.INICIAL -> CargaInicial(titulo = titulo)
-                                    CargaVisible.BUFFER -> CargaBuffer()
-                                    CargaVisible.NINGUNA -> Unit
+                                if (pausaDirecto) {
+                                    IndicadorPausaDirecto()
+                                } else {
+                                    when (cargaVisible) {
+                                        CargaVisible.INICIAL -> CargaInicial(titulo = titulo)
+                                        CargaVisible.BUFFER -> CargaBuffer()
+                                        CargaVisible.NINGUNA -> Unit
+                                    }
                                 }
                             }
                         }

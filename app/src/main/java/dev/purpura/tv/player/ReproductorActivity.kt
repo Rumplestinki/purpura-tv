@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -31,6 +34,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.session.MediaSession
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.avisos.AvisoDirecto
@@ -52,6 +56,7 @@ import dev.purpura.tv.ui.reproductor.ModoChat
 import dev.purpura.tv.ui.reproductor.PantallaReproductor
 import dev.purpura.tv.ui.reproductor.PreferenciasModoChatSharedPrefs
 import dev.purpura.tv.ui.reproductor.ViewModelChat
+import dev.purpura.tv.ui.reproductor.debeMostrarPausaDirecto
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +105,12 @@ class ReproductorActivity : ComponentActivity() {
     private var almacenandoBuffer by mutableStateOf(false)
     private var reproductorActivo by mutableStateOf<ExoPlayer?>(null)
     private var capaVisible by mutableStateOf(false)
+    private var sesionMedios: MediaSession? = null
+
+    // Reflejo del player para decidir si se muestra «En pausa» en un directo.
+    private var estadoPlayback by mutableIntStateOf(Player.STATE_IDLE)
+    private var playWhenReadyActual by mutableStateOf(true)
+    private var supresionActual by mutableIntStateOf(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
 
     // Lo escribe la UI; lo lee dispatchKeyEvent para que el panel de escribir no cambie de canal.
     @Volatile
@@ -140,7 +151,26 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private val listenerReproductor = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            playWhenReadyActual = playWhenReady
+            // Reanudar por voz tras una pausa: el directo vuelve al punto actual, no al de la pausa.
+            val player = reproductorActivo
+            if (
+                playWhenReady &&
+                origenActual is OrigenStream.Directo &&
+                player != null &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                player.seekToDefaultPosition()
+            }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            supresionActual = playbackSuppressionReason
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            estadoPlayback = playbackState
             almacenandoBuffer = playbackState == Player.STATE_BUFFERING
             val player = reproductorActivo
             if (player != null && origenActual.permiteControlTiempo) {
@@ -324,6 +354,16 @@ class ReproductorActivity : ComponentActivity() {
                             onCerrar = ::finish,
                             velocidad = velocidadVideo,
                             onCiclarVelocidad = ::ciclarVelocidad,
+                            pausaDirecto = debeMostrarPausaDirecto(
+                                esDirecto = origen is OrigenStream.Directo,
+                                reproduciendoEstado = estado is EstadoReproductor.Reproduciendo,
+                                playbackState = estadoPlayback,
+                                playWhenReady = playWhenReadyActual,
+                                suppressionReason = supresionActual,
+                                capaVisible = capaVisible,
+                                listaCalidadAbierta = listaCalidadAbierta,
+                            ),
+                            onReanudarDirecto = ::reanudarDirecto,
                         )
                         TarjetaAvisoDirecto(
                             aviso = avisoDirecto,
@@ -391,10 +431,22 @@ class ReproductorActivity : ComponentActivity() {
         val player = ExoPlayer.Builder(this)
             .setBandwidthMeter(MedidorRed.obtener(this))
             .build().apply {
+            // Pide el foco de audio: si otra app suena, esta se pausa (y una interrupción corta vuelve sola).
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
             addListener(listenerReproductor)
             addAnalyticsListener(listenerAnchoBanda)
             setPlaybackSpeed(velocidadVideo.factor)
         }
+        estadoPlayback = player.playbackState
+        playWhenReadyActual = player.playWhenReady
+        supresionActual = player.playbackSuppressionReason
+        sesionMedios = crearSesionMedios(this, player) { origenActual }
         reproductorActivo = player
         iniciarResolucion()
         sincronizarControlCambioCanal()
@@ -445,6 +497,9 @@ class ReproductorActivity : ComponentActivity() {
         if (medicionRedReal > 0L) MedidorRed.guardar(this, medicionRedReal)
         medicionRedReal = 0L
         bytesCargadosSesion = 0L
+        // La sesión se libera antes que el player al que está ligada.
+        sesionMedios?.release()
+        sesionMedios = null
         player?.release()
         super.onStop()
     }
@@ -530,6 +585,7 @@ class ReproductorActivity : ComponentActivity() {
                 }
             }
         }
+        sesionMedios?.actualizarMandos(origen)
     }
 
     private fun iniciarResolucion() {
@@ -645,6 +701,7 @@ class ReproductorActivity : ComponentActivity() {
         val mediaItem = MediaItem.Builder()
             .setUri(url)
             .setMimeType(mimeType)
+            .setMediaMetadata(metadatosSesion(tituloMostrado, canalParaSesion()))
             .build()
         if (posicionInicialMs > 0L) {
             player.setMediaItem(mediaItem, posicionInicialMs)
@@ -653,6 +710,20 @@ class ReproductorActivity : ComponentActivity() {
         }
         player.playWhenReady = reproducirAlPreparar
         player.prepare()
+    }
+
+    private fun canalParaSesion(): String = when (val origen = origenActual) {
+        is OrigenStream.Directo -> origen.login
+        is OrigenStream.Vod -> canalVodMostrado
+        is OrigenStream.Clip -> intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
+    }
+
+    /** OK sobre un directo en pausa: vuelve al punto actual del directo, no al de la pausa. */
+    private fun reanudarDirecto() {
+        val player = reproductorActivo ?: return
+        if (origenActual !is OrigenStream.Directo) return
+        player.seekToDefaultPosition()
+        player.play()
     }
 
     private fun actualizarOpcionesCalidad(tracks: Tracks) {

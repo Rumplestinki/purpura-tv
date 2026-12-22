@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import dev.purpura.tv.ui.reproductor.AnchoChat
+import dev.purpura.tv.ui.reproductor.LetraChat
 import kotlin.math.floor
 
 internal const val MARGEN_HORIZONTAL_MIN_DP = 16f
@@ -32,8 +34,12 @@ internal const val ANCHO_TARJETA_MAX_DP = 280f
 internal const val TAMANO_QR_MIN_DP = 120f
 internal const val TAMANO_QR_MAX_DP = 300f
 internal const val UMBRAL_ANCHO_COLUMNA_DP = 600f
+internal const val ANCHO_PANEL_CHAT_CHICO_MIN_DP = 200f
+internal const val ANCHO_PANEL_CHAT_CHICO_MAX_DP = 330f
 internal const val ANCHO_PANEL_CHAT_MIN_DP = 260f
 internal const val ANCHO_PANEL_CHAT_MAX_DP = 420f
+internal const val ANCHO_PANEL_CHAT_GRANDE_MIN_DP = 330f
+internal const val ANCHO_PANEL_CHAT_GRANDE_MAX_DP = 560f
 internal const val TAMANO_TEXTO_CHAT_MIN_SP = 14f
 internal const val TAMANO_TEXTO_CHAT_MAX_SP = 18f
 internal const val ALTO_CARATULA_BUSQUEDA_MIN_DP = 104f
@@ -119,7 +125,7 @@ fun calcularDimensionesPantalla(
         .coerceAtMost(anchoMaxDisponibleSelector)
         .coerceAtLeast(anchoMinSelectorCalidad)
     val altoMaxSelectorCalidad = (altoF * 0.56f).coerceIn(160f, 420f)
-    val anchoPanelChat = (anchoF * 0.28f).coerceIn(ANCHO_PANEL_CHAT_MIN_DP, ANCHO_PANEL_CHAT_MAX_DP)
+    val anchoPanelChat = calcularAnchoPanelChat(anchoF.dp, AnchoChat.MEDIANO).value
     val progresoChat = ((anchoF - 640f) / (1280f - 640f)).coerceIn(0f, 1f)
     val tamanoTextoChat = (
         TAMANO_TEXTO_CHAT_MIN_SP +
@@ -152,6 +158,30 @@ fun calcularDimensionesPantalla(
         tamanoTextoChat = tamanoTextoChat.sp,
         altoCaratulaBusqueda = altoCaratulaBusqueda.dp,
     )
+}
+
+fun calcularAnchoPanelChat(
+    anchoPantalla: Dp,
+    anchoChat: AnchoChat = AnchoChat.MEDIANO,
+): Dp {
+    val anchoF = anchoPantalla.value.coerceAtLeast(240f)
+    val (minDp, maxDp) = when (anchoChat) {
+        AnchoChat.CHICO -> ANCHO_PANEL_CHAT_CHICO_MIN_DP to ANCHO_PANEL_CHAT_CHICO_MAX_DP
+        AnchoChat.MEDIANO -> ANCHO_PANEL_CHAT_MIN_DP to ANCHO_PANEL_CHAT_MAX_DP
+        AnchoChat.GRANDE -> ANCHO_PANEL_CHAT_GRANDE_MIN_DP to ANCHO_PANEL_CHAT_GRANDE_MAX_DP
+    }
+    val deseado = (anchoF * anchoChat.fraccionPantalla).coerceIn(minDp, maxDp)
+    val maximoPermitido = anchoF * 0.5f
+    return minOf(deseado, maximoPermitido).dp
+}
+
+fun calcularTamanoTextoChat(
+    tamanoBase: TextUnit,
+    letraChat: LetraChat = LetraChat.MEDIANA,
+): TextUnit = if (letraChat.factorEscala == 1f) {
+    tamanoBase
+} else {
+    tamanoBase * letraChat.factorEscala
 }
 
 fun calcularTarjetasVisibles(

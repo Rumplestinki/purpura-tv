@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.reproductor
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,12 +18,20 @@ import kotlinx.coroutines.launch
 interface PreferenciasModoChat {
     fun leer(): ModoChat
     fun guardar(modo: ModoChat)
+    fun leerAncho(): AnchoChat = AnchoChat.MEDIANO
+    fun guardarAncho(ancho: AnchoChat) = Unit
+    fun leerLetra(): LetraChat = LetraChat.MEDIANA
+    fun guardarLetra(letra: LetraChat) = Unit
 }
 
-class PreferenciasModoChatSharedPrefs(context: Context) : PreferenciasModoChat {
-    private val preferencias = context.applicationContext.getSharedPreferences(
-        ModoChat.PREFERENCIAS_NOMBRE,
-        Context.MODE_PRIVATE,
+class PreferenciasModoChatSharedPrefs internal constructor(
+    private val preferencias: SharedPreferences,
+) : PreferenciasModoChat {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(
+            ModoChat.PREFERENCIAS_NOMBRE,
+            Context.MODE_PRIVATE,
+        ),
     )
 
     override fun leer(): ModoChat =
@@ -31,6 +40,24 @@ class PreferenciasModoChatSharedPrefs(context: Context) : PreferenciasModoChat {
     override fun guardar(modo: ModoChat) {
         preferencias.edit()
             .putString(ModoChat.CLAVE_MODO, modo.valorPreferencia)
+            .apply()
+    }
+
+    override fun leerAncho(): AnchoChat =
+        AnchoChat.desdeValor(preferencias.getString(AnchoChat.CLAVE_ANCHO, null))
+
+    override fun guardarAncho(ancho: AnchoChat) {
+        preferencias.edit()
+            .putString(AnchoChat.CLAVE_ANCHO, ancho.valorPreferencia)
+            .apply()
+    }
+
+    override fun leerLetra(): LetraChat =
+        LetraChat.desdeValor(preferencias.getString(LetraChat.CLAVE_LETRA, null))
+
+    override fun guardarLetra(letra: LetraChat) {
+        preferencias.edit()
+            .putString(LetraChat.CLAVE_LETRA, letra.valorPreferencia)
             .apply()
     }
 }
@@ -61,6 +88,12 @@ class ViewModelChat(
 
     private val _modo = MutableStateFlow(preferenciasModo.leer())
     val modo: StateFlow<ModoChat> = _modo.asStateFlow()
+
+    private val _ancho = MutableStateFlow(preferenciasModo.leerAncho())
+    val ancho: StateFlow<AnchoChat> = _ancho.asStateFlow()
+
+    private val _letra = MutableStateFlow(preferenciasModo.leerLetra())
+    val letra: StateFlow<LetraChat> = _letra.asStateFlow()
 
     private var canalActual: String? = null
     private var trabajoChat: Job? = null
@@ -95,6 +128,20 @@ class ViewModelChat(
         _modo.value = nuevoModo
         preferenciasModo.guardar(nuevoModo)
         return nuevoModo
+    }
+
+    fun ciclarAncho(): AnchoChat {
+        val nuevoAncho = _ancho.value.siguiente()
+        _ancho.value = nuevoAncho
+        preferenciasModo.guardarAncho(nuevoAncho)
+        return nuevoAncho
+    }
+
+    fun ciclarLetra(): LetraChat {
+        val nuevaLetra = _letra.value.siguiente()
+        _letra.value = nuevaLetra
+        preferenciasModo.guardarLetra(nuevaLetra)
+        return nuevaLetra
     }
 
     override fun onCleared() {

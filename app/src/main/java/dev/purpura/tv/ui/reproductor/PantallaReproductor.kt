@@ -59,6 +59,7 @@ import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import kotlinx.coroutines.awaitCancellation
@@ -156,6 +157,9 @@ fun PantallaReproductor(
                     } else {
                         ModoChat.OCULTO
                     }
+                    val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
+                    val letraChat = vmChat?.letra?.collectAsState()?.value ?: LetraChat.MEDIANA
+                    val anchoPanelChat = calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
 
                     Box(
                         modifier = Modifier
@@ -222,7 +226,7 @@ fun PantallaReproductor(
                         contentAlignment = Alignment.Center,
                     ) {
                         val paddingFinVideo = if (mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
-                            dimensiones.anchoPanelChat
+                            anchoPanelChat
                         } else {
                             0.dp
                         }
@@ -308,6 +312,8 @@ fun PantallaReproductor(
                             PanelChat(
                                 estado = estadoChat,
                                 modo = modoChat,
+                                ancho = anchoChat,
+                                letra = letraChat,
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             )
                         }
@@ -375,6 +381,16 @@ fun PantallaReproductor(
                                 modoChat = modoChat,
                                 onCiclarModoChat = {
                                     vmChat?.ciclarModo()
+                                    onActividadTecla()
+                                },
+                                anchoChat = anchoChat,
+                                onCiclarAnchoChat = {
+                                    vmChat?.ciclarAncho()
+                                    onActividadTecla()
+                                },
+                                letraChat = letraChat,
+                                onCiclarLetraChat = {
+                                    vmChat?.ciclarLetra()
                                     onActividadTecla()
                                 },
                             )

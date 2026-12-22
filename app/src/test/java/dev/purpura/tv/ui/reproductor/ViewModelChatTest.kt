@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.reproductor
 
+import android.content.SharedPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -364,5 +365,184 @@ class ViewModelChatTest {
         trabajoB.cancel()
         advanceUntilIdle()
         assertEquals(1, cancelaciones["canalb"])
+    }
+
+    @Test
+    fun rotacionYValorDesconocidoEnAnchoChatYLetraChat() {
+        assertEquals(AnchoChat.MEDIANO, AnchoChat.CHICO.siguiente())
+        assertEquals(AnchoChat.GRANDE, AnchoChat.MEDIANO.siguiente())
+        assertEquals(AnchoChat.CHICO, AnchoChat.GRANDE.siguiente())
+
+        AnchoChat.entries.forEach { opcion ->
+            assertEquals(opcion, AnchoChat.desdeValor(opcion.valorPreferencia))
+        }
+        assertEquals(AnchoChat.MEDIANO, AnchoChat.desdeValor(null))
+        assertEquals(AnchoChat.MEDIANO, AnchoChat.desdeValor(""))
+        assertEquals(AnchoChat.MEDIANO, AnchoChat.desdeValor("desconocido"))
+
+        assertEquals(LetraChat.MEDIANA, LetraChat.CHICA.siguiente())
+        assertEquals(LetraChat.GRANDE, LetraChat.MEDIANA.siguiente())
+        assertEquals(LetraChat.CHICA, LetraChat.GRANDE.siguiente())
+
+        LetraChat.entries.forEach { opcion ->
+            assertEquals(opcion, LetraChat.desdeValor(opcion.valorPreferencia))
+        }
+        assertEquals(LetraChat.MEDIANA, LetraChat.desdeValor(null))
+        assertEquals(LetraChat.MEDIANA, LetraChat.desdeValor(""))
+        assertEquals(LetraChat.MEDIANA, LetraChat.desdeValor("gigante"))
+    }
+
+    @Test
+    fun preferenciasGuardanYLeenAnchoYLetraSinTocarModo() {
+        val mapa = linkedMapOf<String, Any?>()
+        val sharedPrefs = SharedPreferencesEnMemoria(mapa)
+        val prefs = PreferenciasModoChatSharedPrefs(sharedPrefs)
+
+        assertEquals(ModoChat.LADO_A_LADO, prefs.leer())
+        assertEquals(AnchoChat.MEDIANO, prefs.leerAncho())
+        assertEquals(LetraChat.MEDIANA, prefs.leerLetra())
+
+        prefs.guardar(ModoChat.SUPERPUESTO)
+        prefs.guardarAncho(AnchoChat.GRANDE)
+        prefs.guardarLetra(LetraChat.CHICA)
+
+        assertEquals("superpuesto", mapa[ModoChat.CLAVE_MODO])
+        assertEquals("grande", mapa[AnchoChat.CLAVE_ANCHO])
+        assertEquals("chica", mapa[LetraChat.CLAVE_LETRA])
+
+        assertEquals(ModoChat.SUPERPUESTO, prefs.leer())
+        assertEquals(AnchoChat.GRANDE, prefs.leerAncho())
+        assertEquals(LetraChat.CHICA, prefs.leerLetra())
+
+        // Cambiar modo no altera ancho ni letra
+        prefs.guardar(ModoChat.OCULTO)
+        assertEquals(ModoChat.OCULTO, prefs.leer())
+        assertEquals(AnchoChat.GRANDE, prefs.leerAncho())
+        assertEquals(LetraChat.CHICA, prefs.leerLetra())
+
+        // Valores corruptos caen al valor por defecto
+        mapa[AnchoChat.CLAVE_ANCHO] = "invalido"
+        mapa[LetraChat.CLAVE_LETRA] = "invalido"
+        assertEquals(AnchoChat.MEDIANO, prefs.leerAncho())
+        assertEquals(LetraChat.MEDIANA, prefs.leerLetra())
+    }
+
+    @Test
+    fun cambiarAnchoYLetraGuardaSinReconectarNiBorrarMensajes() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        var conexiones = 0
+        var cancelaciones = 0
+        val mapa = linkedMapOf<String, Any?>(
+            ModoChat.CLAVE_MODO to ModoChat.SUPERPUESTO.valorPreferencia,
+        )
+        val prefs = PreferenciasModoChatSharedPrefs(SharedPreferencesEnMemoria(mapa))
+        val viewModel = ViewModelChat(
+            fuenteEventos = {
+                conexiones++
+                flujo.onCompletion { causa ->
+                    if (causa != null) {
+                        cancelaciones++
+                    }
+                }
+            },
+            preferenciasModo = prefs,
+        )
+
+        viewModel.conectar("canal")
+        advanceUntilIdle()
+        val msg1 = mensajePrueba(id = "m1", texto = "primero")
+        val msg2 = mensajePrueba(id = "m2", texto = "segundo")
+        flujo.emit(EventoChat.Conectado)
+        flujo.emit(EventoChat.Mensaje(msg1))
+        flujo.emit(EventoChat.Mensaje(msg2))
+        advanceUntilIdle()
+
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+        assertEquals(AnchoChat.MEDIANO, viewModel.ancho.value)
+        assertEquals(LetraChat.MEDIANA, viewModel.letra.value)
+
+        assertEquals(AnchoChat.GRANDE, viewModel.ciclarAncho())
+        assertEquals(AnchoChat.CHICO, viewModel.ciclarAncho())
+        assertEquals(LetraChat.GRANDE, viewModel.ciclarLetra())
+        assertEquals(LetraChat.CHICA, viewModel.ciclarLetra())
+        advanceUntilIdle()
+
+        assertEquals(1, conexiones)
+        assertEquals(0, cancelaciones)
+        assertEquals(ModoChat.SUPERPUESTO, viewModel.modo.value)
+        assertEquals(AnchoChat.CHICO, prefs.leerAncho())
+        assertEquals(LetraChat.CHICA, prefs.leerLetra())
+        assertEquals(ModoChat.SUPERPUESTO, prefs.leer())
+
+        val estado = viewModel.estado.value as EstadoChat.Conectado
+        assertEquals(listOf(msg1, msg2), estado.mensajes)
+    }
+
+    private class SharedPreferencesEnMemoria(
+        private val datos: MutableMap<String, Any?>,
+    ) : SharedPreferences {
+        override fun getAll(): MutableMap<String, *> = datos
+        override fun getString(key: String?, defValue: String?): String? =
+            (datos[key] as? String) ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
+            (datos[key] as? MutableSet<String>) ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int = (datos[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (datos[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (datos[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+            (datos[key] as? Boolean) ?: defValue
+
+        override fun contains(key: String?): Boolean = datos.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val cambios = linkedMapOf<String, Any?>()
+            private var limpiar = false
+
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply {
+                if (key != null) cambios[key] = value
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = values }
+
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = value }
+
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = value }
+
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = value }
+
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = value }
+
+            override fun remove(key: String?): SharedPreferences.Editor =
+                apply { if (key != null) cambios[key] = null }
+
+            override fun clear(): SharedPreferences.Editor = apply { limpiar = true }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (limpiar) datos.clear()
+                cambios.forEach { (clave, valor) ->
+                    if (valor == null) datos.remove(clave) else datos[clave] = valor
+                }
+            }
+        }
     }
 }

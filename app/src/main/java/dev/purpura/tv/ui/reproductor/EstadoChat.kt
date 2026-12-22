@@ -24,6 +24,52 @@ enum class ModoChat(val valorPreferencia: String) {
     }
 }
 
+enum class AnchoChat(
+    val valorPreferencia: String,
+    val fraccionPantalla: Float,
+) {
+    CHICO("chico", 0.22f),
+    MEDIANO("mediano", 0.28f),
+    GRANDE("grande", 0.36f),
+    ;
+
+    fun siguiente(): AnchoChat = when (this) {
+        CHICO -> MEDIANO
+        MEDIANO -> GRANDE
+        GRANDE -> CHICO
+    }
+
+    companion object {
+        const val CLAVE_ANCHO = "chat_ancho"
+
+        fun desdeValor(valor: String?): AnchoChat =
+            entries.firstOrNull { it.valorPreferencia == valor } ?: MEDIANO
+    }
+}
+
+enum class LetraChat(
+    val valorPreferencia: String,
+    val factorEscala: Float,
+) {
+    CHICA("chica", 0.85f),
+    MEDIANA("mediana", 1f),
+    GRANDE("grande", 1.3f),
+    ;
+
+    fun siguiente(): LetraChat = when (this) {
+        CHICA -> MEDIANA
+        MEDIANA -> GRANDE
+        GRANDE -> CHICA
+    }
+
+    companion object {
+        const val CLAVE_LETRA = "chat_letra"
+
+        fun desdeValor(valor: String?): LetraChat =
+            entries.firstOrNull { it.valorPreferencia == valor } ?: MEDIANA
+    }
+}
+
 @Immutable
 sealed interface EstadoChat {
     data object Conectando : EstadoChat

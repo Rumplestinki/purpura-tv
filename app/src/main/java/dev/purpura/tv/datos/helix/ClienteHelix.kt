@@ -54,7 +54,7 @@ class ClienteHelix internal constructor(
             }
             .build()
 
-        return consultarPaginaDirectos(url, accessToken)
+        return consultarHelix(url, accessToken, ::decodificarPaginaDirectos)
     }
 
     suspend fun directosPopulares(
@@ -76,7 +76,25 @@ class ClienteHelix internal constructor(
             }
             .build()
 
-        return consultarPaginaDirectos(url, accessToken)
+        return consultarHelix(url, accessToken, ::decodificarPaginaDirectos)
+    }
+
+    suspend fun categoriasTop(
+        accessToken: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaCategorias> {
+        validarCredenciales(accessToken)?.let { return it }
+
+        val url = construirUrl("games", "top")
+            .addQueryParameter("first", LIMITE_CATEGORIAS.toString())
+            .apply {
+                if (!cursor.isNullOrBlank()) {
+                    addQueryParameter("after", cursor)
+                }
+            }
+            .build()
+
+        return consultarHelix(url, accessToken, ::decodificarPaginaCategorias)
     }
 
     private fun validarCredenciales(accessToken: String): ResultadoHelix.Error? {
@@ -89,10 +107,11 @@ class ClienteHelix internal constructor(
         return null
     }
 
-    private suspend fun consultarPaginaDirectos(
+    private suspend fun <T> consultarHelix(
         url: HttpUrl,
         accessToken: String,
-    ): ResultadoHelix<PaginaDirectos> = withContext(Dispatchers.IO) {
+        decodificar: (String) -> ResultadoHelix<T>,
+    ): ResultadoHelix<T> = withContext(Dispatchers.IO) {
         val peticion = Request.Builder()
             .url(url)
             .get()
@@ -119,7 +138,7 @@ class ClienteHelix internal constructor(
             return@withContext ResultadoHelix.Error("Error HTTP ${respuesta.codigo} al consultar Helix")
         }
 
-        decodificarPaginaDirectos(respuesta.cuerpo)
+        decodificar(respuesta.cuerpo)
     }
 
     private fun decodificarPaginaDirectos(cuerpo: String): ResultadoHelix<PaginaDirectos> {
@@ -138,6 +157,42 @@ class ClienteHelix internal constructor(
                 directos = directos,
                 cursorSiguiente = cursorSiguiente,
             ),
+        )
+    }
+
+    private fun decodificarPaginaCategorias(cuerpo: String): ResultadoHelix<PaginaCategorias> {
+        val dto = try {
+            json.decodeFromString<RespuestaCategoriasHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val categorias = dto.data.mapNotNull { it.aCategoria() }
+        val cursorSiguiente = dto.pagination?.cursor?.takeIf { it.isNotBlank() }
+        return ResultadoHelix.Ok(
+            PaginaCategorias(
+                categorias = categorias,
+                cursorSiguiente = cursorSiguiente,
+            ),
+        )
+    }
+
+    private fun CategoriaHelixDto.aCategoria(): Categoria? {
+        val idLimpio = id?.trim().orEmpty()
+        val nombreLimpio = name?.trim().orEmpty()
+        if (idLimpio.isEmpty() || nombreLimpio.isEmpty()) return null
+
+        val caratula = boxArtUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.replace("{width}", ANCHO_CARATULA)
+            ?.replace("{height}", ALTO_CARATULA)
+
+        return Categoria(
+            id = idLimpio,
+            nombre = nombreLimpio,
+            caratulaUrl = caratula,
         )
     }
 
@@ -204,8 +259,11 @@ class ClienteHelix internal constructor(
         const val BASE_HELIX_TWITCH = "https://api.twitch.tv/helix/"
         private const val LIMITE_SEGUIDOS = 100
         private const val LIMITE_POPULARES = 40
+        private const val LIMITE_CATEGORIAS = 40
         private const val ANCHO_MINIATURA = "440"
         private const val ALTO_MINIATURA = "248"
+        private const val ANCHO_CARATULA = "285"
+        private const val ALTO_CARATULA = "380"
         private const val CABECERA_RATELIMIT_RESET = "Ratelimit-Reset"
     }
 }

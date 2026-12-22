@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explorar_titulo">Explorar</string>
+    <string name="explorar_cargando">Cargando categorías</string>
+    <string name="explorar_cargando_mas">Cargando más categorías</string>
+    <string name="explorar_sin_sesion">Inicia sesión en Ajustes para explorar categorías</string>
+    <string name="explorar_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
+    <string name="explorar_ir_a_ajustes">Ir a Ajustes</string>
+    <string name="explorar_reintentar">Reintentar</string>
+    <string name="explorar_vacio">No hay categorías disponibles en este momento</string>
+    <string name="explorar_error_generico">No se pudieron cargar las categorías. Inténtalo de nuevo.</string>
+    <string name="explorar_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
+    <string name="explorar_categoria_cargando">Cargando directos de la categoría</string>
+    <string name="explorar_categoria_cargando_mas">Cargando más directos</string>
+    <string name="explorar_categoria_vacio">No hay directos en vivo en esta categoría</string>
+    <string name="explorar_categoria_error_generico">No se pudieron cargar los directos de esta categoría. Inténtalo de nuevo.</string>
+</resources>

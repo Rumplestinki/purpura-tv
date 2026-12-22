@@ -4,8 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,10 +26,15 @@ import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
+import dev.purpura.tv.R
+import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.comun.PantallaProvisional
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.explorar.ExplorarViewModel
+import dev.purpura.tv.ui.explorar.PantallaCategoria
+import dev.purpura.tv.ui.explorar.PantallaExplorar
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
@@ -43,6 +51,7 @@ fun AppPurpura(
     var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
     var focoEnMenu by remember { mutableStateOf(false) }
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
+    var reiniciarExplorar by remember { mutableIntStateOf(0) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
@@ -76,6 +85,9 @@ fun AppPurpura(
                     focosPorDestino = focosPorDestino,
                     focoContenido = focoGrupoContenido,
                     onSeleccionarDestino = { destino ->
+                        if (destino == Destino.Explorar && destinoActual == Destino.Explorar) {
+                            reiniciarExplorar++
+                        }
                         estadoNavegacion.ir(destino)
                         destinoActual = estadoNavegacion.destinoActual
                         solicitudFocoContenido++
@@ -124,9 +136,75 @@ fun AppPurpura(
                             gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
                             focoInicial = focoContenidoInicial,
                         )
-                        Destino.Explorar,
-                        Destino.Buscar,
-                        -> PantallaProvisional(
+                        Destino.Explorar -> {
+                            val app = context.applicationContext as PurpuraApp
+                            val repositorioExplorar = remember(app) {
+                                RepositorioExplorar(
+                                    gestorSesion = app.gestorSesion,
+                                    clienteHelix = app.clienteHelix,
+                                    mensajeErrorCategorias = app.getString(R.string.explorar_error_generico),
+                                    mensajeErrorDirectos = app.getString(R.string.explorar_categoria_error_generico),
+                                    mensajeLimiteExcedido = app.getString(R.string.explorar_error_limite),
+                                )
+                            }
+                            val viewModel: ExplorarViewModel = viewModel(
+                                factory = ExplorarViewModel.factory(
+                                    gestorSesion = app.gestorSesion,
+                                    repositorio = repositorioExplorar,
+                                ),
+                            )
+                            val categoriaSeleccionada by viewModel.categoriaSeleccionada.collectAsState()
+                            val gridStateCategorias = rememberLazyGridState()
+
+                            LaunchedEffect(reiniciarExplorar) {
+                                if (reiniciarExplorar > 0 && categoriaSeleccionada != null) {
+                                    viewModel.cerrarCategoria()
+                                }
+                            }
+
+                            DisposableEffect(viewModel) {
+                                onDispose {
+                                    viewModel.limpiarSeleccionAlCambiarDestino()
+                                }
+                            }
+
+                            BackHandler(enabled = !focoEnMenu && categoriaSeleccionada != null) {
+                                viewModel.cerrarCategoria()
+                            }
+
+                            val categoriaActiva = categoriaSeleccionada
+                            if (categoriaActiva != null) {
+                                PantallaCategoria(
+                                    categoria = categoriaActiva,
+                                    viewModel = viewModel,
+                                    focoInicial = focoContenidoInicial,
+                                    focoEnMenu = focoEnMenu,
+                                    onClickDirecto = { directo ->
+                                        context.startActivity(ReproductorActivity.intent(context, directo.login))
+                                    },
+                                    onIrAAjustes = {
+                                        viewModel.limpiarSeleccionAlCambiarDestino()
+                                        estadoNavegacion.ir(Destino.Ajustes)
+                                        destinoActual = estadoNavegacion.destinoActual
+                                        solicitudFocoContenido++
+                                    },
+                                )
+                            } else {
+                                PantallaExplorar(
+                                    viewModel = viewModel,
+                                    focoInicial = focoContenidoInicial,
+                                    focoEnMenu = focoEnMenu,
+                                    gridState = gridStateCategorias,
+                                    onClickCategoria = viewModel::abrirCategoria,
+                                    onIrAAjustes = {
+                                        estadoNavegacion.ir(Destino.Ajustes)
+                                        destinoActual = estadoNavegacion.destinoActual
+                                        solicitudFocoContenido++
+                                    },
+                                )
+                            }
+                        }
+                        Destino.Buscar -> PantallaProvisional(
                             titulo = stringResource(destinoActual.tituloRes),
                             focoInicial = focoContenidoInicial,
                         )

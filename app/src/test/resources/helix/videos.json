@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "id": "2001",
+      "title": "Maratón nocturno completo",
+      "thumbnail_url": "https://static-cdn.jtvnw.net/cf_vods/d1/vod2001/thumb/thumb0-%{width}x%{height}.jpg",
+      "duration": "1h2m3s",
+      "created_at": "2026-03-10T18:30:00Z",
+      "view_count": 48200
+    },
+    {
+      "id": "2002",
+      "title": "Directo en curso sin miniatura",
+      "thumbnail_url": "",
+      "duration": "3m7s",
+      "created_at": "2026-03-12T20:00:00Z",
+      "view_count": 320
+    }
+  ],
+  "pagination": {
+    "cursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ=="
+  }
+}

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,7 +33,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,11 +88,9 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
-import kotlinx.coroutines.delay
 
 private val BordeCampoReposo = Color(0xFF2D2D38)
 private val FondoChipReciente = Color(0xFF191922)
-private val FondoAviso = Color(0xEE1E1E28)
 
 @Composable
 fun PantallaBuscar(
@@ -100,7 +98,10 @@ fun PantallaBuscar(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
+    idCanalFocoRetorno: String? = null,
+    onFocoRetornoConsumido: () -> Unit = {},
     onClickCanalEnVivo: (CanalBusqueda) -> Unit = {},
+    onClickCanalDesconectado: (CanalBusqueda) -> Unit = {},
     onClickCategoria: (Categoria) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
 ) {
@@ -115,12 +116,15 @@ fun PantallaBuscar(
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
+        idCanalFocoRetorno = idCanalFocoRetorno,
+        onFocoRetornoConsumido = onFocoRetornoConsumido,
         onCambioConsulta = viewModel::actualizarConsulta,
         onBuscarAhora = viewModel::buscarAhora,
         onLimpiarConsulta = viewModel::limpiarConsulta,
         onSeleccionarReciente = viewModel::seleccionarReciente,
         onReintentar = viewModel::reintentar,
         onClickCanalEnVivo = onClickCanalEnVivo,
+        onClickCanalDesconectado = onClickCanalDesconectado,
         onClickCategoria = onClickCategoria,
         onIrAAjustes = onIrAAjustes,
     )
@@ -134,26 +138,27 @@ fun PantallaBuscar(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
+    idCanalFocoRetorno: String? = null,
+    onFocoRetornoConsumido: () -> Unit = {},
     onCambioConsulta: (String) -> Unit = {},
     onBuscarAhora: () -> Unit = {},
     onLimpiarConsulta: () -> Unit = {},
     onSeleccionarReciente: (String) -> Unit = {},
     onReintentar: () -> Unit = {},
     onClickCanalEnVivo: (CanalBusqueda) -> Unit = {},
+    onClickCanalDesconectado: (CanalBusqueda) -> Unit = {},
     onClickCategoria: (Categoria) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val focoBarra = remember { FocusRequester() }
     val focoPrimeraFila = remember { FocusRequester() }
     var focoEnPantalla by remember { mutableStateOf(false) }
-    var contadorAvisoDesconectado by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(contadorAvisoDesconectado) {
-        if (contadorAvisoDesconectado > 0) {
-            delay(DURACION_AVISO_DESCONECTADO_MS)
-            contadorAvisoDesconectado = 0
-        }
-    }
+    val restaurarEnCanal = idCanalFocoRetorno != null &&
+        estado is EstadoBusqueda.Resultados &&
+        estado.canales.any { it.id == idCanalFocoRetorno }
+    val focoCampoBusqueda = if (restaurarEnCanal) focoBarra else focoInicial
 
     val claveEstado = when (estado) {
         EstadoBusqueda.Inicial -> if (recientes.isEmpty()) "inicial_vacio" else "inicial_recientes"
@@ -232,7 +237,7 @@ fun PantallaBuscar(
         ) {
             BarraBusqueda(
                 consulta = consulta,
-                focoCampo = focoInicial,
+                focoCampo = focoCampoBusqueda,
                 focoPrimeraFila = focoPrimeraFila,
                 tieneFilaInferior = tieneFilaInferior,
                 onCambioConsulta = onCambioConsulta,
@@ -317,11 +322,14 @@ fun PantallaBuscar(
                         canales = estado.canales,
                         categorias = estado.categorias,
                         focoPrimeraFila = focoPrimeraFila,
+                        focoRetornoCanal = if (restaurarEnCanal) focoInicial else null,
+                        idCanalFocoRetorno = idCanalFocoRetorno,
+                        onFocoRetornoConsumido = onFocoRetornoConsumido,
                         onClickCanal = { canal ->
                             if (canal.enVivo) {
                                 onClickCanalEnVivo(canal)
                             } else {
-                                contadorAvisoDesconectado++
+                                onClickCanalDesconectado(canal)
                             }
                         },
                         onClickCategoria = onClickCategoria,
@@ -331,29 +339,6 @@ fun PantallaBuscar(
                     EstadoBusqueda.SesionCaducada,
                     -> Unit
                 }
-            }
-        }
-
-        if (contadorAvisoDesconectado > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(
-                        horizontal = dimensiones.margenHorizontal,
-                        vertical = dimensiones.margenVertical,
-                    )
-                    .background(FondoAviso, RoundedCornerShape(10.dp))
-                    .border(1.dp, AcentoPurpura, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.buscar_canal_desconectado),
-                    color = TextoClaro,
-                    fontSize = (16f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -654,6 +639,9 @@ private fun ContenidoResultadosBuscar(
     canales: List<CanalBusqueda>,
     categorias: List<Categoria>,
     focoPrimeraFila: FocusRequester,
+    focoRetornoCanal: FocusRequester?,
+    idCanalFocoRetorno: String?,
+    onFocoRetornoConsumido: () -> Unit,
     onClickCanal: (CanalBusqueda) -> Unit,
     onClickCategoria: (Categoria) -> Unit,
 ) {
@@ -672,6 +660,9 @@ private fun ContenidoResultadosBuscar(
                 FilaCanalesBusqueda(
                     canales = canales,
                     focoPrimeraTarjeta = focoPrimeraFila,
+                    focoRetornoCanal = focoRetornoCanal,
+                    idCanalFocoRetorno = idCanalFocoRetorno,
+                    onFocoRetornoConsumido = onFocoRetornoConsumido,
                     onClickCanal = onClickCanal,
                 )
             }
@@ -693,11 +684,36 @@ private fun ContenidoResultadosBuscar(
 private fun FilaCanalesBusqueda(
     canales: List<CanalBusqueda>,
     focoPrimeraTarjeta: FocusRequester,
+    focoRetornoCanal: FocusRequester?,
+    idCanalFocoRetorno: String?,
+    onFocoRetornoConsumido: () -> Unit,
     onClickCanal: (CanalBusqueda) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val estadoLista = rememberLazyListState()
     val focosActivos = remember(canales) { mutableMapOf<String, FocusRequester>() }
     var ultimoIdEnfocado by remember(canales) { mutableStateOf(canales.first().id) }
+    var idConFocoActual by remember(canales) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(idCanalFocoRetorno, canales) {
+        val idObjetivo = idCanalFocoRetorno ?: return@LaunchedEffect
+        val indice = canales.indexOfFirst { it.id == idObjetivo }
+        if (indice >= 0) {
+            ultimoIdEnfocado = idObjetivo
+            estadoLista.scrollToItem(indice)
+            repeat(10) {
+                withFrameNanos { }
+                if (idConFocoActual == idObjetivo) {
+                    return@repeat
+                }
+                val destino = focosActivos[idObjetivo]
+                if (destino != null) {
+                    runCatching { destino.requestFocus() }
+                }
+            }
+        }
+        onFocoRetornoConsumido()
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -715,6 +731,7 @@ private fun FilaCanalesBusqueda(
         )
 
         LazyRow(
+            state = estadoLista,
             modifier = Modifier
                 .fillMaxWidth()
                 .focusProperties {
@@ -733,8 +750,13 @@ private fun FilaCanalesBusqueda(
                 items = canales,
                 key = { _, canal -> canal.id },
             ) { indice, canal ->
-                val focoTarjeta = remember(canal.id, indice == 0, focoPrimeraTarjeta) {
-                    if (indice == 0) focoPrimeraTarjeta else FocusRequester()
+                val esCanalRetorno = canal.id == idCanalFocoRetorno && focoRetornoCanal != null
+                val focoTarjeta = remember(canal.id, indice == 0, focoPrimeraTarjeta, esCanalRetorno, focoRetornoCanal) {
+                    when {
+                        esCanalRetorno -> focoRetornoCanal
+                        indice == 0 -> focoPrimeraTarjeta
+                        else -> FocusRequester()
+                    }
                 }
                 DisposableEffect(canal.id, focoTarjeta) {
                     focosActivos[canal.id] = focoTarjeta
@@ -748,6 +770,9 @@ private fun FilaCanalesBusqueda(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             ultimoIdEnfocado = canal.id
+                            idConFocoActual = canal.id
+                        } else if (idConFocoActual == canal.id) {
+                            idConFocoActual = null
                         }
                     },
                 ) {
@@ -924,5 +949,3 @@ private fun IndicadorCargaBuscar(
         )
     }
 }
-
-private const val DURACION_AVISO_DESCONECTADO_MS = 3_000L

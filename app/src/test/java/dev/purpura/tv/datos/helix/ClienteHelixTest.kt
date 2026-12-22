@@ -2,8 +2,10 @@ package dev.purpura.tv.datos.helix
 
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -13,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 
 class ClienteHelixTest {
 
@@ -548,6 +551,195 @@ class ClienteHelixTest {
             ResultadoHelix.NoAutorizado,
             cliente.buscarCategorias(accessToken = TOKEN_PRUEBA, consulta = "valorant"),
         )
+    }
+
+    @Test
+    fun obtenerCanalEnVivoMapeaTodosLosCampos() = runTest {
+        val rutasRecibidas = CopyOnWriteArrayList<String>()
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                rutasRecibidas.add("${request.url.encodedPath}?${request.url.query}")
+                return when (request.url.encodedPath) {
+                    "/helix/users" -> MockResponse(code = 200, body = leerRecurso("helix/canal-users.json"))
+                    "/helix/channels" -> MockResponse(code = 200, body = leerRecurso("helix/canal-info.json"))
+                    "/helix/streams" -> MockResponse(code = 200, body = leerRecurso("helix/canal-stream-vivo.json"))
+                    "/helix/channels/followers" -> MockResponse(
+                        code = 200,
+                        body = leerRecurso("helix/canal-seguidores.json"),
+                    )
+                    else -> MockResponse(code = 404)
+                }
+            }
+        }
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val perfil = (resultado as ResultadoHelix.Ok).datos
+        assertEquals(
+            PerfilCanal(
+                id = "83232866",
+                login = "canal_ejemplo",
+                nombreVisible = "Canal Ejemplo",
+                descripcion = "Directos de charla y videojuegos cada semana.",
+                avatarUrl = "https://static-cdn.jtvnw.net/jtv_user_pictures/canal_ejemplo-profile_image-300x300.png",
+                bannerUrl = "https://static-cdn.jtvnw.net/jtv_user_pictures/canal_ejemplo-channel_offline_image-1920x1080.jpeg",
+                creadoEn = "2015-02-19T14:30:00Z",
+                titulo = "Directo especial en vivo",
+                categoria = "Just Chatting",
+                enVivo = true,
+                espectadores = 14250,
+                seguidores = 1254300,
+            ),
+            perfil,
+        )
+        assertTrue(rutasRecibidas.contains("/helix/users?id=83232866"))
+        assertTrue(rutasRecibidas.contains("/helix/channels?broadcaster_id=83232866"))
+        assertTrue(rutasRecibidas.contains("/helix/streams?user_id=83232866"))
+        assertTrue(rutasRecibidas.contains("/helix/channels/followers?broadcaster_id=83232866&first=1"))
+    }
+
+    @Test
+    fun obtenerCanalDesconectadoYSeguidoresFallanDevuelvePerfilSinSeguidores() = runTest {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/users" -> MockResponse(code = 200, body = leerRecurso("helix/canal-users.json"))
+                "/helix/channels" -> MockResponse(code = 200, body = leerRecurso("helix/canal-info.json"))
+                "/helix/streams" -> MockResponse(code = 200, body = leerRecurso("helix/lista_vacia.json"))
+                "/helix/channels/followers" -> MockResponse(code = 500, body = "Error interno")
+                else -> MockResponse(code = 404)
+            }
+        }
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val perfil = (resultado as ResultadoHelix.Ok).datos
+        assertFalse(perfil.enVivo)
+        assertEquals(0, perfil.espectadores)
+        assertEquals("Charlando con la comunidad", perfil.titulo)
+        assertEquals("Just Chatting", perfil.categoria)
+        assertNull(perfil.seguidores)
+    }
+
+    @Test
+    fun listarVodsReescalaMiniaturaManejaVaciaYCursor() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/videos.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.listarVods(
+            accessToken = TOKEN_PRUEBA,
+            idCanal = "83232866",
+            cursor = "cursor-vod-1",
+        )
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals("eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ==", pagina.cursorSiguiente)
+        assertEquals(
+            listOf(
+                Vod(
+                    id = "2001",
+                    titulo = "Maratón nocturno completo",
+                    miniaturaUrl = "https://static-cdn.jtvnw.net/cf_vods/d1/vod2001/thumb/thumb0-320x180.jpg",
+                    duracion = "1:02:03",
+                    fecha = "2026-03-10T18:30:00Z",
+                    vistas = 48200,
+                ),
+                Vod(
+                    id = "2002",
+                    titulo = "Directo en curso sin miniatura",
+                    miniaturaUrl = null,
+                    duracion = "3:07",
+                    fecha = "2026-03-12T20:00:00Z",
+                    vistas = 320,
+                ),
+            ),
+            pagina.vods,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/helix/videos", peticion.url.encodedPath)
+        assertEquals("83232866", peticion.url.queryParameter("user_id"))
+        assertEquals("archive", peticion.url.queryParameter("type"))
+        assertEquals("20", peticion.url.queryParameter("first"))
+        assertEquals("cursor-vod-1", peticion.url.queryParameter("after"))
+    }
+
+    @Test
+    fun listarClipsMapeaCamposYCursor() = runTest {
+        servidor.enqueue(MockResponse(code = 200, body = leerRecurso("helix/clips.json")))
+        val cliente = crearCliente()
+
+        val resultado = cliente.listarClips(
+            accessToken = TOKEN_PRUEBA,
+            idCanal = "83232866",
+            cursor = "cursor-clip-1",
+        )
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val pagina = (resultado as ResultadoHelix.Ok).datos
+        assertEquals("eyJiIjpudWxsLCJhIjp7IkN1cnNvciI6IjIwIn19", pagina.cursorSiguiente)
+        assertEquals(
+            listOf(
+                Clip(
+                    id = "ClipDestacadoUno",
+                    titulo = "Jugada increíble en el último segundo",
+                    miniaturaUrl = "https://clips-media-assets2.twitch.tv/clip-1-preview-480x272.jpg",
+                    duracionSegundos = 28,
+                    vistas = 9150,
+                    creador = "espectador_uno",
+                    fecha = "2026-03-11T15:45:00Z",
+                ),
+                Clip(
+                    id = "ClipDestacadoDos",
+                    titulo = "Risas con el chat",
+                    miniaturaUrl = null,
+                    duracionSegundos = 46,
+                    vistas = 1200,
+                    creador = "espectador_dos",
+                    fecha = "2026-03-09T12:10:00Z",
+                ),
+            ),
+            pagina.clips,
+        )
+
+        val peticion = servidor.takeRequest()
+        assertEquals("GET", peticion.method)
+        assertEquals("/helix/clips", peticion.url.encodedPath)
+        assertEquals("83232866", peticion.url.queryParameter("broadcaster_id"))
+        assertEquals("20", peticion.url.queryParameter("first"))
+        assertEquals("cursor-clip-1", peticion.url.queryParameter("after"))
+    }
+
+    @Test
+    fun canalVodsYClips401DevuelvenNoAutorizado() = runTest {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse(code = 401, body = leerRecurso("helix/error_401.json"))
+        }
+        val cliente = crearCliente()
+
+        assertEquals(ResultadoHelix.NoAutorizado, cliente.obtenerCanal(TOKEN_PRUEBA, "83232866"))
+        assertEquals(ResultadoHelix.NoAutorizado, cliente.listarVods(TOKEN_PRUEBA, "83232866"))
+        assertEquals(ResultadoHelix.NoAutorizado, cliente.listarClips(TOKEN_PRUEBA, "83232866"))
+    }
+
+    @Test
+    fun formatearDuracionHelixConvierteCorrectamenteYRechazaInvalidos() {
+        assertEquals("0:45", formatearDuracionHelix("45s"))
+        assertEquals("3:07", formatearDuracionHelix("3m7s"))
+        assertEquals("1:02:03", formatearDuracionHelix("1h2m3s"))
+        assertEquals("2:00:00", formatearDuracionHelix("2h"))
+        assertEquals("1:00:05", formatearDuracionHelix("1h5s"))
+        assertEquals("", formatearDuracionHelix(""))
+        assertEquals("", formatearDuracionHelix(null))
+        assertEquals("", formatearDuracionHelix("invalido"))
+        assertEquals("", formatearDuracionHelix("-5s"))
+        assertEquals("", formatearDuracionHelix("1h2h"))
     }
 
     companion object {

@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": "ClipDestacadoUno",
+      "title": "Jugada increíble en el último segundo",
+      "thumbnail_url": "https://clips-media-assets2.twitch.tv/clip-1-preview-480x272.jpg",
+      "duration": 28.4,
+      "view_count": 9150,
+      "creator_name": "espectador_uno",
+      "created_at": "2026-03-11T15:45:00Z"
+    },
+    {
+      "id": "ClipDestacadoDos",
+      "title": "Risas con el chat",
+      "thumbnail_url": "",
+      "duration": 45.6,
+      "view_count": 1200,
+      "creator_name": "espectador_dos",
+      "created_at": "2026-03-09T12:10:00Z"
+    }
+  ],
+  "pagination": {
+    "cursor": "eyJiIjpudWxsLCJhIjp7IkN1cnNvciI6IjIwIn19"
+  }
+}

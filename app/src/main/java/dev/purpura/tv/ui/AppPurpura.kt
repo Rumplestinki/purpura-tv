@@ -27,18 +27,22 @@ import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.busqueda.RepositorioBusqueda
+import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.buscar.BuscarViewModel
 import dev.purpura.tv.ui.buscar.PantallaBuscar
+import dev.purpura.tv.ui.canal.CanalViewModel
+import dev.purpura.tv.ui.canal.PantallaCanal
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
 import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.navegacion.Destino
+import dev.purpura.tv.ui.navegacion.DestinoCanal
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
@@ -55,6 +59,8 @@ fun AppPurpura(
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
+    var destinoCanal by remember { mutableStateOf<DestinoCanal?>(null) }
+    var idCanalRetornoBuscar by remember { mutableStateOf<String?>(null) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
@@ -73,9 +79,15 @@ fun AppPurpura(
             if (estabaEnMenu && !cambioDestino) {
                 focoGrupoContenido.requestFocus()
             } else {
+                destinoCanal = null
+                idCanalRetornoBuscar = null
                 solicitudFocoContenido++
             }
         }
+    }
+
+    BackHandler(enabled = !focoEnMenu && destinoCanal != null) {
+        destinoCanal = null
     }
 
     ProveedorDimensionesPantalla(modifier = modifier) {
@@ -88,6 +100,8 @@ fun AppPurpura(
                     focosPorDestino = focosPorDestino,
                     focoContenido = focoGrupoContenido,
                     onSeleccionarDestino = { destino ->
+                        destinoCanal = null
+                        idCanalRetornoBuscar = null
                         if (destino == Destino.Explorar && destinoActual == Destino.Explorar) {
                             reiniciarExplorar++
                         }
@@ -101,7 +115,7 @@ fun AppPurpura(
                 )
             },
         ) {
-            key(destinoActual) {
+            key(destinoActual, destinoCanal) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -109,7 +123,44 @@ fun AppPurpura(
                         .focusRestorer(focoContenidoInicial)
                         .focusGroup(),
                 ) {
-                    when (destinoActual) {
+                    val canalActivo = destinoCanal
+                    if (canalActivo != null) {
+                        val app = context.applicationContext as PurpuraApp
+                        val repositorioCanal = remember(app) {
+                            RepositorioCanal(
+                                gestorSesion = app.gestorSesion,
+                                clienteHelix = app.clienteHelix,
+                                mensajeErrorPerfil = app.getString(R.string.canal_error_perfil),
+                                mensajeErrorVods = app.getString(R.string.canal_error_videos),
+                                mensajeErrorClips = app.getString(R.string.canal_error_clips),
+                                mensajeLimiteExcedido = app.getString(R.string.canal_error_limite),
+                            )
+                        }
+                        val viewModel: CanalViewModel = viewModel(
+                            key = "canal_${canalActivo.idCanal}",
+                            factory = CanalViewModel.factory(
+                                idCanal = canalActivo.idCanal,
+                                gestorSesion = app.gestorSesion,
+                                repositorio = repositorioCanal,
+                            ),
+                        )
+                        PantallaCanal(
+                            viewModel = viewModel,
+                            focoInicial = focoContenidoInicial,
+                            focoEnMenu = focoEnMenu,
+                            onVerDirecto = { login ->
+                                context.startActivity(ReproductorActivity.intent(context, login))
+                            },
+                            onIrAAjustes = {
+                                destinoCanal = null
+                                idCanalRetornoBuscar = null
+                                estadoNavegacion.ir(Destino.Ajustes)
+                                destinoActual = estadoNavegacion.destinoActual
+                                solicitudFocoContenido++
+                            },
+                        )
+                    } else {
+                        when (destinoActual) {
                         Destino.Inicio -> PantallaInicio(
                             focoInicial = focoContenidoInicial,
                             solicitarFocoAlIniciar = false,
@@ -236,8 +287,14 @@ fun AppPurpura(
                                 viewModel = viewModel,
                                 focoInicial = focoContenidoInicial,
                                 focoEnMenu = focoEnMenu,
+                                idCanalFocoRetorno = idCanalRetornoBuscar,
+                                onFocoRetornoConsumido = { idCanalRetornoBuscar = null },
                                 onClickCanalEnVivo = { canal ->
                                     context.startActivity(ReproductorActivity.intent(context, canal.login))
+                                },
+                                onClickCanalDesconectado = { canal ->
+                                    idCanalRetornoBuscar = canal.id
+                                    destinoCanal = DestinoCanal(idCanal = canal.id)
                                 },
                                 onClickCategoria = { categoria ->
                                     categoriaPendienteExplorar = categoria
@@ -251,6 +308,7 @@ fun AppPurpura(
                                     solicitudFocoContenido++
                                 },
                             )
+                        }
                         }
                     }
                 }

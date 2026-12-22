@@ -44,6 +44,7 @@ sealed interface ResultadoValidacion {
         val login: String,
         val userId: String,
         val expiraEnSeg: Int,
+        val scopes: List<String> = emptyList(),
     ) : ResultadoValidacion
 
     data object Invalido : ResultadoValidacion
@@ -72,6 +73,7 @@ internal data class RespuestaValidacionDto(
     @SerialName("login") val login: String? = null,
     @SerialName("user_id") val userId: String? = null,
     @SerialName("expires_in") val expiresIn: Int = 0,
+    @SerialName("scopes") val scopes: List<String>? = null,
 )
 
 @Serializable

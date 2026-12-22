@@ -16,9 +16,26 @@ sealed interface EstadoSesion {
     data class Conectado(
         val login: String,
         val userId: String,
+        val puedeEscribir: Boolean = false,
     ) : EstadoSesion
 
     data class Error(
         val mensaje: String,
     ) : EstadoSesion
+}
+
+sealed interface EstadoAmpliacion {
+    data object Inactiva : EstadoAmpliacion
+
+    data class EsperandoAprobacion(
+        val codigoUsuario: String,
+        val urlVerificacion: String,
+        val expiraEnSeg: Int,
+    ) : EstadoAmpliacion
+
+    data class Error(
+        val mensaje: String,
+    ) : EstadoAmpliacion
+
+    data object Concedida : EstadoAmpliacion
 }

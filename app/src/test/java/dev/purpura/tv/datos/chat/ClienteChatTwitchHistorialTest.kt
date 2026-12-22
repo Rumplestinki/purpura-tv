@@ -103,19 +103,40 @@ class ClienteChatTwitchHistorialTest {
     }
 
     @Test
-    fun siElHistorialFallaElChatSigueConMensajesEnDirecto() = runTest(timeout = 20.seconds) {
+    fun siElHistorialFallaEmiteHistorialVacioYElChatSigueEnDirecto() = runTest(timeout = 20.seconds) {
         servidorHistorial.enqueue(MockResponse(code = 500, body = "fallo"))
         encolarSocket { it.send(roomState); it.send(lineaViva) }
 
         val eventos = cliente().mensajes("canalprueba")
-            .transformWhile { emit(it); it !is EventoChat.Mensaje }
+            .transformWhile { emit(it); !(it is EventoChat.Mensaje) }
             .toList()
+        val historial = eventos.filterIsInstance<EventoChat.Historial>().firstOrNull()
 
         assertEquals(EventoChat.Conectando, eventos.first())
         val mensaje = eventos.last() as EventoChat.Mensaje
         assertEquals("id-vivo-1", mensaje.mensaje.id)
         assertFalse(mensaje.mensaje.esHistorico)
-        assertTrue(eventos.none { it is EventoChat.Historial })
+        assertTrue(historial == null || historial.mensajes.isEmpty())
+    }
+
+    @Test
+    fun siElHistorialFallaSeEmiteHistorialVacio() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 500, body = "fallo"))
+        encolarSocket { it.send(roomState) }
+
+        val evento = cliente().mensajes("canalprueba").first { it is EventoChat.Historial } as EventoChat.Historial
+
+        assertTrue(evento.mensajes.isEmpty())
+    }
+
+    @Test
+    fun canalSinMensajesEmiteHistorialVacio() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 200, body = """{"messages":[],"error":null}"""))
+        encolarSocket { it.send(roomState) }
+
+        val evento = cliente().mensajes("canalprueba").first { it is EventoChat.Historial } as EventoChat.Historial
+
+        assertTrue(evento.mensajes.isEmpty())
     }
 
     @Test
@@ -139,14 +160,13 @@ class ClienteChatTwitchHistorialTest {
     }
 
     @Test
-    fun conPreferenciaApagadaNoHayPeticionNiEvento() = runTest(timeout = 20.seconds) {
-        encolarSocket { it.send(roomState); it.send(lineaViva) }
+    fun conPreferenciaApagadaNoHayPeticionPeroSiHistorialVacio() = runTest(timeout = 20.seconds) {
+        encolarSocket { it.send(roomState) }
 
-        val eventos = cliente(activado = { false }).mensajes("canalprueba")
-            .transformWhile { emit(it); it !is EventoChat.Mensaje }
-            .toList()
+        val evento = cliente(activado = { false }).mensajes("canalprueba")
+            .first { it is EventoChat.Historial } as EventoChat.Historial
 
-        assertTrue(eventos.none { it is EventoChat.Historial })
+        assertTrue(evento.mensajes.isEmpty())
         assertEquals(0, servidorHistorial.requestCount)
     }
 }

@@ -177,4 +177,17 @@ class ViewModelChatHistorialTest {
 
         assertEquals(listOf("nuevo"), mensajesDe(vm.estado.value).map { it.id })
     }
+
+    @Test
+    fun historialVacioNoCambiaNadaYDejaDeEsperar() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(msg("v1")))
+        e.flujo.emit(EventoChat.Historial(emptyList()))
+        e.flujo.emit(EventoChat.Borrado(idMensaje = "zz", usuario = null))
+        e.flujo.emit(EventoChat.Historial(listOf(hist("tarde"))))
+        advanceUntilIdle()
+
+        assertEquals(listOf("v1"), mensajesDe(e.vm.estado.value).map { it.id })
+    }
 }

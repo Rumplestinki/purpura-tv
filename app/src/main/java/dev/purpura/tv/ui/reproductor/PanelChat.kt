@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -59,6 +58,7 @@ private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
 private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
 private val ColorMensajeTexto = Color(0xFFF2F2F2)
 
+internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
 private const val LUMINANCIA_MINIMA = 0.35f
 private const val LUMINANCIA_OBJETIVO = 0.50f
 private const val FACTOR_ALTO_EMOTE = 1.6f
@@ -254,16 +254,42 @@ private fun ListaMensajesChat(
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
         modifier = modifier.focusProperties { canFocus = false },
     ) {
-        items(
-            items = mensajesInvertidos,
-            key = { it.id },
-        ) { mensaje ->
-            FilaMensajeChat(
-                mensaje = mensaje,
-                tamanoFuente = tamanoFuente,
-            )
+        val hayDirecto = mensajes.any { !it.esHistorico }
+        var separadorPuesto = false
+        for (mensaje in mensajesInvertidos) {
+            if (hayDirecto && mensaje.esHistorico && !separadorPuesto) {
+                separadorPuesto = true
+                item(key = CLAVE_SEPARADOR_HISTORIAL) {
+                    SeparadorMensajesAnteriores(tamanoFuente = tamanoFuente)
+                }
+            }
+            item(key = mensaje.id) {
+                FilaMensajeChat(
+                    mensaje = mensaje,
+                    tamanoFuente = tamanoFuente,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun SeparadorMensajesAnteriores(
+    tamanoFuente: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = stringResource(R.string.chat_mensajes_anteriores),
+        fontSize = tamanoFuente * 0.8f,
+        lineHeight = tamanoFuente * 1.1f,
+        color = ColorEstadoChat,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+    )
 }
 
 @Composable

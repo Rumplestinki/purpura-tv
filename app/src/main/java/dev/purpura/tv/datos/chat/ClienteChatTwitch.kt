@@ -293,7 +293,11 @@ class ClienteChatTwitch(
         } catch (_: Exception) {
             emptyList()
         }
-        if (lineas.isEmpty()) return
+        if (lineas.isEmpty()) {
+            // Se avisa igualmente para que el ViewModel deje de esperar el historial
+            send(EventoChat.Historial(emptyList()))
+            return
+        }
 
         withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
             primerIntentoEmotesCanal.await()
@@ -309,7 +313,7 @@ class ClienteChatTwitch(
                 null
             }
         }
-        if (mensajes.isNotEmpty()) send(EventoChat.Historial(mensajes))
+        send(EventoChat.Historial(mensajes))
     }
 
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =

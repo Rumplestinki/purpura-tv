@@ -55,8 +55,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
@@ -64,6 +62,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -73,7 +72,6 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
-import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 private val FondoTarjetaCategoria = Color(0xFF0A0A0D)
 
@@ -165,9 +163,11 @@ fun PantallaExplorar(
         }
 
         EstadoExplorar.SinSesion -> {
-            PantallaEstadoAccionExplorar(
-                mensaje = stringResource(R.string.explorar_sin_sesion),
-                textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_nav_explorar,
+                titulo = stringResource(R.string.explorar_sin_sesion_titulo),
+                descripcion = stringResource(R.string.explorar_sin_sesion_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier,
@@ -175,9 +175,11 @@ fun PantallaExplorar(
         }
 
         EstadoExplorar.SesionCaducada -> {
-            PantallaEstadoAccionExplorar(
-                mensaje = stringResource(R.string.explorar_sesion_caducada),
-                textoBoton = stringResource(R.string.explorar_ir_a_ajustes),
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_estado_aviso,
+                titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+                descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+                textoBoton = stringResource(R.string.estado_iniciar_sesion),
                 focoBoton = focoInicial,
                 onClickBoton = onIrAAjustes,
                 modifier = modifier,
@@ -185,8 +187,9 @@ fun PantallaExplorar(
         }
 
         is EstadoExplorar.Error -> {
-            PantallaEstadoAccionExplorar(
-                mensaje = estado.mensaje,
+            EstadoConAccion(
+                iconoRes = R.drawable.ic_estado_aviso,
+                titulo = estado.mensaje,
                 textoBoton = stringResource(R.string.explorar_reintentar),
                 focoBoton = focoInicial,
                 onClickBoton = onReintentar,
@@ -457,50 +460,6 @@ fun TarjetaCategoria(
 
 internal fun obtenerInicialCategoria(nombre: String): String =
     nombre.trim().firstOrNull()?.uppercase() ?: "?"
-
-@Composable
-internal fun PantallaEstadoAccionExplorar(
-    mensaje: String,
-    textoBoton: String,
-    focoBoton: FocusRequester,
-    onClickBoton: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled)
-            .padding(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            dimensiones.espaciadoSecciones,
-            Alignment.CenterVertically,
-        ),
-    ) {
-        Text(
-            text = mensaje,
-            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-            color = TextoClaro,
-            textAlign = TextAlign.Center,
-        )
-        Button(
-            onClick = onClickBoton,
-            modifier = Modifier.focusRequester(focoBoton),
-            colors = ButtonDefaults.colors(
-                containerColor = SuperficieOscura,
-                contentColor = TextoClaro,
-                focusedContainerColor = AcentoPurpura,
-                focusedContentColor = TextoSobreAcento,
-            ),
-        ) {
-            Text(text = textoBoton)
-        }
-    }
-}
 
 @Composable
 internal fun IndicadorCargaExplorar(

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +35,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,12 +50,60 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.AcentoPurpura
+import dev.purpura.tv.ui.theme.AcentoTenue
+import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoSecundario
 import kotlinx.coroutines.launch
+
+enum class EstadoPantallaInicio {
+    CARGANDO,
+    BIENVENIDA,
+    VACIO_CON_SESION,
+    CONTENIDO,
+}
+
+fun resolverEstadoPantallaInicio(
+    filas: FilasInicio,
+    estadoDirectos: EstadoSiguiendo,
+    estadoSesion: EstadoSesion? = null,
+): EstadoPantallaInicio {
+    if (!filas.estaVacio) return EstadoPantallaInicio.CONTENIDO
+    if (estadoSesion is EstadoSesion.Restaurando) return EstadoPantallaInicio.CARGANDO
+    if (estadoDirectos is EstadoSiguiendo.Cargando) return EstadoPantallaInicio.CARGANDO
+    if (estadoSesion != null) {
+        return when (estadoSesion) {
+            is EstadoSesion.Conectado -> if (estadoDirectos is EstadoSiguiendo.SesionCaducada) {
+                EstadoPantallaInicio.BIENVENIDA
+            } else {
+                EstadoPantallaInicio.VACIO_CON_SESION
+            }
+
+            EstadoSesion.Restaurando -> EstadoPantallaInicio.CARGANDO
+            is EstadoSesion.SinSesion,
+            is EstadoSesion.EsperandoAprobacion,
+            is EstadoSesion.Error,
+            -> EstadoPantallaInicio.BIENVENIDA
+        }
+    }
+    return when (estadoDirectos) {
+        EstadoSiguiendo.Cargando -> EstadoPantallaInicio.CARGANDO
+        EstadoSiguiendo.SinSesion,
+        EstadoSiguiendo.SesionCaducada,
+        -> EstadoPantallaInicio.BIENVENIDA
+
+        is EstadoSiguiendo.Listo,
+        is EstadoSiguiendo.Error,
+        -> EstadoPantallaInicio.VACIO_CON_SESION
+    }
+}
 
 @Composable
 internal fun ContenedorFilaInicio(
@@ -223,6 +276,114 @@ internal fun EstadoVacioInicio(
                 text = stringResource(R.string.inicio_boton_explorar_directos),
                 style = MaterialTheme.typography.labelLarge.escalar(dimensiones.escalaTitulos),
             )
+        }
+    }
+}
+
+@Composable
+internal fun EstadoBienvenidaInicio(
+    focoBoton: FocusRequester,
+    onIniciarSesion: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimensiones = LocalDimensionesPantalla.current
+    val tamanoCirculo = (80f * dimensiones.escalaTitulos).dp.coerceIn(60.dp, 96.dp)
+    val tamanoLogo = tamanoCirculo * 1.12f
+
+    EstadoConAccion(
+        titulo = stringResource(R.string.bienvenida_titulo),
+        descripcion = stringResource(R.string.bienvenida_descripcion),
+        textoBoton = stringResource(R.string.estado_iniciar_sesion),
+        focoBoton = focoBoton,
+        onClickBoton = onIniciarSesion,
+        modifier = modifier,
+        encabezado = {
+            Box(
+                modifier = Modifier
+                    .size(tamanoCirculo)
+                    .background(AcentoTenue, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(tamanoLogo),
+                )
+            }
+        },
+    )
+}
+
+@Preview(
+    name = "Bienvenida 1080p",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewBienvenidaInicio1080p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            EstadoBienvenidaInicio(
+                focoBoton = remember { FocusRequester() },
+                onIniciarSesion = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Bienvenida 720p fontScale 1.3",
+    widthDp = 640,
+    heightDp = 360,
+    fontScale = 1.3f,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewBienvenidaInicio720p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            EstadoBienvenidaInicio(
+                focoBoton = remember { FocusRequester() },
+                onIniciarSesion = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Inicio vacío con sesión 1080p",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewEstadoVacioInicio1080p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            EstadoVacioInicio(
+                focoBoton = remember { FocusRequester() },
+                onExplorarDirectos = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Inicio cargando 1080p",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun PreviewEstadoCargaInicio1080p() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            EstadoCargaInicio()
         }
     }
 }

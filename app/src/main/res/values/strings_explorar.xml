@@ -3,9 +3,8 @@
     <string name="explorar_titulo">Explorar</string>
     <string name="explorar_cargando">Cargando categorías</string>
     <string name="explorar_cargando_mas">Cargando más categorías</string>
-    <string name="explorar_sin_sesion">Inicia sesión en Ajustes para explorar categorías</string>
-    <string name="explorar_sesion_caducada">Tu sesión caducó, vuelve a iniciarla en Ajustes</string>
-    <string name="explorar_ir_a_ajustes">Ir a Ajustes</string>
+    <string name="explorar_sin_sesion_titulo">Explora categorías y directos</string>
+    <string name="explorar_sin_sesion_descripcion">Inicia sesión con Twitch para descubrir qué se está emitiendo.</string>
     <string name="explorar_reintentar">Reintentar</string>
     <string name="explorar_vacio">No hay categorías disponibles en este momento</string>
     <string name="explorar_error_generico">No se pudieron cargar las categorías. Inténtalo de nuevo.</string>

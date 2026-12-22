@@ -245,6 +245,7 @@ fun AppPurpura(
                             PantallaInicio(
                                 almacenProgreso = almacenProgreso,
                                 siguiendoViewModel = siguiendoViewModel,
+                                gestorSesion = app.gestorSesion,
                                 focoInicial = focoContenidoInicial,
                                 focoEnMenu = focoEnMenu,
                                 solicitarFocoAlIniciar = false,
@@ -266,6 +267,11 @@ fun AppPurpura(
                                 },
                                 onExplorarDirectos = {
                                     estadoNavegacion.ir(Destino.Explorar)
+                                    destinoActual = estadoNavegacion.destinoActual
+                                    solicitudFocoContenido++
+                                },
+                                onIrAAjustes = {
+                                    estadoNavegacion.ir(Destino.Ajustes)
                                     destinoActual = estadoNavegacion.destinoActual
                                     solicitudFocoContenido++
                                 },

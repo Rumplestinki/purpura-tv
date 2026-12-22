@@ -6,4 +6,7 @@
         <item quantity="other">%1$s y %2$d más están en directo</item>
     </plurals>
     <string name="aviso_directo_ayuda_ok">Mantén OK para verlo</string>
+    <string name="avisos_ajustes_seccion">Avisos</string>
+    <string name="avisos_directo_titulo">Avisar cuando un canal empieza</string>
+    <string name="avisos_directo_descripcion">Muestra una tarjeta cuando un canal que sigues entra en directo, con la app abierta.</string>
 </resources>

@@ -99,6 +99,10 @@ class ViewModelChat(
     private var trabajoChat: Job? = null
     private var mensajesActuales: List<MensajeChat> = emptyList()
     private var contadorIdLocal: Long = 0L
+    private var historialRecibido = false
+    private var chatVaciadoAntesDelHistorial = false
+    private val idsBorradosAntesDelHistorial = HashSet<String>()
+    private val usuariosBorradosAntesDelHistorial = HashSet<String>()
 
     fun conectar(canalLogin: String) {
         val canal = canalLogin.trim().removePrefix("#").lowercase()
@@ -108,10 +112,15 @@ class ViewModelChat(
         canalActual = canal
         trabajoChat?.cancel()
         mensajesActuales = emptyList()
+        historialRecibido = false
+        chatVaciadoAntesDelHistorial = false
+        idsBorradosAntesDelHistorial.clear()
+        usuariosBorradosAntesDelHistorial.clear()
         _estado.value = EstadoChat.Conectando
 
         trabajoChat = viewModelScope.launch {
             fuenteEventos(canal).collect { evento ->
+                if (evento is EventoChat.Historial && canal != canalActual) return@collect
                 procesarEvento(evento)
             }
         }
@@ -179,15 +188,14 @@ class ViewModelChat(
                 _estado.value = EstadoChat.Conectado(mensajes = mensajesActuales)
             }
 
+            is EventoChat.Historial -> aplicarHistorial(evento.mensajes)
+
             is EventoChat.Borrado -> {
+                recordarBorradoSiFaltaHistorial(evento)
                 val actualizados = aplicarBorrado(mensajesActuales, evento)
                 if (actualizados !== mensajesActuales) {
                     mensajesActuales = actualizados
-                    _estado.value = when (val estadoPrevio = _estado.value) {
-                        is EstadoChat.Reconectando -> estadoPrevio.copy(mensajes = mensajesActuales)
-                        is EstadoChat.Conectado -> EstadoChat.Conectado(mensajes = mensajesActuales)
-                        EstadoChat.Conectando -> EstadoChat.Conectando
-                    }
+                    publicarMensajesSinCambiarConexion()
                 }
             }
 
@@ -198,6 +206,47 @@ class ViewModelChat(
                 )
             }
         }
+    }
+
+    private fun publicarMensajesSinCambiarConexion() {
+        _estado.value = when (val estadoPrevio = _estado.value) {
+            is EstadoChat.Reconectando -> estadoPrevio.copy(mensajes = mensajesActuales)
+            is EstadoChat.Conectado -> EstadoChat.Conectado(mensajes = mensajesActuales)
+            EstadoChat.Conectando -> EstadoChat.Conectando
+        }
+    }
+
+    private fun recordarBorradoSiFaltaHistorial(borrado: EventoChat.Borrado) {
+        if (historialRecibido) return
+        val id = borrado.idMensaje?.takeIf { it.isNotBlank() }
+        val usuario = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            id != null -> idsBorradosAntesDelHistorial.add(id)
+            usuario != null -> usuariosBorradosAntesDelHistorial.add(usuario.lowercase())
+            else -> chatVaciadoAntesDelHistorial = true
+        }
+    }
+
+    private fun aplicarHistorial(historial: List<MensajeChat>) {
+        if (historialRecibido) return
+        historialRecibido = true
+        val vaciado = chatVaciadoAntesDelHistorial
+        val idsVistos = mensajesActuales.mapTo(HashSet()) { it.id }
+        val previos = if (vaciado) {
+            emptyList()
+        } else {
+            historial.filter { mensaje ->
+                mensaje.id.isNotBlank() &&
+                    mensaje.id !in idsBorradosAntesDelHistorial &&
+                    mensaje.usuario.lowercase() !in usuariosBorradosAntesDelHistorial &&
+                    idsVistos.add(mensaje.id)
+            }
+        }
+        idsBorradosAntesDelHistorial.clear()
+        usuariosBorradosAntesDelHistorial.clear()
+        if (previos.isEmpty()) return
+        mensajesActuales = (previos + mensajesActuales).takeLast(maxMensajes)
+        publicarMensajesSinCambiarConexion()
     }
 
     private fun normalizarId(mensaje: MensajeChat): MensajeChat {

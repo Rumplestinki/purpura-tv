@@ -1,0 +1,152 @@
+package dev.purpura.tv.datos.chat
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ClienteChatTwitchHistorialTest {
+
+    private lateinit var servidorIrc: MockWebServer
+    private lateinit var servidorEmotes: MockWebServer
+    private lateinit var servidorHistorial: MockWebServer
+    private lateinit var http: OkHttpClient
+
+    @Before
+    fun preparar() {
+        servidorIrc = MockWebServer().also { it.start() }
+        servidorEmotes = MockWebServer().also { it.start() }
+        servidorHistorial = MockWebServer().also { it.start() }
+        servidorEmotes.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) =
+                MockResponse(code = 404, body = "sin emotes")
+        }
+        http = OkHttpClient()
+    }
+
+    @After
+    fun limpiar() {
+        http.dispatcher.executorService.shutdown()
+        http.connectionPool.evictAll()
+        servidorIrc.close()
+        servidorEmotes.close()
+        servidorHistorial.close()
+    }
+
+    private val roomState = "@room-id=555 :tmi.twitch.tv ROOMSTATE #canalprueba"
+    private val lineaViva =
+        "@badge-info=;badges=;color=#0000FF;display-name=Vivo;emotes=;id=id-vivo-1;room-id=555;" +
+            "tmi-sent-ts=1700000009000;user-id=99 :vivo!vivo@vivo.tmi.twitch.tv PRIVMSG #canalprueba :en directo"
+
+    private fun encolarSocket(alAbrir: (WebSocket) -> Unit) {
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) = alAbrir(webSocket)
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(code, reason)
+                    }
+                })
+                .build(),
+        )
+    }
+
+    private fun cliente(activado: () -> Boolean = { true }) = ClienteChatTwitch(
+        cliente = http,
+        credenciales = { null },
+        emotes = ProveedorEmotes(
+            cliente = http,
+            urlBase7Tv = servidorEmotes.url("/7tv").toString(),
+            urlBaseBttv = servidorEmotes.url("/bttv").toString(),
+            urlBaseFfz = servidorEmotes.url("/ffz").toString(),
+        ),
+        historial = HistorialChat(
+            cliente = http,
+            activado = activado,
+            urlBase = servidorHistorial.url("/api/v2/recent-messages").toString(),
+        ),
+        urlIrc = servidorIrc.url("/").toString().replaceFirst("http://", "ws://"),
+    )
+
+    private fun cuerpoHistorial(): String =
+        checkNotNull(javaClass.classLoader.getResource("chat/historial.json")).readText()
+
+    @Test
+    fun entregaElHistorialComoEventoConMensajesHistoricos() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 200, body = cuerpoHistorial()))
+        encolarSocket { it.send(roomState) }
+
+        val evento = cliente().mensajes("CanalPrueba").first { it is EventoChat.Historial } as EventoChat.Historial
+
+        assertEquals(listOf("id-hist-1", "id-hist-2"), evento.mensajes.map { it.id })
+        assertTrue(evento.mensajes.all { it.esHistorico })
+        val peticion = servidorHistorial.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull(peticion)
+        assertEquals("/api/v2/recent-messages/canalprueba", peticion!!.url.encodedPath)
+    }
+
+    @Test
+    fun siElHistorialFallaElChatSigueConMensajesEnDirecto() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 500, body = "fallo"))
+        encolarSocket { it.send(roomState); it.send(lineaViva) }
+
+        val eventos = cliente().mensajes("canalprueba")
+            .transformWhile { emit(it); it !is EventoChat.Mensaje }
+            .toList()
+
+        assertEquals(EventoChat.Conectando, eventos.first())
+        val mensaje = eventos.last() as EventoChat.Mensaje
+        assertEquals("id-vivo-1", mensaje.mensaje.id)
+        assertFalse(mensaje.mensaje.esHistorico)
+        assertTrue(eventos.none { it is EventoChat.Historial })
+    }
+
+    @Test
+    fun noRepiteLaPeticionAlReconectar() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 200, body = cuerpoHistorial()))
+        encolarSocket { it.send(roomState); it.close(1000, "fin") }
+        encolarSocket { it.send(roomState) }
+
+        var conectados = 0
+        val eventos = cliente().mensajes("canalprueba")
+            .transformWhile {
+                emit(it)
+                if (it == EventoChat.Conectado) conectados++
+                conectados < 2
+            }
+            .toList()
+
+        assertEquals(2, eventos.count { it == EventoChat.Conectado })
+        assertNotNull(servidorHistorial.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals(1, servidorHistorial.requestCount)
+    }
+
+    @Test
+    fun conPreferenciaApagadaNoHayPeticionNiEvento() = runTest(timeout = 20.seconds) {
+        encolarSocket { it.send(roomState); it.send(lineaViva) }
+
+        val eventos = cliente(activado = { false }).mensajes("canalprueba")
+            .transformWhile { emit(it); it !is EventoChat.Mensaje }
+            .toList()
+
+        assertTrue(eventos.none { it is EventoChat.Historial })
+        assertEquals(0, servidorHistorial.requestCount)
+    }
+}

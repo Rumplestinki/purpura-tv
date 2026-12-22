@@ -12,6 +12,8 @@ import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.CredencialesChat
+import dev.purpura.tv.datos.chat.HistorialChat
+import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
@@ -35,6 +37,9 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var proveedorEmotes: ProveedorEmotes
+        private set
+
+    lateinit var preferenciaHistorialChat: PreferenciaHistorialChat
         private set
 
     lateinit var clienteChatTwitch: ClienteChatTwitch
@@ -68,6 +73,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         proveedorEmotes = ProveedorEmotes(
             cliente = ClienteHttp.instancia,
         )
+        preferenciaHistorialChat = PreferenciaHistorialChat(this)
         clienteChatTwitch = ClienteChatTwitch(
             cliente = ClienteHttp.instancia,
             credenciales = {
@@ -84,6 +90,10 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
                 }
             },
             emotes = proveedorEmotes,
+            historial = HistorialChat(
+                cliente = ClienteHttp.instancia,
+                activado = preferenciaHistorialChat::activado,
+            ),
         )
         scopeApp.launch {
             gestorSesion.restaurar()

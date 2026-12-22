@@ -99,6 +99,7 @@ fun PantallaAjustes(
         onCancelarInicio = { gestorSesion.cancelarInicio() },
         onCerrarSesion = { gestorSesion.cerrarSesion() },
         onReintentar = { gestorSesion.iniciarSesion() },
+        onReintentarConexion = { gestorSesion.reintentarConexion() },
         apariencia = apariencia,
         onSeleccionarAcento = almacenApariencia::guardarAcento,
         onCambiarFondoOled = almacenApariencia::guardarFondoNegroOled,
@@ -125,6 +126,7 @@ fun ContenidoAjustes(
     onCancelarInicio: () -> Unit,
     onCerrarSesion: () -> Unit,
     onReintentar: () -> Unit,
+    onReintentarConexion: () -> Unit = {},
     apariencia: EstadoApariencia = EstadoApariencia(),
     onSeleccionarAcento: (AcentoApp) -> Unit = {},
     onCambiarFondoOled: (Boolean) -> Unit = {},
@@ -330,6 +332,15 @@ fun ContenidoAjustes(
                                 is EstadoSesion.Conectado -> SeccionConectado(
                                     login = estado.login,
                                     onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
+                                    focoCuenta = focoCuenta,
+                                    focoAbajo = focoColorElegido,
+                                    onEnfocado = registrarFocoCuenta,
+                                    onPosicionado = registrarPosicionCuenta,
+                                )
+
+                                EstadoSesion.SinConexion -> SeccionError(
+                                    mensaje = stringResource(R.string.sin_conexion_mensaje),
+                                    onReintentar = onReintentarConexion,
                                     focoCuenta = focoCuenta,
                                     focoAbajo = focoColorElegido,
                                     onEnfocado = registrarFocoCuenta,

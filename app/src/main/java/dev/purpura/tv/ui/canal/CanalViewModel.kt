@@ -25,6 +25,7 @@ class CanalViewModel internal constructor(
     private val listarVodsEnRepositorio: suspend (idCanal: String, cursor: String?) -> ResultadoListaCanal<Vod>,
     private val listarClipsEnRepositorio: suspend (idCanal: String, cursor: String?) -> ResultadoListaCanal<Clip>,
     private val listarProximosEnRepositorio: suspend (idCanal: String) -> ResultadoListaCanal<DirectoProgramado>,
+    private val reintentarConexion: () -> Unit = {},
 ) : ViewModel() {
 
     constructor(
@@ -38,6 +39,7 @@ class CanalViewModel internal constructor(
         listarVodsEnRepositorio = repositorio::listarVods,
         listarClipsEnRepositorio = repositorio::listarClips,
         listarProximosEnRepositorio = repositorio::listarProximos,
+        reintentarConexion = gestorSesion::reintentarConexion,
     )
 
     private val _estado = MutableStateFlow(
@@ -47,6 +49,7 @@ class CanalViewModel internal constructor(
                 is EstadoSesion.Conectado,
                 EstadoSesion.Restaurando,
                 -> EstadoPerfilCanal.Cargando
+                EstadoSesion.SinConexion -> EstadoPerfilCanal.Error(GestorSesion.MENSAJE_SIN_CONEXION)
                 is EstadoSesion.SinSesion,
                 is EstadoSesion.EsperandoAprobacion,
                 is EstadoSesion.Error,
@@ -80,7 +83,9 @@ class CanalViewModel internal constructor(
 
     fun reintentar() {
         if (estadoSesion.value !is EstadoSesion.Conectado) {
-            if (estadoSesion.value !is EstadoSesion.Restaurando) {
+            if (estadoSesion.value is EstadoSesion.SinConexion) {
+                reintentarConexion()
+            } else if (estadoSesion.value !is EstadoSesion.Restaurando) {
                 _estado.update { it.copy(perfil = EstadoPerfilCanal.SinSesion) }
             }
             return
@@ -261,6 +266,7 @@ class CanalViewModel internal constructor(
                     iniciarCargaCompleta()
                 }
             }
+            EstadoSesion.SinConexion -> manejarSinConexion()
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
             is EstadoSesion.Error,
@@ -283,6 +289,42 @@ class CanalViewModel internal constructor(
             }
         }
     }
+
+    // Sin red no se borra lo cargado: solo se cierran las cargas a medias.
+    private fun manejarSinConexion() {
+        trabajoCargaInicial?.cancel()
+        trabajoPaginacionVods?.cancel()
+        trabajoPaginacionClips?.cancel()
+        trabajoProximos?.cancel()
+        cursoresVodsPedidos.clear()
+        cursoresClipsPedidos.clear()
+        val actual = _estado.value
+        if (actual.perfil !is EstadoPerfilCanal.Cargado) {
+            cargaInicialIniciada = false
+            _estado.update {
+                it.copy(
+                    perfil = EstadoPerfilCanal.Error(GestorSesion.MENSAJE_SIN_CONEXION),
+                    vods = EstadoListaCanal.Cargando,
+                    clips = EstadoListaCanal.Cargando,
+                    proximos = EstadoListaCanal.Cargando,
+                )
+            }
+            return
+        }
+        // Con perfil cargado, si quedó algo a medias se recarga todo al volver la red.
+        if (actual.vods is EstadoListaCanal.Cargando ||
+            actual.clips is EstadoListaCanal.Cargando ||
+            actual.proximos is EstadoListaCanal.Cargando
+        ) {
+            cargaInicialIniciada = false
+        }
+        _estado.update {
+            it.copy(vods = sinCargandoMas(it.vods), clips = sinCargandoMas(it.clips))
+        }
+    }
+
+    private fun <T> sinCargandoMas(lista: EstadoListaCanal<T>): EstadoListaCanal<T> =
+        if (lista is EstadoListaCanal.Lista && lista.cargandoMas) lista.copy(cargandoMas = false) else lista
 
     private fun iniciarCargaCompleta() {
         cargaInicialIniciada = true

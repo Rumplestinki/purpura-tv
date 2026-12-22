@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.buscar
 
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.busqueda.ResultadoBusqueda
 import dev.purpura.tv.datos.helix.CanalBusqueda
 import dev.purpura.tv.datos.helix.Categoria
@@ -302,5 +303,54 @@ class BuscarViewModelTest {
         override fun guardar(recientes: List<String>) {
             datos = recientes
         }
+    }
+
+    @Test
+    fun sinConexionDaErrorNoSinSesionYAlConectarBusca() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
+        var reintentos = 0
+        val viewModel = BuscarViewModel(
+            estadoSesion = sesion,
+            buscarEnRepositorio = {
+                ResultadoBusqueda.Ok(canales = listOf(canal("1", "ibai", enVivo = true)), categorias = emptyList())
+            },
+            almacenRecientes = AlmacenRecientesMemoria(),
+            reintentarConexion = { reintentos++ },
+        )
+        runCurrent()
+
+        viewModel.actualizarConsulta("ibai")
+        runCurrent()
+        assertEquals(EstadoBusqueda.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.estado.value)
+
+        viewModel.reintentar()
+        assertEquals(1, reintentos)
+
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertTrue(viewModel.estado.value is EstadoBusqueda.Resultados)
+    }
+
+    @Test
+    fun sinConexionNoBorraLosResultadosQueYaEstabanEnPantalla() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
+        val viewModel = BuscarViewModel(
+            estadoSesion = sesion,
+            buscarEnRepositorio = {
+                ResultadoBusqueda.Ok(canales = listOf(canal("1", "ibai", enVivo = true)), categorias = emptyList())
+            },
+            almacenRecientes = AlmacenRecientesMemoria(),
+        )
+        runCurrent()
+        viewModel.actualizarConsulta("ibai")
+        advanceTimeBy(500)
+        runCurrent()
+        val antes = viewModel.estado.value
+        assertTrue(antes is EstadoBusqueda.Resultados)
+
+        sesion.value = EstadoSesion.SinConexion
+        runCurrent()
+
+        assertEquals(antes, viewModel.estado.value)
     }
 }

@@ -20,6 +20,7 @@ class ExplorarViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
     private val cargarCategorias: suspend (cursor: String?) -> ResultadoExplorar<PaginaCategorias>,
     private val cargarDirectosCategoria: suspend (idCategoria: String, cursor: String?) -> ResultadoExplorar<PaginaDirectos>,
+    private val reintentarConexion: () -> Unit = {},
 ) : ViewModel() {
 
     constructor(
@@ -29,6 +30,7 @@ class ExplorarViewModel internal constructor(
         estadoSesion = gestorSesion.estado,
         cargarCategorias = repositorio::categoriasTop,
         cargarDirectosCategoria = repositorio::directosPorCategoria,
+        reintentarConexion = gestorSesion::reintentarConexion,
     )
 
     private val _estado = MutableStateFlow<EstadoExplorar>(EstadoExplorar.Cargando)
@@ -74,6 +76,8 @@ class ExplorarViewModel internal constructor(
         val sesion = estadoSesion.value
         if (sesion is EstadoSesion.Conectado) {
             solicitarPrimeraPaginaCategorias(userId = sesion.userId)
+        } else if (sesion is EstadoSesion.SinConexion) {
+            reintentarConexion()
         } else {
             _estado.value = EstadoExplorar.SinSesion
         }
@@ -166,6 +170,8 @@ class ExplorarViewModel internal constructor(
         val sesion = estadoSesion.value
         if (sesion is EstadoSesion.Conectado) {
             solicitarPrimeraPaginaDirectos(categoria.id)
+        } else if (sesion is EstadoSesion.SinConexion) {
+            reintentarConexion()
         } else {
             _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
         }
@@ -249,6 +255,8 @@ class ExplorarViewModel internal constructor(
                 }
             }
 
+            EstadoSesion.SinConexion -> manejarSinConexion()
+
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
             is EstadoSesion.Error,
@@ -265,6 +273,30 @@ class ExplorarViewModel internal constructor(
                     _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
                 }
             }
+        }
+    }
+
+    // Sin red no se borra lo que ya hay en pantalla; solo se cierran las cargas a medias.
+    private fun manejarSinConexion() {
+        trabajoPaginacionCategorias?.cancel()
+        trabajoPaginacionDirectos?.cancel()
+        val categorias = _estado.value
+        if (categorias is EstadoExplorar.Listo) {
+            if (categorias.cargandoMas) _estado.value = categorias.copy(cargandoMas = false)
+        } else {
+            trabajoCategorias?.cancel()
+            userIdCargado = null
+            cursorCategorias = null
+            _estado.value = EstadoExplorar.Error(GestorSesion.MENSAJE_SIN_CONEXION)
+        }
+        if (_categoriaSeleccionada.value == null) return
+        val directos = _estadoCategoria.value
+        if (directos is EstadoCategoriaDirectos.Listo) {
+            if (directos.cargandoMas) _estadoCategoria.value = directos.copy(cargandoMas = false)
+        } else {
+            trabajoCategoriaDirectos?.cancel()
+            cursorDirectos = null
+            _estadoCategoria.value = EstadoCategoriaDirectos.Error(GestorSesion.MENSAJE_SIN_CONEXION)
         }
     }
 

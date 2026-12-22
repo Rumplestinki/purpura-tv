@@ -19,6 +19,9 @@ sealed interface EstadoSesion {
         val puedeEscribir: Boolean = false,
     ) : EstadoSesion
 
+    /** Hay sesión guardada pero Twitch no contesta; se sigue intentando solo. */
+    data object SinConexion : EstadoSesion
+
     data class Error(
         val mensaje: String,
     ) : EstadoSesion

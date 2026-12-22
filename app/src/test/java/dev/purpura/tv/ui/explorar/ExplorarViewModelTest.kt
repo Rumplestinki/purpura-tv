@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.explorar
 
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.explorar.ResultadoExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.helix.PaginaCategorias
@@ -213,4 +214,48 @@ class ExplorarViewModelTest {
         categoria = "Just Chatting",
         espectadores = espectadores,
     )
+
+    @Test
+    fun sinConexionDaErrorYNoSinSesionYAlConectarCarga() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
+        var reintentos = 0
+        val viewModel = ExplorarViewModel(
+            estadoSesion = sesion,
+            cargarCategorias = {
+                ResultadoExplorar.Ok(PaginaCategorias(listOf(categoria("1", "Just Chatting")), null))
+            },
+            cargarDirectosCategoria = { _, _ -> ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null)) },
+            reintentarConexion = { reintentos++ },
+        )
+        runCurrent()
+
+        assertEquals(EstadoExplorar.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.estado.value)
+
+        viewModel.reintentarCategorias()
+        assertEquals(1, reintentos)
+
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertTrue(viewModel.estado.value is EstadoExplorar.Listo)
+    }
+
+    @Test
+    fun sinConexionNoBorraLasCategoriasYaCargadas() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
+        val viewModel = ExplorarViewModel(
+            estadoSesion = sesion,
+            cargarCategorias = {
+                ResultadoExplorar.Ok(PaginaCategorias(listOf(categoria("1", "Just Chatting")), null))
+            },
+            cargarDirectosCategoria = { _, _ -> ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null)) },
+        )
+        runCurrent()
+        val antes = viewModel.estado.value
+
+        sesion.value = EstadoSesion.SinConexion
+        runCurrent()
+
+        assertEquals(antes, viewModel.estado.value)
+        assertTrue(antes is EstadoExplorar.Listo)
+    }
 }

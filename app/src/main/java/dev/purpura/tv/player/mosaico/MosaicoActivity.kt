@@ -94,6 +94,7 @@ class MosaicoActivity : ComponentActivity() {
                     onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
                     onAlternarSonido = ::alternarSonido,
                     onSiguientePosicion = ::rotarPosicionSecundarios,
+                    onAlternarChat = ::alternarChat,
                     onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
                     onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
                     onSeleccionarCalidadPrincipal = ::seleccionarCalidadPrincipal,
@@ -160,6 +161,8 @@ class MosaicoActivity : ComponentActivity() {
             canalesIniciales = extraerCanales(intent),
             posicionInicial = preferencias.leerPosicion(),
             calidadInicialSecundarios = calidadInicial,
+            chatVisibleInicial = preferencias.leerChatVisible(),
+            posicionInicialConChat = preferencias.leerPosicionConChat(),
             mensajeAvisoDegradacion = getString(R.string.mosaico_aviso_degradacion),
             crearAvisoBajadaCalidad = { nombre ->
                 getString(R.string.mosaico_aviso_bajada_calidad, nombre)
@@ -480,7 +483,15 @@ class MosaicoActivity : ComponentActivity() {
 
     private fun rotarPosicionSecundarios() {
         val nuevaPosicion = gestor.siguientePosicion()
-        preferencias.guardarPosicion(nuevaPosicion)
+        if (gestor.estado.value.chatVisible) {
+            preferencias.guardarPosicionConChat(nuevaPosicion)
+        } else {
+            preferencias.guardarPosicion(nuevaPosicion)
+        }
+    }
+
+    private fun alternarChat() {
+        preferencias.guardarChatVisible(gestor.alternarChat())
     }
 
     private fun seleccionarCalidadPrincipal(calidad: CalidadPrincipal) {

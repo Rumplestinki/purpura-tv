@@ -19,6 +19,26 @@ class PreferenciasMosaico(
             .apply()
     }
 
+    fun leerPosicionConChat(): PosicionSecundarios =
+        decodificarPosicion(
+            preferencias.getString(CLAVE_POSICION_CON_CHAT, null),
+            POSICION_CON_CHAT_POR_DEFECTO,
+        )
+
+    fun guardarPosicionConChat(posicion: PosicionSecundarios) {
+        preferencias.edit()
+            .putString(CLAVE_POSICION_CON_CHAT, codificarPosicion(posicion))
+            .apply()
+    }
+
+    fun leerChatVisible(): Boolean = preferencias.getBoolean(CLAVE_CHAT_VISIBLE, false)
+
+    fun guardarChatVisible(visible: Boolean) {
+        preferencias.edit()
+            .putBoolean(CLAVE_CHAT_VISIBLE, visible)
+            .apply()
+    }
+
     fun leerMaxEstable(): Int? {
         if (!preferencias.contains(CLAVE_MAX_ESTABLE)) return null
         val valor = preferencias.getInt(CLAVE_MAX_ESTABLE, -1)
@@ -58,6 +78,8 @@ class PreferenciasMosaico(
     companion object {
         const val NOMBRE_ARCHIVO = "purpura_mosaico"
         const val CLAVE_POSICION = "mosaico_posicion"
+        const val CLAVE_POSICION_CON_CHAT = "mosaico_posicion_con_chat"
+        const val CLAVE_CHAT_VISIBLE = "mosaico_chat_visible"
         const val CLAVE_MAX_ESTABLE = "mosaico_max_estable"
 
         fun codificarPosicion(posicion: PosicionSecundarios): String = when (posicion) {
@@ -67,13 +89,16 @@ class PreferenciasMosaico(
             PosicionSecundarios.Arriba -> "arriba"
         }
 
-        fun decodificarPosicion(valor: String?): PosicionSecundarios =
+        fun decodificarPosicion(
+            valor: String?,
+            porDefecto: PosicionSecundarios = PosicionSecundarios.Derecha,
+        ): PosicionSecundarios =
             when (valor?.trim()?.lowercase()) {
                 "derecha" -> PosicionSecundarios.Derecha
                 "abajo" -> PosicionSecundarios.Abajo
                 "izquierda" -> PosicionSecundarios.Izquierda
                 "arriba" -> PosicionSecundarios.Arriba
-                else -> PosicionSecundarios.Derecha
+                else -> porDefecto
             }
     }
 }

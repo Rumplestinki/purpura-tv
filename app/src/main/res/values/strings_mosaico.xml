@@ -32,6 +32,11 @@
     <string name="mosaico_opcion_sonido_activar_ayuda">OK para activar en este directo</string>
     <string name="mosaico_opcion_posicion">Posición de los demás: %1$s</string>
     <string name="mosaico_opcion_posicion_ayuda">OK para cambiar · Atrás para cerrar</string>
+    <string name="mosaico_opcion_chat_visible">Chat: visible</string>
+    <string name="mosaico_opcion_chat_oculto">Chat: oculto</string>
+    <string name="mosaico_opcion_chat_ocultar_ayuda">OK para ocultar el chat</string>
+    <string name="mosaico_opcion_chat_mostrar_ayuda">OK para ver el chat del directo con sonido</string>
+    <string name="mosaico_chat_encabezado">Chat · %1$s</string>
     <string name="mosaico_posicion_derecha">Derecha</string>
     <string name="mosaico_posicion_abajo">Abajo</string>
     <string name="mosaico_posicion_izquierda">Izquierda</string>

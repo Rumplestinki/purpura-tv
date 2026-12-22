@@ -2,7 +2,9 @@ package dev.purpura.tv.player.mosaico
 
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreferenciasMosaicoTest {
@@ -112,6 +114,52 @@ class PreferenciasMosaicoTest {
         preferencias.limpiarMaxEstable()
         assertNull(preferencias.leerMaxEstable())
         assertEquals(PosicionSecundarios.Abajo, preferencias.leerPosicion())
+    }
+
+
+    @Test
+    fun chatVisibleEsFalsoPorDefectoYSeGuarda() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        assertFalse(preferencias.leerChatVisible())
+
+        preferencias.guardarChatVisible(true)
+        assertTrue(preferencias.leerChatVisible())
+        assertTrue(prefs.getBoolean(PreferenciasMosaico.CLAVE_CHAT_VISIBLE, false))
+
+        preferencias.guardarChatVisible(false)
+        assertFalse(preferencias.leerChatVisible())
+    }
+
+    @Test
+    fun posicionConChatPorDefectoEsAbajoYSeGuardaAparteDeLaNormal() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        assertEquals(PosicionSecundarios.Abajo, preferencias.leerPosicionConChat())
+        assertEquals(PosicionSecundarios.Derecha, preferencias.leerPosicion())
+
+        preferencias.guardarPosicionConChat(PosicionSecundarios.Arriba)
+        assertEquals(PosicionSecundarios.Arriba, preferencias.leerPosicionConChat())
+        assertEquals(PosicionSecundarios.Derecha, preferencias.leerPosicion())
+
+        preferencias.guardarPosicion(PosicionSecundarios.Izquierda)
+        assertEquals(PosicionSecundarios.Arriba, preferencias.leerPosicionConChat())
+        assertEquals(PosicionSecundarios.Izquierda, preferencias.leerPosicion())
+        assertEquals(
+            PreferenciasMosaico.codificarPosicion(PosicionSecundarios.Arriba),
+            prefs.getString(PreferenciasMosaico.CLAVE_POSICION_CON_CHAT, null),
+        )
+    }
+
+    @Test
+    fun posicionConChatInvalidaVuelveAAbajo() {
+        val prefs = PreferenciasMemoria()
+        val preferencias = PreferenciasMosaico(prefs)
+
+        prefs.edit().putString(PreferenciasMosaico.CLAVE_POSICION_CON_CHAT, "diagonal").apply()
+        assertEquals(PosicionSecundarios.Abajo, preferencias.leerPosicionConChat())
     }
 
     private class PreferenciasMemoria : SharedPreferences {

@@ -10,6 +10,8 @@ class GestorMosaico(
     canalesIniciales: List<CanalMosaico>,
     posicionInicial: PosicionSecundarios = PosicionSecundarios.Derecha,
     calidadInicialSecundarios: CalidadSecundario = CalidadSecundario.POR_DEFECTO,
+    chatVisibleInicial: Boolean = false,
+    posicionInicialConChat: PosicionSecundarios = POSICION_CON_CHAT_POR_DEFECTO,
     private val mensajeAvisoDegradacion: String = MENSAJE_AVISO_DEGRADACION,
     private val crearAvisoBajadaCalidad: (String) -> String = { nombre ->
         String.format(FORMATO_AVISO_BAJADA_CALIDAD, nombre)
@@ -19,7 +21,11 @@ class GestorMosaico(
         calidadInicialSecundarios != CalidadSecundario.POR_DEFECTO
 
     private val _estado = MutableStateFlow(
-        construirEstadoInicial(canalesIniciales, posicionInicial, calidadInicialSecundarios),
+        construirEstadoInicial(canalesIniciales, posicionInicial, calidadInicialSecundarios)
+            .copy(
+                chatVisible = chatVisibleInicial,
+                posicionSecundariosConChat = posicionInicialConChat,
+            ),
     )
     val estado: StateFlow<EstadoMosaico> = _estado.asStateFlow()
 
@@ -43,13 +49,28 @@ class GestorMosaico(
         }
     }
 
+    /** Rota la posición de los demás que esté en uso (la del chat mientras se ve) y la devuelve. */
     fun siguientePosicion(): PosicionSecundarios {
-        var nueva = _estado.value.posicionSecundarios
+        var nueva = _estado.value.posicionEnUso
         _estado.update { actual ->
-            nueva = actual.posicionSecundarios.siguiente()
-            actual.copy(posicionSecundarios = nueva)
+            nueva = actual.posicionEnUso.siguiente()
+            if (actual.chatVisible) {
+                actual.copy(posicionSecundariosConChat = nueva)
+            } else {
+                actual.copy(posicionSecundarios = nueva)
+            }
         }
         return nueva
+    }
+
+    /** Muestra u oculta el chat sin tocar los menús abiertos. Devuelve si queda visible. */
+    fun alternarChat(): Boolean {
+        var visible = false
+        _estado.update { actual ->
+            visible = !actual.chatVisible
+            actual.copy(chatVisible = visible)
+        }
+        return visible
     }
 
     fun abrirMenuOpciones(login: String): Boolean {

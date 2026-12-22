@@ -13,6 +13,9 @@ const val MENSAJE_AVISO_DEGRADACION =
 const val FORMATO_AVISO_BAJADA_CALIDAD =
     "Bajamos la calidad de %s para que no se trabe"
 
+/** Con el chat abierto, los demás van abajo para no dejar al principal muy chico. */
+val POSICION_CON_CHAT_POR_DEFECTO = PosicionSecundarios.Abajo
+
 @Immutable
 data class CanalMosaico(
     val login: String,
@@ -172,7 +175,17 @@ data class EstadoMosaico(
     val menuOpcionesLogin: String? = null,
     val selectorCalidadLogin: String? = null,
     val avisoDegradacion: String? = null,
+    val chatVisible: Boolean = false,
+    val posicionSecundariosConChat: PosicionSecundarios = POSICION_CON_CHAT_POR_DEFECTO,
 ) {
+    /** Posición de los demás que se usa ahora: la propia del chat mientras este se ve. */
+    val posicionEnUso: PosicionSecundarios
+        get() = if (chatVisible) posicionSecundariosConChat else posicionSecundarios
+
+    /** Directo del que se muestra el chat: el del sonido o, en silencio, el principal. */
+    val canalChat: CanalMosaico?
+        get() = (loginConSonido?.let { buscarPorLogin(it) } ?: principal)?.canal
+
     val todosLosRecuadros: List<RecuadroMosaico>
         get() = buildList {
             if (principal != null) add(principal)

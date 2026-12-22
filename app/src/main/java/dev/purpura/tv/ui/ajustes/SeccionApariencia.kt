@@ -47,13 +47,17 @@ import androidx.tv.material3.SelectableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Switch
+import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoApp
+import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.EstadoApariencia
+import dev.purpura.tv.ui.theme.SuperficieOscura
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 import dev.purpura.tv.ui.theme.elegirTextoSobreAcento
 
 @Composable
@@ -354,6 +358,14 @@ private fun FilaFondoNegroOled(
                 checked = activado,
                 onCheckedChange = null,
                 modifier = Modifier.focusProperties { canFocus = false },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = TextoSobreAcento,
+                    checkedTrackColor = AcentoPurpura,
+                    checkedBorderColor = AcentoPurpura,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = SuperficieOscura,
+                    uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
         }
     }

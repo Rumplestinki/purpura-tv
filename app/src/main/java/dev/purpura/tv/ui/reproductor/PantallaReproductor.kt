@@ -195,7 +195,7 @@ fun PantallaReproductor(
         ) {
             when (estado) {
                 EstadoReproductor.Cargando -> {
-                    IndicadorCargando()
+                    CargaInicial(titulo = titulo)
                 }
 
                 is EstadoReproductor.Reproduciendo -> {
@@ -347,15 +347,8 @@ fun PantallaReproductor(
                                             textAlign = TextAlign.Center,
                                         )
                                     }
-                                } else if (almacenandoBuffer) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color.Black.copy(alpha = 0.55f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        IndicadorCargando()
-                                    }
+                                } else if (rememberActivoTrasRetraso(almacenandoBuffer, RETRASO_ANILLO_BUFFER_MS)) {
+                                    CargaBuffer()
                                 }
                             }
                         }
@@ -564,19 +557,4 @@ internal suspend fun mantenerChatMientrasIniciado(
             viewModelChat.desconectar()
         }
     }
-}
-
-@Composable
-private fun IndicadorCargando() {
-    val dimensiones = LocalDimensionesPantalla.current
-    Text(
-        text = stringResource(R.string.reproductor_cargando),
-        style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-        color = Color.White,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(
-            horizontal = dimensiones.margenHorizontal,
-            vertical = dimensiones.margenVertical,
-        ),
-    )
 }

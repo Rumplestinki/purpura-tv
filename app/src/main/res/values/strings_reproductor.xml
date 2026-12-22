@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reproductor_cargando">Cargando…</string>
+    <string name="reproductor_cargando_accesibilidad">Cargando</string>
     <string name="reproductor_desconectado">%1$s no está en vivo</string>
     <string name="reproductor_error_reintentar">Pulsa OK para reintentar</string>
     <string name="reproductor_error_canal_vacio">No se indicó ningún canal</string>

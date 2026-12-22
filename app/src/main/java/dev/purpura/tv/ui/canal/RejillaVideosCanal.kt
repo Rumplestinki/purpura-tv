@@ -135,6 +135,17 @@ internal fun LazyGridScope.elementosVideosCanal(
                     IndicadorCargandoMasCanal()
                 }
             }
+
+            val errorPaginacion = estadoVods.errorPaginacion
+            if (errorPaginacion != null && !estadoVods.cargandoMas) {
+                item(
+                    key = "vods_error_paginacion",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "error_paginacion",
+                ) {
+                    ErrorPaginacionCanal(mensaje = errorPaginacion)
+                }
+            }
         }
     }
 }
@@ -250,6 +261,17 @@ internal fun LazyGridScope.elementosClipsCanal(
                     contentType = "cargando_mas",
                 ) {
                     IndicadorCargandoMasCanal()
+                }
+            }
+
+            val errorPaginacion = estadoClips.errorPaginacion
+            if (errorPaginacion != null && !estadoClips.cargandoMas) {
+                item(
+                    key = "clips_error_paginacion",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "error_paginacion",
+                ) {
+                    ErrorPaginacionCanal(mensaje = errorPaginacion)
                 }
             }
         }

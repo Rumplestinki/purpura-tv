@@ -16,13 +16,13 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
 - `dev.purpura.tv.datos.auth`: `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion` (`StateFlow<EstadoSesion>`) y `EstadoSesion`.
 - `dev.purpura.tv.datos.chat`: `ClienteChatTwitch` (IRC WebSocket con paso a anónimo si falla auth), `ParserIrc`, `ProveedorEmotes` (7TV/BTTV/FFZ) y modelos/eventos de chat.
-- `dev.purpura.tv.datos.helix`, `datos.siguiendo`, `datos.explorar`, `datos.busqueda` y `datos.canal`: `ClienteHelix` (seguidos/populares/categorías/búsqueda/canal/VODs/clips), `RepositorioDirectos`, `RepositorioExplorar`, `RepositorioBusqueda` y `RepositorioCanal` (reintento único en 401; carga en paralelo).
+- `dev.purpura.tv.datos.helix`, `datos.siguiendo`, `datos.explorar`, `datos.busqueda`, `datos.canal` y `datos.progreso`: `ClienteHelix` (seguidos/populares/categorías/búsqueda/canal/VODs/clips), `RepositorioDirectos`, `RepositorioExplorar`, `RepositorioBusqueda`, `RepositorioCanal` (reintento único en 401; carga en paralelo) y `AlmacenProgreso` (máx. 20 VODs a medias).
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo, destino de canal y `BackHandler`).
 - `dev.purpura.tv.ui.siguiendo`, `ui.explorar`, `ui.buscar` y `ui.canal`: ViewModels `StateFlow` sin Hilt; `PantallaSiguiendo`, `PantallaExplorar`/`PantallaCategoria`, `PantallaBuscar` (`BuscarViewModel` con debounce 400 ms y últimas 5 búsquedas en `busquedas_recientes`, `TarjetaCanal` + `TarjetaCategoria`) y `PantallaCanal` (`CanalViewModel`, cabecera, pestañas Videos/Clips/Acerca de, `TarjetaVideo`).
 - `dev.purpura.tv.ui.navegacion` y `dev.purpura.tv.ui.ajustes`: `Destino`/`MenuLateral` y `PantallaAjustes` (cuenta de Twitch con QR, código corto y foco D-pad).
-- `dev.purpura.tv.ui.comun`: `DimensionesPantalla` (medidas responsivas por pantalla), `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
+- `dev.purpura.tv.ui.comun`: `DimensionesPantalla` (medidas responsivas por pantalla), `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos`, `PantallaProvisional` y `GuardiaPulsacionLarga` (`ignorarOkHastaNuevaPulsacion` para menús abiertos con OK largo).
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
-- `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
+- `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir y fila «Continuar viendo»).
 - `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt`, `CapaControles.kt` (calidad y botón Chat), `PanelChat.kt` (sin foco, `LazyColumn` invertido con emotes Coil e insignias), `ViewModelChat.kt` (máx. 150 mensajes) y `EstadoChat.kt` (`ModoChat`: Lado a lado / Superpuesto / Oculto en `SharedPreferences` `chat_modo`).
 - `dev.purpura.tv.player`: `ReproductorActivity` (ciclo de vida `ExoPlayer` en `onStart`/`onStop`), `EstadoReproductor` y `ClienteHttp`.
 - `dev.purpura.tv.player.mosaico` y `ui.mosaico`: `MosaicoActivity`, `GestorMosaico`/`EstadoMosaico`/`PreferenciasMosaico`, `PantallaMosaico`/`DisposicionMosaico` y `PantallaSeleccionMosaico`/`SeleccionMosaicoViewModel` (hasta 4 directos con 1 principal con audio, intercambio D-pad, calidad secundaria, degradación reactiva y posición de secundarios Derecha/Abajo/Izquierda/Arriba en `mosaico_posicion`).
@@ -53,6 +53,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `purpura_tv_36` corre en `5554` (`-no-snapshot`) con la sesión real del dueño. Nunca reiniciar, apagar ni matar el emulador (`adb emu kill`), ni usar `-read-only`, `-wipe-data` o una segunda instancia; si alguna vez hay que apagarlo, usar `adb -s emulator-5554 shell reboot -p`.
 - Instalar siempre con `adb -s emulator-5554 install -r <apk>`. Prohibido desinstalar, `pm clear`, borrar datos o pulsar «Cerrar sesión». Dejarlo encendido al terminar.
 - Comprobar con `uiautomator dump` que Ajustes muestra «Conectado» antes y después de cada prueba, y restaurar siempre `wm size reset` y `wm density reset`.
+- Probar siempre OK largo con `input keyevent --duration 1500 DPAD_CENTER`, además de Menú.
 
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.

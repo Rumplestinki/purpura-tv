@@ -18,6 +18,7 @@ class SiguiendoViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
     private val cargarDirectos: suspend () -> EstadoSiguiendo,
     private val intervaloRefrescoMs: Long = INTERVALO_REFRESCO_MS,
+    private val reintentarConexion: () -> Unit = {},
 ) : ViewModel() {
 
     constructor(
@@ -26,6 +27,7 @@ class SiguiendoViewModel internal constructor(
     ) : this(
         estadoSesion = gestorSesion.estado,
         cargarDirectos = repositorio::cargar,
+        reintentarConexion = gestorSesion::reintentarConexion,
     )
 
     private val _estado = MutableStateFlow<EstadoSiguiendo>(EstadoSiguiendo.Cargando)
@@ -63,6 +65,8 @@ class SiguiendoViewModel internal constructor(
         val sesion = estadoSesion.value
         if (sesion is EstadoSesion.Conectado) {
             solicitarCarga(mostrarCargando = true, userId = sesion.userId)
+        } else if (sesion is EstadoSesion.SinConexion) {
+            reintentarConexion()
         } else {
             _estado.value = EstadoSiguiendo.SinSesion
         }
@@ -95,8 +99,18 @@ class SiguiendoViewModel internal constructor(
                 }
             }
 
+            EstadoSesion.SinConexion -> {
+                trabajoCarga?.cancel()
+                trabajoCarga = null
+                if (_estado.value !is EstadoSiguiendo.Listo) {
+                    userIdCargado = null
+                    _estado.value = EstadoSiguiendo.Error(GestorSesion.MENSAJE_SIN_CONEXION)
+                }
+            }
+
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoCarga?.cancel()

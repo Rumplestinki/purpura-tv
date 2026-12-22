@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.siguiendo
 
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -167,4 +168,40 @@ class SiguiendoViewModelTest {
         categoria = "Categoría",
         espectadores = espectadores,
     )
+
+    @Test
+    fun sinConexionDaErrorYNoSinSesionYAlConectarCarga() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
+        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)), recomendados = emptyList())
+        var reintentos = 0
+        val viewModel = SiguiendoViewModel(
+            estadoSesion = sesion,
+            cargarDirectos = { listo },
+            reintentarConexion = { reintentos++ },
+        )
+        runCurrent()
+
+        assertEquals(EstadoSiguiendo.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.estado.value)
+
+        viewModel.reintentar()
+        assertEquals(1, reintentos)
+        assertEquals(EstadoSiguiendo.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.estado.value)
+
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertEquals(listo, viewModel.estado.value)
+    }
+
+    @Test
+    fun sinConexionNoBorraElContenidoQueYaEstabaEnPantalla() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
+        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)), recomendados = emptyList())
+        val viewModel = SiguiendoViewModel(estadoSesion = sesion, cargarDirectos = { listo })
+        runCurrent()
+
+        sesion.value = EstadoSesion.SinConexion
+        runCurrent()
+
+        assertEquals(listo, viewModel.estado.value)
+    }
 }

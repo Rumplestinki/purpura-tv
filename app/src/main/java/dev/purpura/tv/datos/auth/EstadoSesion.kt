@@ -7,6 +7,9 @@ sealed interface EstadoSesion {
         val mensaje: String? = null,
     ) : EstadoSesion
 
+    /** Se pulsó iniciar sesión y Twitch aún no ha dado el código. */
+    data object PidiendoCodigo : EstadoSesion
+
     data class EsperandoAprobacion(
         val codigoUsuario: String,
         val urlVerificacion: String,
@@ -18,6 +21,9 @@ sealed interface EstadoSesion {
         val userId: String,
         val puedeEscribir: Boolean = false,
     ) : EstadoSesion
+
+    /** Hay sesión guardada pero Twitch no contesta; se sigue intentando solo. */
+    data object SinConexion : EstadoSesion
 
     data class Error(
         val mensaje: String,

@@ -85,6 +85,7 @@ fun PantallaInicio(
         onQuitarVod = { progreso -> almacenProgreso.quitar(progreso.idVod) },
         onExplorarDirectos = onExplorarDirectos,
         onIrAAjustes = onIrAAjustes,
+        onReintentarConexion = { gestorSesion?.reintentarConexion() },
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
@@ -102,6 +103,7 @@ fun PantallaInicio(
     onQuitarVod: (ProgresoVod) -> Unit,
     onExplorarDirectos: () -> Unit,
     onIrAAjustes: () -> Unit = {},
+    onReintentarConexion: () -> Unit = {},
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
@@ -220,6 +222,13 @@ fun PantallaInicio(
                     EstadoBienvenidaInicio(
                         focoBoton = focoInicial,
                         onIniciarSesion = onIrAAjustes,
+                    )
+                }
+
+                EstadoPantallaInicio.SIN_CONEXION -> {
+                    EstadoSinConexionInicio(
+                        focoBoton = focoInicial,
+                        onReintentar = onReintentarConexion,
                     )
                 }
 

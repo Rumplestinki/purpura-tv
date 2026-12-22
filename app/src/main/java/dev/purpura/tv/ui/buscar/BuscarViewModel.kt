@@ -56,6 +56,7 @@ class BuscarViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
     private val buscarEnRepositorio: suspend (consulta: String) -> ResultadoBusqueda,
     private val almacenRecientes: AlmacenRecientes,
+    private val reintentarConexion: () -> Unit = {},
 ) : ViewModel() {
 
     constructor(
@@ -66,6 +67,7 @@ class BuscarViewModel internal constructor(
         estadoSesion = gestorSesion.estado,
         buscarEnRepositorio = repositorio::buscar,
         almacenRecientes = AlmacenRecientesPrefs(context),
+        reintentarConexion = gestorSesion::reintentarConexion,
     )
 
     private val _consulta = MutableStateFlow("")
@@ -78,9 +80,11 @@ class BuscarViewModel internal constructor(
         when (estadoSesion.value) {
             is EstadoSesion.Conectado,
             EstadoSesion.Restaurando,
+            EstadoSesion.SinConexion,
             -> EstadoBusqueda.Inicial
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> EstadoBusqueda.SinSesion
         },
@@ -103,8 +107,14 @@ class BuscarViewModel internal constructor(
         trabajoBusqueda?.cancel()
 
         if (estadoSesion.value !is EstadoSesion.Conectado) {
-            if (estadoSesion.value !is EstadoSesion.Restaurando) {
-                _estado.value = EstadoBusqueda.SinSesion
+            when (estadoSesion.value) {
+                EstadoSesion.Restaurando -> Unit
+                EstadoSesion.SinConexion -> _estado.value = if (limpiaCorta()) {
+                    EstadoBusqueda.Inicial
+                } else {
+                    EstadoBusqueda.Error(GestorSesion.MENSAJE_SIN_CONEXION)
+                }
+                else -> _estado.value = EstadoBusqueda.SinSesion
             }
             return
         }
@@ -124,8 +134,14 @@ class BuscarViewModel internal constructor(
     fun buscarAhora() {
         trabajoBusqueda?.cancel()
         if (estadoSesion.value !is EstadoSesion.Conectado) {
-            if (estadoSesion.value !is EstadoSesion.Restaurando) {
-                _estado.value = EstadoBusqueda.SinSesion
+            when (estadoSesion.value) {
+                EstadoSesion.Restaurando -> Unit
+                EstadoSesion.SinConexion -> _estado.value = if (limpiaCorta()) {
+                    EstadoBusqueda.Inicial
+                } else {
+                    EstadoBusqueda.Error(GestorSesion.MENSAJE_SIN_CONEXION)
+                }
+                else -> _estado.value = EstadoBusqueda.SinSesion
             }
             return
         }
@@ -152,7 +168,24 @@ class BuscarViewModel internal constructor(
     }
 
     fun reintentar() {
-        buscarAhora()
+        if (estadoSesion.value is EstadoSesion.SinConexion) {
+            reintentarConexion()
+        } else {
+            buscarAhora()
+        }
+    }
+
+    // Sin red: con una consulta válida se avisa; los resultados que ya había se respetan.
+    private fun limpiaCorta() = _consulta.value.trim().length < LONGITUD_MIN_CONSULTA
+
+    private fun estadoSinConexion(): EstadoBusqueda {
+        val actual = _estado.value
+        return when {
+            actual is EstadoBusqueda.Resultados || actual is EstadoBusqueda.SinResultados -> actual
+            _consulta.value.trim().length >= LONGITUD_MIN_CONSULTA ->
+                EstadoBusqueda.Error(GestorSesion.MENSAJE_SIN_CONEXION)
+            else -> EstadoBusqueda.Inicial
+        }
     }
 
     private fun manejarCambioSesion(sesion: EstadoSesion) {
@@ -176,8 +209,14 @@ class BuscarViewModel internal constructor(
                 }
             }
 
+            EstadoSesion.SinConexion -> {
+                trabajoBusqueda?.cancel()
+                _estado.value = estadoSinConexion()
+            }
+
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> {
                 trabajoBusqueda?.cancel()

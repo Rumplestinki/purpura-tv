@@ -64,6 +64,8 @@ class GestorSesionTest {
             scope = this,
             dispatcherIo = UnconfinedTestDispatcher(testScheduler),
             ahoraMs = ahoraMs,
+            // Estas pruebas usan red real: el tiempo virtual no debe cortar la espera (0 = sin límite).
+            esperaMaxCodigoMs = 0L,
         )
     }
 

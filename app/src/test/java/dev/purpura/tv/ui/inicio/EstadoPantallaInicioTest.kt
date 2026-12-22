@@ -158,4 +158,30 @@ class EstadoPantallaInicioTest {
             ),
         )
     }
+
+    @Test
+    fun `sin conexion y sin videos a medias muestra reintento y nunca la bienvenida`() {
+        listOf(EstadoSiguiendo.Cargando, EstadoSiguiendo.SinSesion, EstadoSiguiendo.Error("x")).forEach {
+            assertEquals(
+                EstadoPantallaInicio.SIN_CONEXION,
+                resolverEstadoPantallaInicio(
+                    filas = FilasInicio(),
+                    estadoDirectos = it,
+                    estadoSesion = EstadoSesion.SinConexion,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `sin conexion con videos a medias se muestran como siempre`() {
+        assertEquals(
+            EstadoPantallaInicio.CONTENIDO,
+            resolverEstadoPantallaInicio(
+                filas = FilasInicio(continuarViendo = listOf("v1")),
+                estadoDirectos = EstadoSiguiendo.Error("x"),
+                estadoSesion = EstadoSesion.SinConexion,
+            ),
+        )
+    }
 }

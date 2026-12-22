@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.canal
 
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.canal.ResultadoCanal
 import dev.purpura.tv.datos.canal.ResultadoListaCanal
@@ -389,5 +390,58 @@ class CanalViewModelTest {
         vistas = 200,
         creador = "autor",
         fecha = "2026-03-10T18:00:00Z",
+    )
+
+    @Test
+    fun sinConexionDaErrorNoSinSesionYAlConectarCarga() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
+        var reintentos = 0
+        val viewModel = crearViewModelSinConexion(sesion) { reintentos++ }
+        runCurrent()
+
+        assertEquals(
+            EstadoPerfilCanal.Error(GestorSesion.MENSAJE_SIN_CONEXION),
+            viewModel.estado.value.perfil,
+        )
+
+        viewModel.reintentar()
+        assertEquals(1, reintentos)
+
+        sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
+        runCurrent()
+        assertTrue(viewModel.estado.value.perfil is EstadoPerfilCanal.Cargado)
+    }
+
+    @Test
+    fun sinConexionNoBorraElCanalYaCargado() = runTest(testDispatcher) {
+        val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
+        val viewModel = crearViewModelSinConexion(sesion) {}
+        runCurrent()
+        val antes = viewModel.estado.value
+        assertTrue(antes.perfil is EstadoPerfilCanal.Cargado)
+
+        sesion.value = EstadoSesion.SinConexion
+        runCurrent()
+
+        assertEquals(antes, viewModel.estado.value)
+    }
+
+    private fun crearViewModelSinConexion(
+        sesion: MutableStateFlow<EstadoSesion>,
+        reintentarConexion: () -> Unit,
+    ) = CanalViewModel(
+        idCanal = "83232866",
+        estadoSesion = sesion,
+        cargarCanalEnRepositorio = {
+            ResultadoCanal.Ok(
+                perfil = perfil(),
+                vods = ResultadoListaCanal.Ok(listOf(vod("v1")), cursorSiguiente = null),
+                clips = ResultadoListaCanal.Ok(listOf(clip("c1")), cursorSiguiente = null),
+            )
+        },
+        listarVodsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+        listarClipsEnRepositorio = { _, _ -> ResultadoListaCanal.Ok(emptyList(), null) },
+        listarProximosEnRepositorio = { ResultadoListaCanal.Ok(emptyList(), null) },
+        reintentarConexion = reintentarConexion,
     )
 }

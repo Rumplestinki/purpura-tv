@@ -67,6 +67,7 @@ enum class EstadoPantallaInicio {
     CARGANDO,
     BIENVENIDA,
     VACIO_CON_SESION,
+    SIN_CONEXION,
     CONTENIDO,
 }
 
@@ -77,6 +78,7 @@ fun resolverEstadoPantallaInicio(
 ): EstadoPantallaInicio {
     if (!filas.estaVacio) return EstadoPantallaInicio.CONTENIDO
     if (estadoSesion is EstadoSesion.Restaurando) return EstadoPantallaInicio.CARGANDO
+    if (estadoSesion is EstadoSesion.SinConexion) return EstadoPantallaInicio.SIN_CONEXION
     if (estadoDirectos is EstadoSiguiendo.Cargando) return EstadoPantallaInicio.CARGANDO
     if (estadoSesion != null) {
         return when (estadoSesion) {
@@ -87,8 +89,10 @@ fun resolverEstadoPantallaInicio(
             }
 
             EstadoSesion.Restaurando -> EstadoPantallaInicio.CARGANDO
+            EstadoSesion.SinConexion -> EstadoPantallaInicio.SIN_CONEXION
             is EstadoSesion.SinSesion,
             is EstadoSesion.EsperandoAprobacion,
+            EstadoSesion.PidiendoCodigo,
             is EstadoSesion.Error,
             -> EstadoPantallaInicio.BIENVENIDA
         }
@@ -278,6 +282,22 @@ internal fun EstadoVacioInicio(
             )
         }
     }
+}
+
+@Composable
+internal fun EstadoSinConexionInicio(
+    focoBoton: FocusRequester,
+    onReintentar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EstadoConAccion(
+        iconoRes = R.drawable.ic_estado_aviso,
+        titulo = stringResource(R.string.sin_conexion_mensaje),
+        textoBoton = stringResource(R.string.sesion_reintentar),
+        focoBoton = focoBoton,
+        onClickBoton = onReintentar,
+        modifier = modifier,
+    )
 }
 
 @Composable

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "videoPlaybackAccessToken": null
+  },
+  "extensions": {
+    "durationMilliseconds": 18,
+    "operationName": "PlaybackAccessToken",
+    "requestID": "01TESTVODNULL"
+  }
+}

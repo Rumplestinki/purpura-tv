@@ -62,32 +62,46 @@ fun PantallaReproductor(
     onReintentar: () -> Unit,
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
+    titulo: String = canal,
+    mostrarChat: Boolean = true,
+    permiteControlTiempo: Boolean = false,
     almacenandoBuffer: Boolean = false,
     capaVisible: Boolean = false,
     listaCalidadAbierta: Boolean = false,
     opcionesCalidad: List<OpcionCalidad> = emptyList(),
     calidadSeleccionada: OpcionCalidad = OpcionCalidad.Auto,
+    posicionMs: Long = 0L,
+    duracionMs: Long = 0L,
+    reproduciendo: Boolean = true,
     onMostrarCapa: () -> Unit = {},
     onAbrirListaCalidad: () -> Unit = {},
     onSeleccionarCalidad: (OpcionCalidad) -> Unit = {},
+    onAlternarPausa: () -> Unit = {},
+    onEstablecerPausa: (Boolean) -> Unit = {},
+    onAvanzar: () -> Unit = {},
+    onRetroceder: () -> Unit = {},
     onActividadTecla: () -> Unit = {},
     onAtrasCapa: () -> Boolean = { false },
     viewModelChat: ViewModelChat? = null,
 ) {
     val contexto = LocalContext.current
     val app = contexto.applicationContext as? PurpuraApp
-    val vmChat: ViewModelChat? = viewModelChat ?: if (app != null) {
-        viewModel(
-            factory = ViewModelChat.factory(
-                clienteChat = app.clienteChatTwitch,
-                preferencias = PreferenciasModoChatSharedPrefs(contexto.applicationContext),
-            ),
-        )
-    } else {
+    val vmChat: ViewModelChat? = if (!mostrarChat) {
         null
+    } else {
+        viewModelChat ?: if (app != null) {
+            viewModel(
+                factory = ViewModelChat.factory(
+                    clienteChat = app.clienteChatTwitch,
+                    preferencias = PreferenciasModoChatSharedPrefs(contexto.applicationContext),
+                ),
+            )
+        } else {
+            null
+        }
     }
 
-    val debeConectarChat = canal.isNotBlank() &&
+    val debeConectarChat = mostrarChat && canal.isNotBlank() &&
         (estado is EstadoReproductor.Cargando || estado is EstadoReproductor.Reproduciendo)
     LaunchedEffect(vmChat, canal, debeConectarChat) {
         if (vmChat == null) return@LaunchedEffect
@@ -122,12 +136,55 @@ fun PantallaReproductor(
                     val focoReproductor = remember { FocusRequester() }
                     val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
                     val estadoChat = vmChat?.estado?.collectAsState()?.value ?: EstadoChat.Conectando
-                    val modoChat = vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
+                    val modoChat = if (mostrarChat) {
+                        vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
+                    } else {
+                        ModoChat.OCULTO
+                    }
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .onPreviewKeyEvent { evento ->
+                                if (permiteControlTiempo) {
+                                    when (evento.key) {
+                                        Key.MediaPlayPause, Key.Spacebar -> {
+                                            if (evento.type == KeyEventType.KeyDown) {
+                                                onAlternarPausa()
+                                            }
+                                            return@onPreviewKeyEvent true
+                                        }
+
+                                        Key.MediaPlay -> {
+                                            if (evento.type == KeyEventType.KeyDown) {
+                                                onEstablecerPausa(true)
+                                            }
+                                            return@onPreviewKeyEvent true
+                                        }
+
+                                        Key.MediaPause -> {
+                                            if (evento.type == KeyEventType.KeyDown) {
+                                                onEstablecerPausa(false)
+                                            }
+                                            return@onPreviewKeyEvent true
+                                        }
+
+                                        Key.MediaFastForward -> {
+                                            if (evento.type == KeyEventType.KeyDown) {
+                                                onAvanzar()
+                                            }
+                                            return@onPreviewKeyEvent true
+                                        }
+
+                                        Key.MediaRewind -> {
+                                            if (evento.type == KeyEventType.KeyDown) {
+                                                onRetroceder()
+                                            }
+                                            return@onPreviewKeyEvent true
+                                        }
+                                    }
+                                }
+
                                 val esOk = evento.key == Key.DirectionCenter ||
                                     evento.key == Key.Enter ||
                                     evento.key == Key.NumPadEnter
@@ -149,7 +206,7 @@ fun PantallaReproductor(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val paddingFinVideo = if (vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
+                        val paddingFinVideo = if (mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
                             dimensiones.anchoPanelChat
                         } else {
                             0.dp
@@ -167,7 +224,7 @@ fun PantallaReproductor(
                                 RELACION_VIDEO_16_9
                             }
                             val ajustarPorAlto = relacionDisponible > RELACION_VIDEO_16_9
-                            val modificadorVideo = if (vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
+                            val modificadorVideo = if (mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
                                 if (ajustarPorAlto) {
                                     Modifier
                                         .fillMaxHeight()
@@ -232,7 +289,7 @@ fun PantallaReproductor(
                             }
                         }
 
-                        if (vmChat != null && modoChat != ModoChat.OCULTO) {
+                        if (mostrarChat && vmChat != null && modoChat != ModoChat.OCULTO) {
                             PanelChat(
                                 estado = estadoChat,
                                 modo = modoChat,
@@ -252,12 +309,20 @@ fun PantallaReproductor(
                             }
                         } else {
                             CapaControles(
-                                canal = canal,
+                                canal = titulo,
                                 opciones = opcionesCalidad,
                                 calidadSeleccionada = calidadSeleccionada,
                                 listaCalidadAbierta = listaCalidadAbierta,
                                 onAbrirListaCalidad = onAbrirListaCalidad,
                                 onSeleccionarCalidad = onSeleccionarCalidad,
+                                mostrarChat = mostrarChat,
+                                permiteControlTiempo = permiteControlTiempo,
+                                posicionMs = posicionMs,
+                                duracionMs = duracionMs,
+                                reproduciendo = reproduciendo,
+                                onAlternarPausa = onAlternarPausa,
+                                onAvanzar = onAvanzar,
+                                onRetroceder = onRetroceder,
                                 modoChat = modoChat,
                                 onCiclarModoChat = {
                                     vmChat?.ciclarModo()

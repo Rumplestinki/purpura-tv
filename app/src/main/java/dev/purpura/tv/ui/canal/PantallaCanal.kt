@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +72,9 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.helix.Clip
 import dev.purpura.tv.datos.helix.PerfilCanal
+import dev.purpura.tv.datos.helix.Vod
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.formatearEspectadores
@@ -78,7 +84,6 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 
 private val BannerFallbackTop = Color(0xFF24153E)
@@ -86,8 +91,6 @@ private val FondoAvatarFallback = Color(0xFF1F1A2E)
 private val RojoEnVivo = Color(0xFFE91916)
 private val FondoPestanaReposo = Color(0xFF16161F)
 private val FondoPestanaSeleccionada = Color(0xFF281C40)
-private val FondoAviso = Color(0xEE1E1E28)
-private const val DURACION_AVISO_PRONTO_MS = 3_000L
 
 @Composable
 fun PantallaCanal(
@@ -96,6 +99,8 @@ fun PantallaCanal(
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
     onVerDirecto: (String) -> Unit = {},
+    onVerVod: (Vod) -> Unit = {},
+    onVerClip: (Clip) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -112,6 +117,8 @@ fun PantallaCanal(
         onReintentarVods = viewModel::reintentarVods,
         onReintentarClips = viewModel::reintentarClips,
         onVerDirecto = onVerDirecto,
+        onVerVod = onVerVod,
+        onVerClip = onVerClip,
         onIrAAjustes = onIrAAjustes,
     )
 }
@@ -129,18 +136,11 @@ fun PantallaCanal(
     onReintentarVods: () -> Unit = {},
     onReintentarClips: () -> Unit = {},
     onVerDirecto: (String) -> Unit = {},
+    onVerVod: (Vod) -> Unit = {},
+    onVerClip: (Clip) -> Unit = {},
     onIrAAjustes: () -> Unit = {},
 ) {
-    val dimensiones = LocalDimensionesPantalla.current
     var focoEnPantalla by remember { mutableStateOf(false) }
-    var contadorAvisoPronto by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(contadorAvisoPronto) {
-        if (contadorAvisoPronto > 0) {
-            delay(DURACION_AVISO_PRONTO_MS)
-            contadorAvisoPronto = 0
-        }
-    }
 
     val claveEstadoPerfil = when (val p = estado.perfil) {
         EstadoPerfilCanal.Cargando -> "cargando"
@@ -224,36 +224,15 @@ fun PantallaCanal(
                     perfil = perfilEstado.perfil,
                     estado = estado,
                     focoInicial = focoInicial,
+                    focoEnMenu = focoEnMenu,
                     onSeleccionarPestana = onSeleccionarPestana,
                     onEnfocarVod = onEnfocarVod,
                     onEnfocarClip = onEnfocarClip,
                     onReintentarVods = onReintentarVods,
                     onReintentarClips = onReintentarClips,
                     onVerDirecto = { onVerDirecto(perfilEstado.perfil.login) },
-                    onClickElementoMultimedia = { contadorAvisoPronto++ },
-                )
-            }
-        }
-
-        if (contadorAvisoPronto > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(
-                        horizontal = dimensiones.margenHorizontal,
-                        vertical = dimensiones.margenVertical,
-                    )
-                    .background(FondoAviso, RoundedCornerShape(10.dp))
-                    .border(1.dp, AcentoPurpura, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.canal_reproduccion_pronto),
-                    color = TextoClaro,
-                    fontSize = (16f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    onVerVod = onVerVod,
+                    onVerClip = onVerClip,
                 )
             }
         }
@@ -265,15 +244,32 @@ private fun ContenidoCanalCargado(
     perfil: PerfilCanal,
     estado: EstadoCanal,
     focoInicial: FocusRequester,
+    focoEnMenu: Boolean,
     onSeleccionarPestana: (PestanaCanal) -> Unit,
     onEnfocarVod: (Int) -> Unit,
     onEnfocarClip: (Int) -> Unit,
     onReintentarVods: () -> Unit,
     onReintentarClips: () -> Unit,
     onVerDirecto: () -> Unit,
-    onClickElementoMultimedia: () -> Unit,
+    onVerVod: (Vod) -> Unit,
+    onVerClip: (Clip) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var claveTarjetaRetorno by remember(perfil.id) { mutableStateOf<String?>(null) }
+    var solicitudRetornoFoco by remember(perfil.id) { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME && claveTarjetaRetorno != null) {
+                solicitudRetornoFoco++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observador)
+        }
+    }
     val focoPestanaVideos = remember(perfil.enVivo, focoInicial) {
         if (perfil.enVivo) FocusRequester() else focoInicial
     }
@@ -394,8 +390,21 @@ private fun ContenidoCanalCargado(
                                 key = { _, vod -> "vod_${vod.id}" },
                                 contentType = { _, _ -> "vod" },
                             ) { indice, vod ->
+                                val claveItem = "vod_${vod.id}"
                                 val focoTarjeta = remember(vod.id, indice == 0, focoContenidoPestana) {
                                     if (indice == 0) focoContenidoPestana else FocusRequester()
+                                }
+                                val debeRestaurarFoco =
+                                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem && !focoEnMenu
+                                LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
+                                    if (debeRestaurarFoco) {
+                                        withFrameNanos { }
+                                        if (runCatching { focoTarjeta.requestFocus() }.isFailure) {
+                                            withFrameNanos { }
+                                            runCatching { focoTarjeta.requestFocus() }
+                                        }
+                                        claveTarjetaRetorno = null
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier.onFocusChanged { estadoFoco ->
@@ -406,7 +415,10 @@ private fun ContenidoCanalCargado(
                                 ) {
                                     TarjetaVod(
                                         vod = vod,
-                                        onClick = onClickElementoMultimedia,
+                                        onClick = {
+                                            claveTarjetaRetorno = claveItem
+                                            onVerVod(vod)
+                                        },
                                         modifier = Modifier
                                             .focusRequester(focoTarjeta)
                                             .then(
@@ -481,8 +493,21 @@ private fun ContenidoCanalCargado(
                                 key = { _, clip -> "clip_${clip.id}" },
                                 contentType = { _, _ -> "clip" },
                             ) { indice, clip ->
+                                val claveItem = "clip_${clip.id}"
                                 val focoTarjeta = remember(clip.id, indice == 0, focoContenidoPestana) {
                                     if (indice == 0) focoContenidoPestana else FocusRequester()
+                                }
+                                val debeRestaurarFoco =
+                                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem && !focoEnMenu
+                                LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
+                                    if (debeRestaurarFoco) {
+                                        withFrameNanos { }
+                                        if (runCatching { focoTarjeta.requestFocus() }.isFailure) {
+                                            withFrameNanos { }
+                                            runCatching { focoTarjeta.requestFocus() }
+                                        }
+                                        claveTarjetaRetorno = null
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier.onFocusChanged { estadoFoco ->
@@ -493,7 +518,10 @@ private fun ContenidoCanalCargado(
                                 ) {
                                     TarjetaClip(
                                         clip = clip,
-                                        onClick = onClickElementoMultimedia,
+                                        onClick = {
+                                            claveTarjetaRetorno = claveItem
+                                            onVerClip(clip)
+                                        },
                                         modifier = Modifier
                                             .focusRequester(focoTarjeta)
                                             .then(

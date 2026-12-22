@@ -1,0 +1,44 @@
+{
+  "data": {
+    "clip": {
+      "id": "ClipPruebaSlug123",
+      "playbackAccessToken": {
+        "signature": "clipsig1234567890ficticia",
+        "value": "{\"clip_uri\":\"https://production.assets.clips.twitchcdn.net/test.mp4\",\"device_id\":\"test\",\"expires\":1799999999}",
+        "__typename": "PlaybackAccessToken"
+      },
+      "videoQualities": [
+        {
+          "frameRate": 30,
+          "quality": "480",
+          "sourceURL": "https://production.assets.clips.twitchcdn.net/clip-480.mp4",
+          "__typename": "ClipVideoQuality"
+        },
+        {
+          "frameRate": 60,
+          "quality": "1080",
+          "sourceURL": "https://production.assets.clips.twitchcdn.net/clip-1080.mp4",
+          "__typename": "ClipVideoQuality"
+        },
+        {
+          "frameRate": 60,
+          "quality": "720",
+          "sourceURL": "https://production.assets.clips.twitchcdn.net/clip-720.mp4",
+          "__typename": "ClipVideoQuality"
+        },
+        {
+          "frameRate": 30,
+          "quality": "360",
+          "sourceURL": "https://production.assets.clips.twitchcdn.net/clip-360.mp4",
+          "__typename": "ClipVideoQuality"
+        }
+      ],
+      "__typename": "Clip"
+    }
+  },
+  "extensions": {
+    "durationMilliseconds": 19,
+    "operationName": "VideoAccessToken_Clip",
+    "requestID": "01TESTCLIPOK"
+  }
+}

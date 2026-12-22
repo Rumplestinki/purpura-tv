@@ -25,7 +25,7 @@ La lista de canales y el chat usan las API oficiales de Twitch. El video usa la 
 - Buscar versiones nuevas consulta GitHub sin enviar datos de tu cuenta.
 
 ## Compilar
-Requisitos: JDK 21 y SDK de Android 36 (`JAVA_HOME`, `ANDROID_HOME`; opcional `GRADLE_USER_HOME`).
+Requisitos: JDK 21 y SDK de Android 36 (`JAVA_HOME` y `ANDROID_HOME`); `verificar.ps1` exige además `GRADLE_USER_HOME` (carpeta de caché de Gradle).
 
 Para iniciar sesión necesitas tu propio Client ID: registra una aplicación de tipo **Público** en [dev.twitch.tv/console](https://dev.twitch.tv/console) (no requiere `client_secret`) y defínelo antes de compilar:
 

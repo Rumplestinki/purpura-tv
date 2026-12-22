@@ -44,6 +44,7 @@ fun PantallaInicio(
     onAbrirDirecto: (Directo) -> Unit,
     onExplorarDirectos: () -> Unit,
     modifier: Modifier = Modifier,
+    onAbrirCanal: ((Directo) -> Unit)? = null,
     gestorSesion: GestorSesion? = null,
     onIrAAjustes: () -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
@@ -82,6 +83,7 @@ fun PantallaInicio(
         estadoSesion = estadoSesion,
         onAbrirVod = onAbrirVod,
         onAbrirDirecto = onAbrirDirecto,
+        onAbrirCanal = onAbrirCanal,
         onQuitarVod = { progreso -> almacenProgreso.quitar(progreso.idVod) },
         onExplorarDirectos = onExplorarDirectos,
         onIrAAjustes = onIrAAjustes,
@@ -100,6 +102,7 @@ fun PantallaInicio(
     estadoSesion: EstadoSesion? = null,
     onAbrirVod: (ProgresoVod) -> Unit,
     onAbrirDirecto: (Directo) -> Unit = {},
+    onAbrirCanal: ((Directo) -> Unit)? = null,
     onQuitarVod: (ProgresoVod) -> Unit,
     onExplorarDirectos: () -> Unit,
     onIrAAjustes: () -> Unit = {},
@@ -293,6 +296,8 @@ fun PantallaInicio(
                                     primeraFilaVisible = primeraFilaVisible,
                                     focoInicial = focoInicial,
                                     onAbrirDirecto = onAbrirDirecto,
+                                    onAbrirCanal = onAbrirCanal,
+                                    mostrarAyudaCanal = onAbrirCanal != null,
                                 )
                             }
                         }
@@ -308,6 +313,8 @@ fun PantallaInicio(
                                     primeraFilaVisible = primeraFilaVisible,
                                     focoInicial = focoInicial,
                                     onAbrirDirecto = onAbrirDirecto,
+                                    onAbrirCanal = onAbrirCanal,
+                                    mostrarAyudaCanal = enVivoVisibles.isEmpty() && onAbrirCanal != null,
                                 )
                             }
                         }
@@ -360,6 +367,8 @@ private fun FilaDirectosInicio(
     primeraFilaVisible: FilaInicio?,
     focoInicial: FocusRequester,
     onAbrirDirecto: (Directo) -> Unit,
+    onAbrirCanal: ((Directo) -> Unit)?,
+    mostrarAyudaCanal: Boolean,
 ) {
     val listState = if (fila == FilaInicio.EN_DIRECTO) {
         estadoFoco.listStateEnDirecto
@@ -387,6 +396,21 @@ private fun FilaDirectosInicio(
                     filasActuales = filasActuales,
                 )
                 onAbrirDirecto(directo)
+            },
+            onMantenerDirecto = onAbrirCanal?.let { accion ->
+                { directo ->
+                    estadoFoco.registrarTarjetaAbierta(
+                        fila = fila,
+                        id = directo.login,
+                        filasActuales = filasActuales,
+                    )
+                    accion(directo)
+                }
+            },
+            textoAyuda = if (mostrarAyudaCanal) {
+                stringResource(R.string.canal_ayuda_mantener_ok)
+            } else {
+                null
             },
             listState = listState,
             focosTarjetas = focosTarjetas,

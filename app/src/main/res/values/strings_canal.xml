@@ -24,4 +24,6 @@
     <string name="canal_error_clips">No se pudieron cargar los clips. Inténtalo de nuevo.</string>
     <string name="canal_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
     <string name="canal_tarjeta_video_descripcion">%1$s, %2$s</string>
+    <string name="canal_accion_ver_pagina">Ver página del canal</string>
+    <string name="canal_ayuda_mantener_ok">Mantén OK para ver la página del canal</string>
 </resources>

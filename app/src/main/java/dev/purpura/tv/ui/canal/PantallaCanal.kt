@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.purpura.tv.R
@@ -43,7 +44,6 @@ fun PantallaCanal(
     viewModel: CanalViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
     onVerDirecto: (String) -> Unit = {},
     onVerVod: (Vod) -> Unit = {},
     onVerClip: (Clip) -> Unit = {},
@@ -55,7 +55,6 @@ fun PantallaCanal(
         estado = estado,
         modifier = modifier,
         focoInicial = focoInicial,
-        focoEnMenu = focoEnMenu,
         onSeleccionarPestana = viewModel::seleccionarPestana,
         onEnfocarVod = viewModel::alEnfocarVod,
         onEnfocarClip = viewModel::alEnfocarClip,
@@ -74,7 +73,6 @@ fun PantallaCanal(
     estado: EstadoCanal,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: Boolean = false,
     onSeleccionarPestana: (PestanaCanal) -> Unit = {},
     onEnfocarVod: (Int) -> Unit = {},
     onEnfocarClip: (Int) -> Unit = {},
@@ -87,6 +85,8 @@ fun PantallaCanal(
     onIrAAjustes: () -> Unit = {},
 ) {
     var focoEnPantalla by remember { mutableStateOf(false) }
+    val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
+    var focoInicialAplicado by remember(estado.idCanal) { mutableStateOf(false) }
 
     val claveEstadoPerfil = when (val p = estado.perfil) {
         EstadoPerfilCanal.Cargando -> "cargando"
@@ -96,20 +96,23 @@ fun PantallaCanal(
         is EstadoPerfilCanal.Cargado -> "cargado_${p.perfil.id}_${p.perfil.enVivo}"
     }
 
-    LaunchedEffect(estado.idCanal) {
-        if (!focoEnMenu) {
+    LaunchedEffect(estado.idCanal, ventanaEnfocada) {
+        if (!ventanaEnfocada || focoInicialAplicado) return@LaunchedEffect
+        withFrameNanos { }
+        if (runCatching { focoInicial.requestFocus() }.isFailure) {
             withFrameNanos { }
             runCatching { focoInicial.requestFocus() }
         }
+        focoInicialAplicado = true
     }
 
     var claveAnterior by remember(estado.idCanal) { mutableStateOf<String?>(null) }
     LaunchedEffect(estado.idCanal, claveEstadoPerfil) {
         val previa = claveAnterior
         claveAnterior = claveEstadoPerfil
-        if (previa != null && previa != claveEstadoPerfil && claveEstadoPerfil != "cargando" && !focoEnMenu) {
+        if (previa != null && previa != claveEstadoPerfil && claveEstadoPerfil != "cargando") {
             withFrameNanos { }
-            if (!focoEnPantalla && !focoEnMenu) {
+            if (!focoEnPantalla) {
                 if (runCatching { focoInicial.requestFocus() }.isFailure) {
                     withFrameNanos { }
                     runCatching { focoInicial.requestFocus() }
@@ -132,7 +135,7 @@ fun PantallaCanal(
         proximosVisibles = estado.mostrarProximos
         if (desaparecen && estado.perfil is EstadoPerfilCanal.Cargado) {
             withFrameNanos { }
-            if (!focoEnPantalla && !focoEnMenu) {
+            if (!focoEnPantalla) {
                 runCatching { focoInicial.requestFocus() }
             }
         }
@@ -195,7 +198,6 @@ fun PantallaCanal(
                     perfil = perfilEstado.perfil,
                     estado = estado,
                     focoInicial = focoInicial,
-                    focoEnMenu = focoEnMenu,
                     onSeleccionarPestana = onSeleccionarPestana,
                     onEnfocarVod = onEnfocarVod,
                     onEnfocarClip = onEnfocarClip,
@@ -215,7 +217,6 @@ private fun ContenidoCanalCargado(
     perfil: PerfilCanal,
     estado: EstadoCanal,
     focoInicial: FocusRequester,
-    focoEnMenu: Boolean,
     onSeleccionarPestana: (PestanaCanal) -> Unit,
     onEnfocarVod: (Int) -> Unit,
     onEnfocarClip: (Int) -> Unit,
@@ -326,7 +327,6 @@ private fun ContenidoCanalCargado(
                 PestanaCanal.Videos -> {
                     elementosVideosCanal(
                         estadoVods = estado.vods,
-                        focoEnMenu = focoEnMenu,
                         columnas = columnas,
                         focoContenidoPestana = focoContenidoPestana,
                         focoPestanaActiva = focoPestanaActiva,
@@ -341,7 +341,6 @@ private fun ContenidoCanalCargado(
                 PestanaCanal.Clips -> {
                     elementosClipsCanal(
                         estadoClips = estado.clips,
-                        focoEnMenu = focoEnMenu,
                         columnas = columnas,
                         focoContenidoPestana = focoContenidoPestana,
                         focoPestanaActiva = focoPestanaActiva,

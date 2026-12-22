@@ -14,7 +14,3 @@ enum class Destino(
     Buscar(R.string.nav_buscar, R.drawable.ic_nav_buscar),
     Ajustes(R.string.nav_ajustes, R.drawable.ic_nav_ajustes),
 }
-
-data class DestinoCanal(
-    val idCanal: String,
-)

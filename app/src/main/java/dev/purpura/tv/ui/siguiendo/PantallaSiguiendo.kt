@@ -65,6 +65,7 @@ fun PantallaSiguiendo(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onMantenerDirecto: ((Directo) -> Unit)? = null,
     onAbrirMosaico: () -> Unit = {},
     enfocarBotonMosaico: Boolean = false,
     onFocoMosaicoConsumido: () -> Unit = {},
@@ -99,6 +100,7 @@ fun PantallaSiguiendo(
         modifier = modifier,
         focoInicial = focoInicial,
         onClickDirecto = onClickDirecto,
+        onMantenerDirecto = onMantenerDirecto,
         onAbrirMosaico = onAbrirMosaico,
         enfocarBotonMosaico = enfocarBotonMosaico,
         onFocoMosaicoConsumido = onFocoMosaicoConsumido,
@@ -113,6 +115,7 @@ fun PantallaSiguiendo(
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onMantenerDirecto: ((Directo) -> Unit)? = null,
     onAbrirMosaico: () -> Unit = {},
     enfocarBotonMosaico: Boolean = false,
     onFocoMosaicoConsumido: () -> Unit = {},
@@ -200,6 +203,7 @@ fun PantallaSiguiendo(
                 recomendados = estado.recomendados,
                 focoInicial = focoInicial,
                 onClickDirecto = onClickDirecto,
+                onMantenerDirecto = onMantenerDirecto,
                 onAbrirMosaico = onAbrirMosaico,
                 enfocarBotonMosaico = enfocarBotonMosaico,
                 onFocoMosaicoConsumido = onFocoMosaicoConsumido,
@@ -215,6 +219,7 @@ private fun ContenidoSiguiendo(
     recomendados: List<Directo>,
     focoInicial: FocusRequester,
     onClickDirecto: (Directo) -> Unit,
+    onMantenerDirecto: ((Directo) -> Unit)?,
     onAbrirMosaico: () -> Unit,
     enfocarBotonMosaico: Boolean,
     onFocoMosaicoConsumido: () -> Unit,
@@ -333,6 +338,12 @@ private fun ContenidoSiguiendo(
                     directos = enVivo,
                     focoPrimeraTarjeta = focoInicial,
                     onClickDirecto = onClickDirecto,
+                    onMantenerDirecto = onMantenerDirecto,
+                    textoAyuda = if (onMantenerDirecto != null) {
+                        stringResource(R.string.canal_ayuda_mantener_ok)
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -344,6 +355,12 @@ private fun ContenidoSiguiendo(
                     directos = recomendados,
                     focoPrimeraTarjeta = if (enVivo.isEmpty()) focoInicial else focoRecomendados,
                     onClickDirecto = onClickDirecto,
+                    onMantenerDirecto = onMantenerDirecto,
+                    textoAyuda = if (enVivo.isEmpty() && onMantenerDirecto != null) {
+                        stringResource(R.string.canal_ayuda_mantener_ok)
+                    } else {
+                        null
+                    },
                 )
             }
         }

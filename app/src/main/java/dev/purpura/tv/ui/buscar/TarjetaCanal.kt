@@ -37,6 +37,7 @@ import coil3.compose.AsyncImage
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.CanalBusqueda
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.pulsacionOk
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
 import dev.purpura.tv.ui.theme.AcentoTenue
@@ -52,6 +53,7 @@ fun TarjetaCanal(
     canal: CanalBusqueda,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMantenerOk: (() -> Unit)? = null,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val anchoTarjeta = (dimensiones.anchoTarjeta * 0.74f).coerceIn(124.dp, 184.dp)
@@ -59,6 +61,11 @@ fun TarjetaCanal(
     val formaTarjeta = RoundedCornerShape(12.dp)
     val urlAvatar = canal.avatarUrl?.takeIf { it.isNotBlank() }
     val iniciales = remember(canal.nombreVisible) { obtenerInicialesCanal(canal.nombreVisible) }
+    val accionLarga = resolverAccionLargaCanal(
+        idCanal = canal.id,
+        onMantenerOk = onMantenerOk,
+    )
+    val etiquetaPaginaCanal = stringResource(R.string.canal_accion_ver_pagina)
 
     val subtitulo = when {
         canal.enVivo && canal.categoria.isNotBlank() -> canal.categoria
@@ -74,8 +81,20 @@ fun TarjetaCanal(
 
     Card(
         onClick = onClick,
+        onLongClick = null,
         modifier = modifier
             .width(anchoTarjeta)
+            .then(
+                if (accionLarga != null) {
+                    Modifier.pulsacionOk(
+                        onCorta = onClick,
+                        onLarga = accionLarga,
+                        etiquetaLarga = etiquetaPaginaCanal,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
         shape = CardDefaults.shape(shape = formaTarjeta),
         colors = CardDefaults.colors(
@@ -184,6 +203,25 @@ fun TarjetaCanal(
         }
     }
 }
+
+internal enum class AccionTarjetaCanal {
+    ABRIR_DIRECTO,
+    ABRIR_PAGINA_CANAL,
+}
+
+internal fun decidirAccionCanalBusqueda(
+    enVivo: Boolean,
+    esPulsacionLarga: Boolean,
+): AccionTarjetaCanal = if (enVivo && !esPulsacionLarga) {
+    AccionTarjetaCanal.ABRIR_DIRECTO
+} else {
+    AccionTarjetaCanal.ABRIR_PAGINA_CANAL
+}
+
+internal fun resolverAccionLargaCanal(
+    idCanal: String,
+    onMantenerOk: (() -> Unit)?,
+): (() -> Unit)? = if (onMantenerOk != null && idCanal.isNotBlank()) onMantenerOk else null
 
 internal fun obtenerInicialesCanal(nombre: String): String {
     val palabras = nombre.trim().split(Regex("[\\s_-]+")).filter { it.isNotEmpty() }

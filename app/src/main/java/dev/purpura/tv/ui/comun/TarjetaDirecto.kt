@@ -92,12 +92,18 @@ fun TarjetaDirecto(
     directo: Directo,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMantenerOk: (() -> Unit)? = null,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val espectadoresTexto = formatearEspectadores(directo.espectadores)
     val iniciales = obtenerIniciales(directo.nombreVisible)
     val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
     val tamanoIniciales = (dimensiones.anchoTarjeta * 0.28f).coerceIn(40.dp, 64.dp)
+    val accionLarga = resolverAccionLargaDirecto(
+        idCanal = directo.idCanal,
+        onMantenerOk = onMantenerOk,
+    )
+    val etiquetaPaginaCanal = stringResource(R.string.canal_accion_ver_pagina)
     val descripcion = stringResource(
         R.string.tarjeta_directo_descripcion,
         directo.nombreVisible,
@@ -109,8 +115,20 @@ fun TarjetaDirecto(
 
     Card(
         onClick = onClick,
+        onLongClick = null,
         modifier = modifier
             .width(dimensiones.anchoTarjeta)
+            .then(
+                if (accionLarga != null) {
+                    Modifier.pulsacionOk(
+                        onCorta = onClick,
+                        onLarga = accionLarga,
+                        etiquetaLarga = etiquetaPaginaCanal,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
         shape = CardDefaults.shape(shape = formaTarjeta),
         colors = CardDefaults.colors(
@@ -227,6 +245,36 @@ fun TarjetaDirecto(
             }
         }
     }
+}
+
+internal enum class AccionTarjetaDirecto {
+    ABRIR_DIRECTO,
+    ABRIR_PAGINA_CANAL,
+}
+
+internal fun decidirAccionDirecto(
+    idCanal: String?,
+    tieneAccionLarga: Boolean,
+    esPulsacionLarga: Boolean,
+): AccionTarjetaDirecto = if (esPulsacionLarga && tieneAccionLarga && !idCanal.isNullOrBlank()) {
+    AccionTarjetaDirecto.ABRIR_PAGINA_CANAL
+} else {
+    AccionTarjetaDirecto.ABRIR_DIRECTO
+}
+
+internal fun resolverAccionLargaDirecto(
+    idCanal: String?,
+    onMantenerOk: (() -> Unit)?,
+): (() -> Unit)? = if (
+    decidirAccionDirecto(
+        idCanal = idCanal,
+        tieneAccionLarga = onMantenerOk != null,
+        esPulsacionLarga = true,
+    ) == AccionTarjetaDirecto.ABRIR_PAGINA_CANAL
+) {
+    onMantenerOk
+} else {
+    null
 }
 
 internal fun obtenerIniciales(nombre: String): String {

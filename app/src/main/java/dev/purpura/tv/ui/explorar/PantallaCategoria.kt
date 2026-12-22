@@ -54,6 +54,7 @@ fun PantallaCategoria(
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
     onClickDirecto: (Directo) -> Unit = {},
+    onMantenerDirecto: ((Directo) -> Unit)? = null,
     onIrAAjustes: () -> Unit = {},
 ) {
     val estado by viewModel.estadoCategoria.collectAsState()
@@ -65,6 +66,7 @@ fun PantallaCategoria(
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
         onClickDirecto = onClickDirecto,
+        onMantenerDirecto = onMantenerDirecto,
         onCargarMas = viewModel::cargarMasDirectosCategoria,
         onIrAAjustes = onIrAAjustes,
         onReintentar = viewModel::reintentarCategoria,
@@ -79,6 +81,7 @@ fun PantallaCategoria(
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: Boolean = false,
     onClickDirecto: (Directo) -> Unit = {},
+    onMantenerDirecto: ((Directo) -> Unit)? = null,
     onCargarMas: () -> Unit = {},
     onIrAAjustes: () -> Unit = {},
     onReintentar: () -> Unit = {},
@@ -117,21 +120,37 @@ fun PantallaCategoria(
             .fillMaxSize()
             .background(FondoOled),
     ) {
-        Text(
-            text = categoria.nombre,
-            color = TextoClaro,
-            fontSize = (28f * dimensiones.escalaTitulos).sp,
-            lineHeight = (34f * dimensiones.escalaTitulos).sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(
-                start = dimensiones.margenHorizontal,
-                end = dimensiones.margenHorizontal,
-                top = dimensiones.margenVertical,
-                bottom = 8.dp,
-            ),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = dimensiones.margenHorizontal,
+                    end = dimensiones.margenHorizontal,
+                    top = dimensiones.margenVertical,
+                    bottom = 8.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = categoria.nombre,
+                color = TextoClaro,
+                fontSize = (28f * dimensiones.escalaTitulos).sp,
+                lineHeight = (34f * dimensiones.escalaTitulos).sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onMantenerDirecto != null && estado is EstadoCategoriaDirectos.Listo && estado.directos.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.canal_ayuda_mantener_ok),
+                    color = TextoSecundario,
+                    fontSize = (14f * dimensiones.escalaTitulos).sp,
+                    lineHeight = (18f * dimensiones.escalaTitulos).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -189,6 +208,7 @@ fun PantallaCategoria(
                         estado = estado,
                         focoInicial = focoInicial,
                         onClickDirecto = onClickDirecto,
+                        onMantenerDirecto = onMantenerDirecto,
                         onCargarMas = onCargarMas,
                     )
                 }
@@ -202,6 +222,7 @@ private fun ContenidoDirectosCategoria(
     estado: EstadoCategoriaDirectos.Listo,
     focoInicial: FocusRequester,
     onClickDirecto: (Directo) -> Unit,
+    onMantenerDirecto: ((Directo) -> Unit)?,
     onCargarMas: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -273,6 +294,9 @@ private fun ContenidoDirectosCategoria(
                     TarjetaDirecto(
                         directo = directo,
                         onClick = { onClickDirecto(directo) },
+                        onMantenerOk = onMantenerDirecto?.let { accion ->
+                            { accion(directo) }
+                        },
                         modifier = Modifier.focusRequester(focoTarjeta),
                     )
                 }

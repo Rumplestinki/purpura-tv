@@ -7,4 +7,5 @@ data class Directo(
     val categoria: String,
     val espectadores: Int,
     val miniaturaUrl: String? = null,
+    val idCanal: String? = null,
 )

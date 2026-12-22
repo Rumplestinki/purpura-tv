@@ -52,6 +52,7 @@ internal data class RespuestaStreamsHelixDto(
 
 @Serializable
 internal data class StreamHelixDto(
+    @SerialName("user_id") val userId: String? = null,
     @SerialName("user_login") val userLogin: String? = null,
     @SerialName("user_name") val userName: String? = null,
     @SerialName("title") val title: String? = null,

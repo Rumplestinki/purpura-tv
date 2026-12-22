@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.theme.TextoClaro
+import dev.purpura.tv.ui.theme.TextoSecundario
 
 @Composable
 fun FilaDirectos(
@@ -37,6 +38,8 @@ fun FilaDirectos(
     modifier: Modifier = Modifier,
     focoPrimeraTarjeta: FocusRequester = remember { FocusRequester() },
     onClickDirecto: (Directo) -> Unit = {},
+    onMantenerDirecto: ((Directo) -> Unit)? = null,
+    textoAyuda: String? = null,
     listState: LazyListState = rememberLazyListState(),
     focosTarjetas: MutableMap<String, FocusRequester> = remember { mutableMapOf() },
     onTarjetaEnfocada: (Directo) -> Unit = {},
@@ -53,16 +56,32 @@ fun FilaDirectos(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = titulo,
-            color = TextoClaro,
-            fontSize = (22f * dimensiones.escalaTitulos).sp,
-            lineHeight = (28f * dimensiones.escalaTitulos).sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = dimensiones.margenHorizontal),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensiones.margenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = titulo,
+                color = TextoClaro,
+                fontSize = (22f * dimensiones.escalaTitulos).sp,
+                lineHeight = (28f * dimensiones.escalaTitulos).sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!textoAyuda.isNullOrBlank()) {
+                Text(
+                    text = textoAyuda,
+                    color = TextoSecundario,
+                    fontSize = (14f * dimensiones.escalaTitulos).sp,
+                    lineHeight = (18f * dimensiones.escalaTitulos).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         LazyRow(
             state = listState,
@@ -107,6 +126,9 @@ fun FilaDirectos(
                     TarjetaDirecto(
                         directo = directo,
                         onClick = { onClickDirecto(directo) },
+                        onMantenerOk = onMantenerDirecto?.let { accion ->
+                            { accion(directo) }
+                        },
                         modifier = Modifier.focusRequester(focoTarjeta),
                     )
                 }

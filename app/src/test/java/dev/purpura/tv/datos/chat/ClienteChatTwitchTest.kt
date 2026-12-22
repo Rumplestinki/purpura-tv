@@ -944,4 +944,170 @@ class ClienteChatTwitchTest {
         runCurrent()
         assertEquals(1, intentos7Tv.get())
     }
+
+    @Test
+    fun userNoticeRegaloMultipleSuprimeSubGiftsDelMismoGrupoYClearChatEmiteBorradoYAvisoEnOrden() = runTest(timeout = 10.seconds) {
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text == "JOIN #canal") {
+                            webSocket.send(
+                                "@id=mg-1;display-name=Generoso;login=generoso;msg-id=submysterygift;msg-param-community-gift-id=cg-77;msg-param-mass-gift-count=2;msg-param-sub-plan=1000;tmi-sent-ts=1700000001000 :tmi.twitch.tv USERNOTICE #canal\r\n",
+                            )
+                            webSocket.send(
+                                "@id=sg-1;display-name=Generoso;login=generoso;msg-id=subgift;msg-param-community-gift-id=cg-77;msg-param-recipient-display-name=Persona1;msg-param-sub-plan=1000;tmi-sent-ts=1700000001001 :tmi.twitch.tv USERNOTICE #canal\r\n",
+                            )
+                            webSocket.send(
+                                "@id=sg-2;display-name=Generoso;login=generoso;msg-id=subgift;msg-param-community-gift-id=cg-77;msg-param-recipient-display-name=Persona2;msg-param-sub-plan=1000;tmi-sent-ts=1700000001002 :tmi.twitch.tv USERNOTICE #canal\r\n",
+                            )
+                            webSocket.send(
+                                "@id=sg-suelto;display-name=Otro;login=otro;msg-id=subgift;msg-param-recipient-display-name=Persona3;msg-param-sub-plan=1000;tmi-sent-ts=1700000001003 :tmi.twitch.tv USERNOTICE #canal\r\n",
+                            )
+                            webSocket.send(
+                                "@ban-duration=300;room-id=777;tmi-sent-ts=1700000002000 :tmi.twitch.tv CLEARCHAT #canal :troll\r\n",
+                            )
+                            webSocket.send(
+                                "@room-id=777;tmi-sent-ts=1700000003000 :tmi.twitch.tv CLEARCHAT #canal :baneado\r\n",
+                            )
+                            webSocket.send(
+                                "@room-id=777;tmi-sent-ts=1700000004000 :tmi.twitch.tv CLEARCHAT #canal\r\n",
+                            )
+                        }
+                    }
+                })
+                .build(),
+        )
+
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = { null },
+            emotes = crearProveedorEmotes(),
+            urlIrc = urlWsIrc(),
+        )
+
+        // Conectando, Conectado, mg-1, sg-suelto, Borrado(troll), Sancion(300), Borrado(baneado), Sancion(null), Borrado(null), ChatBorrado
+        val eventos = cliente.mensajes("canal").take(10).toList()
+
+        assertEquals(EventoChat.Conectando, eventos[0])
+        assertEquals(EventoChat.Conectado, eventos[1])
+
+        val msgMultiple = (eventos[2] as EventoChat.Mensaje).mensaje
+        assertEquals("mg-1", msgMultiple.id)
+        assertEquals(
+            AvisoChat.RegaloSuscripcion(PlanSuscripcion.NIVEL_1, cantidad = 2, destinatario = null, anonimo = false),
+            msgMultiple.aviso,
+        )
+
+        val msgSuelto = (eventos[3] as EventoChat.Mensaje).mensaje
+        assertEquals("sg-suelto", msgSuelto.id)
+        assertEquals(
+            AvisoChat.RegaloSuscripcion(PlanSuscripcion.NIVEL_1, cantidad = 1, destinatario = "Persona3", anonimo = false),
+            msgSuelto.aviso,
+        )
+
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "troll"), eventos[4])
+        val avisoTimeout = (eventos[5] as EventoChat.Mensaje).mensaje
+        assertEquals("troll", avisoTimeout.usuario)
+        assertEquals(AvisoChat.Sancion(segundos = 300L), avisoTimeout.aviso)
+
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "baneado"), eventos[6])
+        val avisoBan = (eventos[7] as EventoChat.Mensaje).mensaje
+        assertEquals("baneado", avisoBan.usuario)
+        assertEquals(AvisoChat.Sancion(segundos = null), avisoBan.aviso)
+
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = null), eventos[8])
+        val avisoChatBorrado = (eventos[9] as EventoChat.Mensaje).mensaje
+        assertEquals("", avisoChatBorrado.usuario)
+        assertEquals(AvisoChat.ChatBorrado, avisoChatBorrado.aviso)
+
+        assertEquals(3, setOf(avisoTimeout.id, avisoBan.id, avisoChatBorrado.id).size)
+    }
+
+    @Test
+    fun roomStateCargaInsigniasDelCanalYAlCambiarDeCanalLimpiaLasAnteriores() = runTest(timeout = 10.seconds) {
+        val servidorHelix = MockWebServer()
+        servidorHelix.start()
+        try {
+            servidorHelix.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    "/helix/chat/badges/global" -> MockResponse(
+                        code = 200,
+                        body = """{"data":[{"set_id":"moderator","versions":[{"id":"1","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/mod/2"}]}]}""",
+                    )
+                    "/helix/chat/badges" -> when (request.url.queryParameter("broadcaster_id")) {
+                        "777" -> MockResponse(
+                            code = 200,
+                            body = """{"data":[{"set_id":"subscriber","versions":[{"id":"0","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/sub-777/2"}]}]}""",
+                        )
+                        else -> MockResponse(code = 500, body = "error")
+                    }
+                    else -> MockResponse(code = 404)
+                }
+            }
+
+            val helix = dev.purpura.tv.datos.helix.ClienteHelix(
+                cliente = clienteHttp,
+                clientId = "cid",
+                baseHelix = servidorHelix.url("/helix/"),
+            )
+            val proveedorInsignias = ProveedorInsignias(
+                clienteHelix = helix,
+                estadoSesion = {
+                    dev.purpura.tv.datos.auth.EstadoSesion.Conectado("user", "1", true)
+                },
+                tokenVigente = { "token-valido" },
+            )
+
+            servidorIrc.enqueue(
+                MockResponse.Builder()
+                    .webSocketUpgrade(object : ListenerServidorBase() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text == "JOIN #canal1") {
+                                webSocket.send("@room-id=777 :tmi.twitch.tv ROOMSTATE #canal1\r\n")
+                                webSocket.send("@id=m1;display-name=U1 :u1!u1@u1.tmi.twitch.tv PRIVMSG #canal1 :hola\r\n")
+                            }
+                        }
+                    })
+                    .build(),
+            )
+            servidorIrc.enqueue(
+                MockResponse.Builder()
+                    .webSocketUpgrade(object : ListenerServidorBase() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text == "JOIN #canal2") {
+                                webSocket.send("@room-id=888 :tmi.twitch.tv ROOMSTATE #canal2\r\n")
+                            }
+                        }
+                    })
+                    .build(),
+            )
+
+            val cliente = ClienteChatTwitch(
+                cliente = clienteHttp,
+                credenciales = { null },
+                emotes = crearProveedorEmotes(),
+                urlIrc = urlWsIrc(),
+                insignias = proveedorInsignias,
+            )
+
+            val trabajo1 = launch { cliente.mensajes("canal1").collect {} }
+            esperarHasta {
+                proveedorInsignias.insignias.value.urls["subscriber/0"] ==
+                    "https://static-cdn.jtvnw.net/badges/v1/sub-777/2"
+            }
+            trabajo1.cancel()
+            trabajo1.join()
+
+            // Al entrar en otro canal, las insignias de 777 desaparecen al momento y las globales siguen
+            val eventosCanal2 = cliente.mensajes("canal2").take(2).toList()
+            assertEquals(listOf(EventoChat.Conectando, EventoChat.Conectado), eventosCanal2)
+            assertEquals(
+                mapOf("moderator/1" to "https://static-cdn.jtvnw.net/badges/v1/mod/2"),
+                proveedorInsignias.insignias.value.urls,
+            )
+        } finally {
+            servidorHelix.close()
+        }
+    }
 }

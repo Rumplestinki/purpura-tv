@@ -60,6 +60,12 @@ class HistorialChat(
         }
     }
 
+    /** Mensajes y avisos de `USERNOTICE` ya parseados y marcados como históricos. */
+    suspend fun cargarMensajes(
+        canal: String,
+        buscarEmote: (String) -> Segmento.Emote? = { null },
+    ): List<MensajeChat> = parsearLineas(cargar(canal), buscarEmote)
+
     private suspend fun pedir(canal: String): Respuesta? {
         val url = "${urlBase.trimEnd('/')}/$canal?limit=$LIMITE_MENSAJES" +
             "&hide_moderated_messages=true&hide_moderation_messages=true"
@@ -112,5 +118,31 @@ class HistorialChat(
             canal.isNotEmpty() &&
                 canal.length <= LONGITUD_MAX_CANAL &&
                 canal.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }
+
+        internal fun parsearLineas(
+            lineas: List<String>,
+            buscarEmote: (String) -> Segmento.Emote? = { null },
+        ): List<MensajeChat> {
+            val filtroRegalos = FiltroRegalosMultiples()
+            return lineas.mapNotNull { linea ->
+                try {
+                    when (val parseado = ParserIrc.parsear(linea, buscarEmote)) {
+                        is MensajeIrc.PrivMsg -> parseado.mensaje.copy(esHistorico = true)
+                        is MensajeIrc.UserNotice -> {
+                            if (filtroRegalos.debeEmitir(parseado)) {
+                                parseado.mensaje.copy(esHistorico = true)
+                            } else {
+                                null
+                            }
+                        }
+                        else -> null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
     }
 }

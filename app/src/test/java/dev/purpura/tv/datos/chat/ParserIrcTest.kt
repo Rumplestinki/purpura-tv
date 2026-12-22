@@ -98,7 +98,12 @@ class ParserIrcTest {
             "@ban-duration=600;room-id=123;target-user-id=456 :tmi.twitch.tv CLEARCHAT #canal :baneado",
         )
         assertEquals(
-            MensajeIrc.ClearChat(canal = "canal", usuario = "baneado"),
+            MensajeIrc.ClearChat(
+                canal = "canal",
+                usuario = "baneado",
+                duracionSegundos = 600L,
+                idAviso = "clearchat-canal-baneado-600",
+            ),
             clearChatUsuario,
         )
 
@@ -106,7 +111,12 @@ class ParserIrcTest {
             "@room-id=123 :tmi.twitch.tv CLEARCHAT #canal",
         )
         assertEquals(
-            MensajeIrc.ClearChat(canal = "canal", usuario = null),
+            MensajeIrc.ClearChat(
+                canal = "canal",
+                usuario = null,
+                duracionSegundos = null,
+                idAviso = "clearchat-canal-canal-ban",
+            ),
             clearChatCompleto,
         )
     }
@@ -185,8 +195,80 @@ class ParserIrcTest {
         assertTrue(resultados[0] is MensajeIrc.PrivMsg)
         assertEquals(MensajeIrc.RoomState("ibai", "83232866"), resultados[1])
         assertEquals(MensajeIrc.ClearMsg("ibai", "msg-borrar-77", "troll123"), resultados[2])
-        assertEquals(MensajeIrc.ClearChat("ibai", "troll123"), resultados[3])
+        assertEquals(
+            MensajeIrc.ClearChat(
+                canal = "ibai",
+                usuario = "troll123",
+                duracionSegundos = 600L,
+                idAviso = "clearchat-ibai-troll123-600",
+            ),
+            resultados[3],
+        )
         assertEquals(MensajeIrc.Reconnect, resultados[4])
         assertEquals(MensajeIrc.Ping("tmi.twitch.tv"), resultados[5])
+    }
+
+    @Test
+    fun detectaBotPorInsigniaBotBadgeYPorListaDeConocidos() {
+        val porInsignia = ParserIrc.parsear(
+            "@id=b1;badges=bot-badge/1;display-name=MiBot :mibotcustom!mibotcustom@mibotcustom.tmi.twitch.tv PRIVMSG #canal :hola",
+        ) as MensajeIrc.PrivMsg
+        assertTrue(porInsignia.mensaje.esBot)
+        assertEquals("mibotcustom", porInsignia.mensaje.login)
+
+        val conocidos = listOf(
+            "nightbot",
+            "streamelements",
+            "streamlabs",
+            "moobot",
+            "fossabot",
+            "wizebot",
+            "botrixoficial",
+            "sery_bot",
+            "soundalerts",
+            "tangiabot",
+            "pokemoncommunitygame",
+            "restreambot",
+            "own3d",
+            "kofistreambot",
+        )
+        for (bot in conocidos) {
+            val linea = "@id=bot-$bot;badges=moderator/1;display-name=${bot.uppercase()} :$bot!$bot@$bot.tmi.twitch.tv PRIVMSG #canal :comando"
+            val msg = (ParserIrc.parsear(linea) as MensajeIrc.PrivMsg).mensaje
+            assertTrue("Debe marcar como bot a $bot", msg.esBot)
+            assertEquals(bot, msg.login)
+        }
+
+        val humano = ParserIrc.parsear(
+            "@id=h1;badges=moderator/1;display-name=Ana :ana!ana@ana.tmi.twitch.tv PRIVMSG #canal :hola",
+        ) as MensajeIrc.PrivMsg
+        assertFalse(humano.mensaje.esBot)
+        assertEquals("ana", humano.mensaje.login)
+    }
+
+    @Test
+    fun extraeRespondeASinQuitarTextoYManejaTagsIncompletos() {
+        val respuesta = ParserIrc.parsear(
+            "@id=r1;badges=;display-name=Carlos;reply-parent-display-name=Ana\\sMaria;reply-parent-msg-id=m0 :carlos!carlos@carlos.tmi.twitch.tv PRIVMSG #canal :@AnaMaria totalmente cierto",
+        ) as MensajeIrc.PrivMsg
+        assertEquals("Ana Maria", respuesta.mensaje.respondeA)
+        assertEquals(listOf(Segmento.Texto("@AnaMaria totalmente cierto")), respuesta.mensaje.segmentos)
+
+        val sinTags = ParserIrc.parsear(
+            ":alguien!alguien@alguien.tmi.twitch.tv PRIVMSG #canal :hola sin tags",
+        ) as MensajeIrc.PrivMsg
+        assertEquals("alguien", sinTags.mensaje.usuario)
+        assertEquals("alguien", sinTags.mensaje.login)
+        assertFalse(sinTags.mensaje.esBot)
+        assertNull(sinTags.mensaje.respondeA)
+        assertNull(sinTags.mensaje.aviso)
+
+        val tagsVacios = ParserIrc.parsear(
+            "@reply-parent-display-name=;badges=;display-name= PRIVMSG #canal :sin prefijo",
+        ) as MensajeIrc.PrivMsg
+        assertEquals("", tagsVacios.mensaje.login)
+        assertEquals("", tagsVacios.mensaje.usuario)
+        assertFalse(tagsVacios.mensaje.esBot)
+        assertNull(tagsVacios.mensaje.respondeA)
     }
 }

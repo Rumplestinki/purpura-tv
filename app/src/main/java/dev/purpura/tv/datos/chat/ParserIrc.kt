@@ -1,5 +1,7 @@
 package dev.purpura.tv.datos.chat
 
+import java.util.Locale
+
 data class LineaIrc(
     val tags: Map<String, String>,
     val prefijo: String?,
@@ -9,9 +11,38 @@ data class LineaIrc(
 
 sealed interface MensajeIrc {
     data class PrivMsg(val canal: String, val mensaje: MensajeChat) : MensajeIrc
+    data class UserNotice(
+        val canal: String,
+        val mensaje: MensajeChat,
+        val idRegaloMultiple: String? = null,
+        val esRegaloMultiple: Boolean = false,
+    ) : MensajeIrc
     data class RoomState(val canal: String, val roomId: String?) : MensajeIrc
     data class ClearMsg(val canal: String, val idMensaje: String?, val usuario: String?) : MensajeIrc
-    data class ClearChat(val canal: String, val usuario: String?) : MensajeIrc
+    data class ClearChat(
+        val canal: String,
+        val usuario: String?,
+        val duracionSegundos: Long? = null,
+        val idAviso: String = "",
+    ) : MensajeIrc {
+        fun aMensajeAviso(): MensajeChat {
+            val aviso = if (usuario != null) {
+                AvisoChat.Sancion(segundos = duracionSegundos)
+            } else {
+                AvisoChat.ChatBorrado
+            }
+            return MensajeChat(
+                id = idAviso,
+                usuario = usuario.orEmpty(),
+                colorUsuario = null,
+                insignias = emptyList(),
+                segmentos = emptyList(),
+                esAccion = false,
+                login = usuario?.lowercase(Locale.ROOT).orEmpty(),
+                aviso = aviso,
+            )
+        }
+    }
     data object Reconnect : MensajeIrc
     data class Ping(val payload: String?) : MensajeIrc
     data class Notice(val canal: String?, val idMensaje: String?, val texto: String) : MensajeIrc
@@ -105,6 +136,7 @@ object ParserIrc {
         val linea = parsearLinea(lineaCruda) ?: return null
         return when (linea.comando.uppercase()) {
             "PRIVMSG" -> construirPrivMsg(linea, buscarEmote)
+            "USERNOTICE" -> ParserAvisos.parsearUserNotice(linea, buscarEmote)
             "ROOMSTATE" -> MensajeIrc.RoomState(
                 canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#"),
                 roomId = linea.tags["room-id"]?.takeIf { it.isNotEmpty() },
@@ -114,10 +146,7 @@ object ParserIrc {
                 idMensaje = linea.tags["target-msg-id"]?.takeIf { it.isNotEmpty() },
                 usuario = linea.tags["login"]?.takeIf { it.isNotEmpty() },
             )
-            "CLEARCHAT" -> MensajeIrc.ClearChat(
-                canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#"),
-                usuario = linea.parametros.getOrNull(1)?.takeIf { it.isNotEmpty() },
-            )
+            "CLEARCHAT" -> ParserAvisos.parsearClearChat(linea)
             "RECONNECT" -> MensajeIrc.Reconnect
             "PING" -> MensajeIrc.Ping(
                 payload = linea.parametros.firstOrNull()?.takeIf { it.isNotEmpty() },
@@ -243,15 +272,21 @@ object ParserIrc {
         }
 
         val loginPrefijo = extraerLogin(linea.prefijo)
-        val usuario = linea.tags["display-name"]?.takeIf { it.isNotBlank() } ?: loginPrefijo
+        val login = loginPrefijo.ifEmpty { linea.tags["login"].orEmpty() }.trim().lowercase(Locale.ROOT)
+        val usuario = linea.tags["display-name"]?.takeIf { it.isNotBlank() } ?: loginPrefijo.ifEmpty { login }
+        val insignias = parsearInsignias(linea.tags["badges"])
+        val respondeA = linea.tags["reply-parent-display-name"]?.takeIf { it.isNotBlank() }
 
         val mensaje = MensajeChat(
             id = linea.tags["id"].orEmpty(),
             usuario = usuario,
             colorUsuario = parsearColor(linea.tags["color"]),
-            insignias = parsearInsignias(linea.tags["badges"]),
+            insignias = insignias,
             segmentos = segmentarTexto(cuerpoLimpio, linea.tags["emotes"], buscarEmote),
             esAccion = esAccion,
+            login = login,
+            esBot = BotsConocidos.esBot(login = login, insignias = insignias),
+            respondeA = respondeA,
         )
         return MensajeIrc.PrivMsg(canal = canal, mensaje = mensaje)
     }

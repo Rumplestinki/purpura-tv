@@ -31,6 +31,7 @@ class ClienteChatTwitch(
     private val esperarReintento: suspend (Long) -> Unit = { delay(it) },
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
     private val generadorAnonimo: () -> Int = { Random.nextInt(MIN_ANONIMO, MAX_ANONIMO_EXCLUSIVO) },
+    private val insignias: ProveedorInsignias? = null,
 ) {
     private sealed interface EventoSocket {
         data object Abierto : EventoSocket
@@ -42,6 +43,8 @@ class ClienteChatTwitch(
         val canal = canalLogin.trim().removePrefix("#").lowercase()
         require(canal.isNotEmpty()) { "El canal de chat no puede estar vacío" }
 
+        insignias?.limpiarCanal()
+
         launch(dispatcherIo) {
             try {
                 emotes.cargarGlobales()
@@ -49,6 +52,18 @@ class ClienteChatTwitch(
                 throw e
             } catch (_: Exception) {
                 // El chat sigue funcionando aunque fallen los emotes globales
+            }
+        }
+
+        if (insignias != null) {
+            launch(dispatcherIo) {
+                try {
+                    insignias.cargarGlobales()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // El chat sigue funcionando aunque fallen las insignias globales
+                }
             }
         }
 
@@ -64,9 +79,27 @@ class ClienteChatTwitch(
         var ultimoRoomIdCargado: String? = null
         var ultimoRoomIdConocido: String? = null
         var trabajoEmotesCanal: Job? = null
+        var trabajoInsigniasCanal: Job? = null
         var intentoActivoEmotes: Job? = null
         var roomIdEmotesEnCurso: String? = null
         var forzarAnonimo = false
+        var yaSeConectoAntes = false
+        val filtroRegalos = FiltroRegalosMultiples()
+
+        fun iniciarCargaInsigniasCanal(roomId: String) {
+            val proveedor = insignias ?: return
+            trabajoInsigniasCanal?.cancel()
+            trabajoInsigniasCanal = launch(dispatcherIo) {
+                try {
+                    proveedor.cargarGlobales()
+                    proveedor.cargarCanal(roomId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Las insignias nunca retrasan ni cortan el chat
+                }
+            }
+        }
 
         suspend fun iniciarCargaEmotesCanal(roomId: String, esperarHastaLimite: Boolean) {
             if (roomId == ultimoRoomIdCargado) return
@@ -201,12 +234,33 @@ class ClienteChatTwitch(
                                         esperarHastaLimite = false,
                                     )
                                 }
+                                if (yaSeConectoAntes) {
+                                    if (roomPendiente != null) {
+                                        iniciarCargaInsigniasCanal(roomPendiente)
+                                    } else if (insignias != null) {
+                                        launch(dispatcherIo) {
+                                            try {
+                                                insignias.cargarGlobales()
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                // En silencio; se reintenta en la siguiente conexión
+                                            }
+                                        }
+                                    }
+                                }
+                                yaSeConectoAntes = true
                             }
                             is EventoSocket.Lineas -> {
                                 for (linea in evento.lineas) {
                                     when (val mensaje = ParserIrc.parsear(linea, emotes::buscar)) {
                                         is MensajeIrc.PrivMsg -> {
                                             send(EventoChat.Mensaje(mensaje.mensaje))
+                                        }
+                                        is MensajeIrc.UserNotice -> {
+                                            if (filtroRegalos.debeEmitir(mensaje)) {
+                                                send(EventoChat.Mensaje(mensaje.mensaje))
+                                            }
                                         }
                                         is MensajeIrc.ClearMsg -> {
                                             send(
@@ -223,11 +277,13 @@ class ClienteChatTwitch(
                                                     usuario = mensaje.usuario,
                                                 ),
                                             )
+                                            send(EventoChat.Mensaje(mensaje.aMensajeAviso()))
                                         }
                                         is MensajeIrc.RoomState -> {
                                             val roomId = mensaje.roomId
                                             if (!roomId.isNullOrBlank()) {
                                                 ultimoRoomIdConocido = roomId
+                                                iniciarCargaInsigniasCanal(roomId)
                                                 iniciarCargaEmotesCanal(
                                                     roomId = roomId,
                                                     esperarHastaLimite = true,
@@ -303,16 +359,7 @@ class ClienteChatTwitch(
             primerIntentoEmotesCanal.await()
         }
 
-        val mensajes = lineas.mapNotNull { linea ->
-            try {
-                val parseado = ParserIrc.parsear(linea, emotes::buscar) as? MensajeIrc.PrivMsg
-                parseado?.mensaje?.copy(esHistorico = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        }
+        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar)
         send(EventoChat.Historial(mensajes))
     }
 

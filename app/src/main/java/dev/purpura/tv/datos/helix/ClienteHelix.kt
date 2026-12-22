@@ -10,6 +10,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -316,6 +317,32 @@ class ClienteHelix internal constructor(
         )
     }
 
+    /** Insignias globales de chat (`chat/badges/global`), mapeadas de `"set/version"` a `image_url_2x`. */
+    suspend fun insigniasGlobales(
+        accessToken: String,
+    ): ResultadoHelix<Map<String, String>> {
+        validarCredenciales(accessToken)?.let { return it }
+
+        val url = construirUrl("chat", "badges", "global").build()
+        return consultarHelix(url, accessToken, ::decodificarInsignias)
+    }
+
+    /** Insignias propias de un canal (`chat/badges?broadcaster_id=...`), de `"set/version"` a `image_url_2x`. */
+    suspend fun insigniasCanal(
+        accessToken: String,
+        idCanal: String,
+    ): ResultadoHelix<Map<String, String>> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val url = construirUrl("chat", "badges")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .build()
+        return consultarHelix(url, accessToken, ::decodificarInsignias)
+    }
+
     /**
      * Consulta la información del directo actual del canal ([streams?user_login=…]) y, si
      * [incluirUsuario] es `true`, también su nombre y foto ([users?login=…]) en paralelo.
@@ -609,6 +636,29 @@ class ClienteHelix internal constructor(
         )
     }
 
+    private fun decodificarInsignias(cuerpo: String): ResultadoHelix<Map<String, String>> {
+        val dto = try {
+            json.decodeFromString<RespuestaInsigniasHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val mapa = LinkedHashMap<String, String>()
+        for (conjunto in dto.data) {
+            val setId = conjunto.setId?.trim().orEmpty()
+            if (setId.isEmpty()) continue
+            for (version in conjunto.versions) {
+                val versionId = version.id?.trim().orEmpty()
+                val url = version.imageUrl2x?.trim().orEmpty()
+                if (versionId.isEmpty() || !esUrlInsigniaValida(url)) continue
+                mapa["$setId/$versionId"] = url
+            }
+        }
+        return ResultadoHelix.Ok(mapa)
+    }
+
     private fun decodificarCalendario(cuerpo: String): ResultadoHelix<List<DirectoProgramado>> {
         val dto = try {
             json.decodeFromString<RespuestaCalendarioHelixDto>(cuerpo)
@@ -832,6 +882,17 @@ class ClienteHelix internal constructor(
         private const val ALTO_CARATULA = "380"
         private const val TAMANO_CARATULA_BUSQUEDA = "52x72"
         private const val CABECERA_RATELIMIT_RESET = "Ratelimit-Reset"
+        private const val HOST_INSIGNIAS_TWITCH = "static-cdn.jtvnw.net"
         private const val MENSAJE_CONSULTA_INVALIDA = "La consulta debe tener entre 2 y 100 caracteres"
+
+        internal fun esUrlInsigniaValida(url: String): Boolean {
+            val limpia = url.trim()
+            if (limpia.isEmpty()) return false
+            val parsed = limpia.toHttpUrlOrNull() ?: return false
+            return parsed.scheme == "https" &&
+                parsed.host.equals(HOST_INSIGNIAS_TWITCH, ignoreCase = true) &&
+                parsed.username.isEmpty() &&
+                parsed.password.isEmpty()
+        }
     }
 }

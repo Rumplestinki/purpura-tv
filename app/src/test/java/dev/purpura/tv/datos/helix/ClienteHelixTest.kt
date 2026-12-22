@@ -1180,6 +1180,89 @@ class ClienteHelixTest {
         )
     }
 
+    @Test
+    fun insigniasGlobalesYCanalMapeanSetVersionYDescartanUrlsAjenas() = runTest {
+        val cuerpo = """
+            {
+              "data": [
+                {
+                  "set_id": "moderator",
+                  "versions": [
+                    {
+                      "id": "1",
+                      "image_url_1x": "https://static-cdn.jtvnw.net/badges/v1/mod/1",
+                      "image_url_2x": "https://static-cdn.jtvnw.net/badges/v1/mod/2"
+                    }
+                  ]
+                },
+                {
+                  "set_id": "vip",
+                  "versions": [
+                    {
+                      "id": "1",
+                      "image_url_2x": "http://static-cdn.jtvnw.net/badges/v1/insegura/2"
+                    },
+                    {
+                      "id": "2",
+                      "image_url_2x": "https://otro-host.example/badges/v1/ajena/2"
+                    }
+                  ]
+                },
+                {
+                  "set_id": "subscriber",
+                  "versions": [
+                    {
+                      "id": "12",
+                      "image_url_2x": "https://static-cdn.jtvnw.net/badges/v1/sub12/2"
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        servidor.enqueue(MockResponse(code = 200, body = cuerpo))
+        servidor.enqueue(MockResponse(code = 200, body = cuerpo))
+        val cliente = crearCliente()
+
+        val resGlobal = cliente.insigniasGlobales(accessToken = TOKEN_PRUEBA)
+        assertEquals(
+            ResultadoHelix.Ok(
+                mapOf(
+                    "moderator/1" to "https://static-cdn.jtvnw.net/badges/v1/mod/2",
+                    "subscriber/12" to "https://static-cdn.jtvnw.net/badges/v1/sub12/2",
+                ),
+            ),
+            resGlobal,
+        )
+        val petGlobal = servidor.takeRequest()
+        assertEquals("GET", petGlobal.method)
+        assertEquals("/helix/chat/badges/global", petGlobal.url.encodedPath)
+        assertEquals("Bearer $TOKEN_PRUEBA", petGlobal.headers["Authorization"])
+        assertEquals(CLIENT_ID_PRUEBA, petGlobal.headers["Client-Id"])
+
+        val resCanal = cliente.insigniasCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+        assertTrue(resCanal is ResultadoHelix.Ok)
+        val petCanal = servidor.takeRequest()
+        assertEquals("GET", petCanal.method)
+        assertEquals("/helix/chat/badges", petCanal.url.encodedPath)
+        assertEquals("83232866", petCanal.url.queryParameter("broadcaster_id"))
+    }
+
+    @Test
+    fun insigniasValidaEntradasYNoFiltraTokensEnErrores() = runTest {
+        servidor.enqueue(MockResponse(code = 401, body = leerRecurso("helix/error_401.json")))
+        servidor.enqueue(MockResponse(code = 500, body = "fallo interno"))
+        val cliente = crearCliente()
+
+        assertTrue(cliente.insigniasCanal(TOKEN_PRUEBA, "no-numerico") is ResultadoHelix.Error)
+        assertEquals(0, servidor.requestCount)
+
+        assertEquals(ResultadoHelix.NoAutorizado, cliente.insigniasGlobales(TOKEN_PRUEBA))
+        val err = cliente.insigniasCanal(TOKEN_PRUEBA, "12345") as ResultadoHelix.Error
+        assertFalse(err.mensaje.contains(TOKEN_PRUEBA))
+        assertFalse(err.mensaje.contains(CLIENT_ID_PRUEBA))
+    }
+
     companion object {
         private const val CLIENT_ID_PRUEBA = "client-id-de-prueba"
         private const val TOKEN_PRUEBA = "token-ficticio-pr8"

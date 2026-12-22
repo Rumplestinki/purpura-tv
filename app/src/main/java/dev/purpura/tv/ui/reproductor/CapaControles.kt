@@ -74,6 +74,12 @@ private val ScrimInferior = Brush.verticalGradient(
     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
 )
 
+private val ScrimInferiorConInfo = Brush.verticalGradient(
+    0.0f to Color.Transparent,
+    0.42f to Color.Black.copy(alpha = 0.62f),
+    1.0f to Color.Black.copy(alpha = 0.90f),
+)
+
 private val FondoBotonInactivo = Color(0xCC1E1E1E)
 private val FondoBarraProgreso = Color(0xCC16161E)
 private val FondoPistaProgreso = Color(0x55FFFFFF)
@@ -155,6 +161,26 @@ internal fun construirBotonesControl(
 
 internal fun mostrarSoloIcono(id: BotonControlId, filaCompacta: Boolean): Boolean =
     filaCompacta && (id == BotonControlId.PAUSA || id == BotonControlId.SILENCIAR)
+
+internal fun debeMostrarBloqueInfoDirecto(
+    tieneInfoDirecto: Boolean,
+    listaAbierta: ListaControlesAbierta,
+): Boolean = tieneInfoDirecto && listaAbierta == ListaControlesAbierta.NINGUNA
+
+internal fun debeMostrarNombreSuperior(
+    tieneInfoDirecto: Boolean,
+): Boolean = !tieneInfoDirecto
+
+internal fun calcularAltoScrimInferiorControles(
+    altoScrimBase: Dp,
+    altoPantalla: Dp,
+    permiteControlTiempo: Boolean,
+    mostrarBloqueInfoDirecto: Boolean,
+): Dp = when {
+    permiteControlTiempo -> altoScrimBase + 72.dp
+    mostrarBloqueInfoDirecto -> (altoScrimBase + 80.dp).coerceAtMost(altoPantalla * 0.56f)
+    else -> altoScrimBase
+}
 
 internal fun decidirDestinoFocoControles(
     listaAbierta: ListaControlesAbierta,
@@ -241,6 +267,7 @@ fun CapaControles(
     onCiclarVelocidad: () -> Unit = {},
     anchoReservadoFin: Dp = 0.dp,
     scrimAnchoCompleto: Boolean = false,
+    infoDirecto: EstadoInfoDirecto? = null,
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
     val focoBotonPausa = remember { FocusRequester() }
@@ -313,50 +340,65 @@ fun CapaControles(
         anchoReservadoFin = anchoReservadoFin,
         scrimAnchoCompleto = scrimAnchoCompleto,
     )
+    val mostrarNombreSuperior = debeMostrarNombreSuperior(tieneInfoDirecto = infoDirecto != null)
+    val mostrarBloqueInfoDirecto = debeMostrarBloqueInfoDirecto(
+        tieneInfoDirecto = infoDirecto != null,
+        listaAbierta = listaAbierta,
+    )
+    val altoScrimInferior = calcularAltoScrimInferiorControles(
+        altoScrimBase = dimensiones.altoScrimInferior,
+        altoPantalla = dimensiones.altoPantalla,
+        permiteControlTiempo = permiteControlTiempo,
+        mostrarBloqueInfoDirecto = mostrarBloqueInfoDirecto,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .width(anchoScrim)
-                .height(dimensiones.altoScrimSuperior)
-                .background(ScrimSuperior),
-        )
+        if (mostrarNombreSuperior) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .width(anchoScrim)
+                    .height(dimensiones.altoScrimSuperior)
+                    .background(ScrimSuperior),
+            )
+        }
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .width(anchoScrim)
-                .height(
-                    if (permiteControlTiempo) {
-                        dimensiones.altoScrimInferior + 72.dp
-                    } else {
-                        dimensiones.altoScrimInferior
-                    },
-                )
-                .background(ScrimInferior),
+                .height(altoScrimInferior)
+                .background(if (mostrarBloqueInfoDirecto) ScrimInferiorConInfo else ScrimInferior),
         )
 
-        Text(
-            text = canal,
-            style = MaterialTheme.typography.headlineMedium.escalar(dimensiones.escalaTitulos),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(end = reservaFin)
-                .padding(
-                    horizontal = dimensiones.margenHorizontal,
-                    vertical = dimensiones.margenVertical,
-                ),
-        )
+        if (mostrarNombreSuperior) {
+            Text(
+                text = canal,
+                style = MaterialTheme.typography.headlineMedium.escalar(dimensiones.escalaTitulos),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(end = reservaFin)
+                    .padding(
+                        horizontal = dimensiones.margenHorizontal,
+                        vertical = dimensiones.margenVertical,
+                    ),
+            )
+        }
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(end = reservaFin)
-                .then(if (permiteControlTiempo) Modifier.fillMaxWidth() else Modifier)
+                .then(
+                    if (permiteControlTiempo || mostrarBloqueInfoDirecto) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(
                     horizontal = dimensiones.margenHorizontal,
                     vertical = dimensiones.margenVertical,
@@ -383,6 +425,13 @@ fun CapaControles(
                 )
 
                 ListaControlesAbierta.NINGUNA -> Unit
+            }
+
+            if (mostrarBloqueInfoDirecto && infoDirecto != null) {
+                BloqueInfoDirecto(
+                    info = infoDirecto,
+                    nombreFallback = canal,
+                )
             }
 
             if (permiteControlTiempo) {

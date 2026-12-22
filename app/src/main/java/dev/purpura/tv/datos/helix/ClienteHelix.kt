@@ -16,6 +16,7 @@ import java.io.IOException
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class ClienteHelix internal constructor(
@@ -308,6 +309,106 @@ class ClienteHelix internal constructor(
             accessToken = accessToken,
             siNoExiste = ResultadoHelix.Ok(emptyList()),
             decodificar = ::decodificarCalendario,
+        )
+    }
+
+    /**
+     * Consulta la información del directo actual del canal ([streams?user_login=…]) y, si
+     * [incluirUsuario] es `true`, también su nombre y foto ([users?login=…]) en paralelo.
+     */
+    suspend fun obtenerInfoDirecto(
+        accessToken: String,
+        loginCanal: String,
+        incluirUsuario: Boolean = true,
+    ): ResultadoHelix<InfoDirectoHelix> {
+        validarCredenciales(accessToken)?.let { return it }
+        val loginLimpio = loginCanal.trim().lowercase(Locale.ROOT)
+        if (loginLimpio.isEmpty() || loginLimpio.any { it.isWhitespace() }) {
+            return ResultadoHelix.Error("Canal no válido")
+        }
+
+        val urlStream = construirUrl("streams")
+            .addQueryParameter("user_login", loginLimpio)
+            .build()
+
+        if (!incluirUsuario) {
+            return when (val resStream = consultarHelix(urlStream, accessToken, ::decodificarPrimerStream)) {
+                is ResultadoHelix.Ok -> ResultadoHelix.Ok(
+                    construirInfoDirecto(
+                        stream = resStream.datos,
+                        usuario = null,
+                        streamCargado = true,
+                        usuarioCargado = false,
+                    ),
+                )
+                ResultadoHelix.NoAutorizado -> ResultadoHelix.NoAutorizado
+                is ResultadoHelix.LimiteExcedido -> resStream
+                is ResultadoHelix.Error -> resStream
+            }
+        }
+
+        val urlUsuario = construirUrl("users")
+            .addQueryParameter("login", loginLimpio)
+            .build()
+
+        val (resStream, resUsuario) = coroutineScope {
+            val streamDeferred = async {
+                consultarHelix(urlStream, accessToken, ::decodificarPrimerStream)
+            }
+            val usuarioDeferred = async {
+                consultarHelix(urlUsuario, accessToken, ::decodificarUsuario)
+            }
+            streamDeferred.await() to usuarioDeferred.await()
+        }
+
+        if (resStream is ResultadoHelix.NoAutorizado || resUsuario is ResultadoHelix.NoAutorizado) {
+            return ResultadoHelix.NoAutorizado
+        }
+
+        val streamOk = resStream is ResultadoHelix.Ok
+        val usuarioOk = resUsuario is ResultadoHelix.Ok
+        if (!streamOk && !usuarioOk) {
+            return when {
+                resStream is ResultadoHelix.LimiteExcedido -> resStream
+                resUsuario is ResultadoHelix.LimiteExcedido -> resUsuario
+                resStream is ResultadoHelix.Error -> resStream
+                resUsuario is ResultadoHelix.Error -> resUsuario
+                else -> ResultadoHelix.Error("Error al consultar Helix")
+            }
+        }
+
+        val stream = (resStream as? ResultadoHelix.Ok)?.datos
+        val usuario = (resUsuario as? ResultadoHelix.Ok)?.datos
+        return ResultadoHelix.Ok(
+            construirInfoDirecto(
+                stream = stream,
+                usuario = usuario,
+                streamCargado = streamOk,
+                usuarioCargado = usuarioOk,
+            ),
+        )
+    }
+
+    private fun construirInfoDirecto(
+        stream: StreamHelixDto?,
+        usuario: UsuarioHelixDto?,
+        streamCargado: Boolean,
+        usuarioCargado: Boolean,
+    ): InfoDirectoHelix {
+        val nombreUsuario = usuario?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+        val nombreStream = stream?.userName?.trim()?.takeIf { it.isNotEmpty() }
+        val avatar = usuario?.profileImageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val enVivo = stream != null
+        return InfoDirectoHelix(
+            nombreVisible = nombreUsuario ?: nombreStream,
+            avatarUrl = avatar,
+            titulo = stream?.title?.trim()?.takeIf { it.isNotEmpty() },
+            categoria = stream?.gameName?.trim()?.takeIf { it.isNotEmpty() },
+            espectadores = stream?.viewerCount?.coerceAtLeast(0),
+            iniciadoEn = leerInstante(stream?.startedAt),
+            enVivo = enVivo,
+            usuarioCargado = usuarioCargado,
+            streamCargado = streamCargado,
         )
     }
 
@@ -656,7 +757,7 @@ class ClienteHelix internal constructor(
             nombreVisible = nombreVisibleLimpio,
             titulo = title.orEmpty(),
             categoria = gameName.orEmpty(),
-            espectadores = viewerCount.coerceAtLeast(0),
+            espectadores = (viewerCount ?: 0).coerceAtLeast(0),
             miniaturaUrl = miniatura,
             idCanal = idCanalLimpio,
         )

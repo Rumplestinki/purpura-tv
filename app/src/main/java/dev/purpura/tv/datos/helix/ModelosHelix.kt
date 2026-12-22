@@ -57,8 +57,9 @@ internal data class StreamHelixDto(
     @SerialName("user_name") val userName: String? = null,
     @SerialName("title") val title: String? = null,
     @SerialName("game_name") val gameName: String? = null,
-    @SerialName("viewer_count") val viewerCount: Int = 0,
+    @SerialName("viewer_count") val viewerCount: Int? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("started_at") val startedAt: String? = null,
 )
 
 @Serializable
@@ -147,6 +148,19 @@ data class DirectoProgramado(
     val fin: Instant?,
     val titulo: String,
     val categoria: String,
+)
+
+/** Datos del directo para la capa de controles del reproductor. */
+data class InfoDirectoHelix(
+    val nombreVisible: String? = null,
+    val avatarUrl: String? = null,
+    val titulo: String? = null,
+    val categoria: String? = null,
+    val espectadores: Int? = null,
+    val iniciadoEn: Instant? = null,
+    val enVivo: Boolean = false,
+    val usuarioCargado: Boolean = false,
+    val streamCargado: Boolean = false,
 )
 
 private val REGEX_DURACION_HELIX = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$")

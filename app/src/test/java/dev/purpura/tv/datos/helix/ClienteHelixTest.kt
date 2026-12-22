@@ -884,6 +884,270 @@ class ClienteHelixTest {
         assertEquals("", formatearDuracionHelix("1h2h"))
     }
 
+    @Test
+    fun obtenerInfoDirectoRespuestaNormalConsultaStreamsYUsersEnParalelo() = runTest {
+        val rutas = CopyOnWriteArrayList<String>()
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                rutas.add("${request.url.encodedPath}?${request.url.query}")
+                return when (request.url.encodedPath) {
+                    "/helix/streams" -> MockResponse(
+                        code = 200,
+                        body = """
+                            {
+                              "data": [
+                                {
+                                  "user_login": "ibai",
+                                  "user_name": "ibai",
+                                  "title": "Charlando con el chat",
+                                  "game_name": "Grand Theft Auto VI",
+                                  "viewer_count": 39904,
+                                  "started_at": "2026-12-22T11:13:55Z"
+                                }
+                              ]
+                            }
+                        """.trimIndent(),
+                    )
+                    "/helix/users" -> MockResponse(
+                        code = 200,
+                        body = """
+                            {
+                              "data": [
+                                {
+                                  "id": "83232866",
+                                  "login": "ibai",
+                                  "display_name": "Ibai",
+                                  "profile_image_url": "https://cdn.ejemplo.test/ibai.png"
+                                }
+                              ]
+                            }
+                        """.trimIndent(),
+                    )
+                    else -> MockResponse(code = 404)
+                }
+            }
+        }
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerInfoDirecto(
+            accessToken = TOKEN_PRUEBA,
+            loginCanal = "  Ibai  ",
+            incluirUsuario = true,
+        )
+
+        assertEquals(
+            ResultadoHelix.Ok(
+                InfoDirectoHelix(
+                    nombreVisible = "Ibai",
+                    avatarUrl = "https://cdn.ejemplo.test/ibai.png",
+                    titulo = "Charlando con el chat",
+                    categoria = "Grand Theft Auto VI",
+                    espectadores = 39904,
+                    iniciadoEn = Instant.parse("2026-12-22T11:13:55Z"),
+                    enVivo = true,
+                    usuarioCargado = true,
+                    streamCargado = true,
+                ),
+            ),
+            resultado,
+        )
+        assertTrue(rutas.contains("/helix/streams?user_login=ibai"))
+        assertTrue(rutas.contains("/helix/users?login=ibai"))
+    }
+
+    @Test
+    fun obtenerInfoDirectoSinIncluirUsuarioSoloConsultaStreams() = runTest {
+        servidor.enqueue(
+            MockResponse(
+                code = 200,
+                body = """
+                    {
+                      "data": [
+                        {
+                          "user_name": "Ibai",
+                          "title": "Nuevo titulo",
+                          "game_name": "Just Chatting",
+                          "viewer_count": 41200,
+                          "started_at": "2026-12-22T11:13:55Z"
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerInfoDirecto(
+            accessToken = TOKEN_PRUEBA,
+            loginCanal = "ibai",
+            incluirUsuario = false,
+        )
+
+        assertEquals(
+            ResultadoHelix.Ok(
+                InfoDirectoHelix(
+                    nombreVisible = "Ibai",
+                    avatarUrl = null,
+                    titulo = "Nuevo titulo",
+                    categoria = "Just Chatting",
+                    espectadores = 41200,
+                    iniciadoEn = Instant.parse("2026-12-22T11:13:55Z"),
+                    enVivo = true,
+                    usuarioCargado = false,
+                    streamCargado = true,
+                ),
+            ),
+            resultado,
+        )
+        assertEquals(1, servidor.requestCount)
+        val peticion = servidor.takeRequest()
+        assertEquals("/helix/streams", peticion.url.encodedPath)
+        assertEquals("ibai", peticion.url.queryParameter("user_login"))
+    }
+
+    @Test
+    fun obtenerInfoDirectoCanalDesconectadoDevuelveListaVaciaSinCamposDeDirecto() = runTest {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/streams" -> MockResponse(code = 200, body = leerRecurso("helix/lista_vacia.json"))
+                "/helix/users" -> MockResponse(
+                    code = 200,
+                    body = """
+                        {
+                          "data": [
+                            {
+                              "login": "canal_off",
+                              "display_name": "Canal Off",
+                              "profile_image_url": "https://cdn.ejemplo.test/off.png"
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                )
+                else -> MockResponse(code = 404)
+            }
+        }
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerInfoDirecto(
+            accessToken = TOKEN_PRUEBA,
+            loginCanal = "canal_off",
+            incluirUsuario = true,
+        )
+
+        assertEquals(
+            ResultadoHelix.Ok(
+                InfoDirectoHelix(
+                    nombreVisible = "Canal Off",
+                    avatarUrl = "https://cdn.ejemplo.test/off.png",
+                    titulo = null,
+                    categoria = null,
+                    espectadores = null,
+                    iniciadoEn = null,
+                    enVivo = false,
+                    usuarioCargado = true,
+                    streamCargado = true,
+                ),
+            ),
+            resultado,
+        )
+    }
+
+    @Test
+    fun obtenerInfoDirecto401DevuelveNoAutorizado() = runTest {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/streams" -> MockResponse(code = 401, body = leerRecurso("helix/error_401.json"))
+                "/helix/users" -> MockResponse(code = 200, body = leerRecurso("helix/lista_vacia.json"))
+                else -> MockResponse(code = 404)
+            }
+        }
+        val cliente = crearCliente()
+
+        assertEquals(
+            ResultadoHelix.NoAutorizado,
+            cliente.obtenerInfoDirecto(TOKEN_PRUEBA, "ibai", incluirUsuario = true),
+        )
+        assertEquals(
+            ResultadoHelix.NoAutorizado,
+            cliente.obtenerInfoDirecto(TOKEN_PRUEBA, "ibai", incluirUsuario = false),
+        )
+
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/streams" -> MockResponse(code = 200, body = leerRecurso("helix/lista_vacia.json"))
+                "/helix/users" -> MockResponse(code = 401, body = leerRecurso("helix/error_401.json"))
+                else -> MockResponse(code = 404)
+            }
+        }
+        assertEquals(
+            ResultadoHelix.NoAutorizado,
+            cliente.obtenerInfoDirecto(TOKEN_PRUEBA, "ibai", incluirUsuario = true),
+        )
+    }
+
+    @Test
+    fun obtenerInfoDirectoCamposAusentesYStartedAtInvalidoNoFalla() = runTest {
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/streams" -> MockResponse(
+                    code = 200,
+                    body = """
+                        {
+                          "data": [
+                            {
+                              "user_login": "canal_incompleto",
+                              "title": "   ",
+                              "game_name": "",
+                              "started_at": "fecha-no-valida"
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                )
+                "/helix/users" -> MockResponse(
+                    code = 200,
+                    body = """
+                        {
+                          "data": [
+                            {
+                              "login": "canal_incompleto",
+                              "display_name": "   ",
+                              "profile_image_url": ""
+                            }
+                          ]
+                        }
+                    """.trimIndent(),
+                )
+                else -> MockResponse(code = 404)
+            }
+        }
+        val cliente = crearCliente()
+
+        val resultado = cliente.obtenerInfoDirecto(
+            accessToken = TOKEN_PRUEBA,
+            loginCanal = "canal_incompleto",
+            incluirUsuario = true,
+        )
+
+        assertEquals(
+            ResultadoHelix.Ok(
+                InfoDirectoHelix(
+                    nombreVisible = null,
+                    avatarUrl = null,
+                    titulo = null,
+                    categoria = null,
+                    espectadores = null,
+                    iniciadoEn = null,
+                    enVivo = true,
+                    usuarioCargado = true,
+                    streamCargado = true,
+                ),
+            ),
+            resultado,
+        )
+    }
+
     companion object {
         private const val CLIENT_ID_PRUEBA = "client-id-de-prueba"
         private const val TOKEN_PRUEBA = "token-ficticio-pr8"

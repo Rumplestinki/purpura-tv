@@ -121,6 +121,7 @@ fun PantallaReproductor(
     onAtrasCapa: () -> Boolean = { false },
     viewModelChat: ViewModelChat? = null,
     viewModelEscribir: ViewModelEscribirChat? = null,
+    viewModelInfoDirecto: ViewModelInfoDirecto? = null,
     onPanelEscribirAbierto: (Boolean) -> Unit = {},
     onOcultarCapa: () -> Unit = {},
     velocidad: VelocidadVideo = VelocidadVideo.X1,
@@ -159,6 +160,36 @@ fun PantallaReproductor(
             null
         }
     }
+    val esDirecto = mostrarChat && !permiteControlTiempo && canal.isNotBlank()
+    val vmInfoDirecto: ViewModelInfoDirecto? = if (!esDirecto) {
+        null
+    } else {
+        viewModelInfoDirecto ?: if (app != null) {
+            viewModel(
+                factory = ViewModelInfoDirecto.factory(
+                    gestorSesion = app.gestorSesion,
+                    clienteHelix = app.clienteHelix,
+                ),
+            )
+        } else {
+            null
+        }
+    }
+
+    LaunchedEffect(vmInfoDirecto, canal, titulo, esDirecto) {
+        if (vmInfoDirecto != null && esDirecto) {
+            vmInfoDirecto.alCambiarCanal(loginCanal = canal, nombreFallback = titulo)
+        }
+    }
+    val controlesInfoDirectoVisibles =
+        esDirecto && estado is EstadoReproductor.Reproduciendo && capaVisible
+    LaunchedEffect(vmInfoDirecto, controlesInfoDirectoVisibles) {
+        vmInfoDirecto?.alCambiarVisibilidadControles(controlesInfoDirectoVisibles)
+    }
+    DisposableEffect(vmInfoDirecto) {
+        onDispose { vmInfoDirecto?.alCambiarVisibilidadControles(false) }
+    }
+
     val estadoEscribir = vmEscribir?.estado?.collectAsState()?.value
     val panelAbierto = estadoEscribir?.abierto == true && estado is EstadoReproductor.Reproduciendo
     val tecladoVisible = WindowInsets.isImeVisible
@@ -477,6 +508,16 @@ fun PantallaReproductor(
                                 if (!panelAbierto) focoReproductor.requestFocus()
                             }
                         } else {
+                            // Solo se colecta con la capa visible para no recomponer sobre el video.
+                            val infoDirectoVisible = if (esDirecto) {
+                                resolverInfoDirectoVisible(
+                                    estadoActual = vmInfoDirecto?.estado?.collectAsState()?.value,
+                                    loginCanal = canal,
+                                    nombreFallback = titulo,
+                                )
+                            } else {
+                                null
+                            }
                             CapaControles(
                                 canal = titulo,
                                 opciones = opcionesCalidad,
@@ -531,6 +572,7 @@ fun PantallaReproductor(
                                 ),
                                 scrimAnchoCompleto = mostrarChat && vmChat != null &&
                                     modoChat == ModoChat.SUPERPUESTO,
+                                infoDirecto = infoDirectoVisible,
                             )
                         }
 
@@ -618,6 +660,21 @@ fun PantallaReproductor(
             )
         }
     }
+}
+
+internal fun resolverInfoDirectoVisible(
+    estadoActual: EstadoInfoDirecto?,
+    loginCanal: String,
+    nombreFallback: String,
+): EstadoInfoDirecto {
+    val loginNormalizado = ViewModelInfoDirecto.normalizarLoginCanal(loginCanal)
+    if (estadoActual != null && estadoActual.loginCanal == loginNormalizado) {
+        return estadoActual
+    }
+    return EstadoInfoDirecto(
+        loginCanal = loginNormalizado,
+        nombreVisible = nombreFallback.trim().ifEmpty { loginCanal.trim() },
+    )
 }
 
 internal enum class AccionAtras { OCULTAR_TECLADO, CERRAR_PANEL, INTENTAR_CAPA, CERRAR_REPRODUCTOR }

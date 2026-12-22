@@ -1,8 +1,9 @@
 package dev.purpura.tv.datos.actualizacion
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
 
-/** Une el cliente de GitHub con lo recordado: regla de 24 h, búsqueda manual y versión recordada. */
+/** Une el cliente de GitHub con lo recordado: regla de 1 h, búsqueda manual y versión recordada. */
 class BuscadorActualizaciones(
     private val almacen: AlmacenActualizacion,
     private val buscarEnRed: suspend () -> ResultadoActualizacion,
@@ -10,10 +11,20 @@ class BuscadorActualizaciones(
 ) {
     val disponible: StateFlow<VersionDisponible?> get() = almacen.disponible
 
-    /** Al abrir la app: solo si el aviso está activo y pasaron 24 h. Los fallos se callan. */
+    private val comprobandoAutomaticamente = Mutex()
+
+    /**
+     * Al abrir la app o volver a ella: solo si el aviso está activo y pasó 1 h. Si ya hay una
+     * comprobación automática en curso, no hace otra. Los fallos se callan.
+     */
     suspend fun comprobarSiToca() {
-        if (!debeComprobarAutomaticamente(almacen.avisarActivado(), almacen.ultimaComprobacionMs(), ahoraMs())) return
-        buscar()
+        if (!comprobandoAutomaticamente.tryLock()) return
+        try {
+            if (!debeComprobarAutomaticamente(almacen.avisarActivado(), almacen.ultimaComprobacionMs(), ahoraMs())) return
+            buscar()
+        } finally {
+            comprobandoAutomaticamente.unlock()
+        }
     }
 
     /** Búsqueda pedida por el usuario: sin límite de tiempo. */
@@ -30,7 +41,7 @@ class BuscadorActualizaciones(
     }
 
     companion object {
-        const val INTERVALO_MS = 24L * 60 * 60 * 1000
+        const val INTERVALO_MS = 60L * 60 * 1000
 
         /** Un reloj atrasado (última comprobación en el futuro) también cuenta como «toca». */
         fun debeComprobarAutomaticamente(avisar: Boolean, ultimaMs: Long, ahoraMs: Long): Boolean =

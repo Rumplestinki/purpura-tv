@@ -196,7 +196,13 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         scopeApp.launch {
             gestorSesion.restaurar()
         }
-        // En segundo plano y como mucho cada 24 h; si falla, no se dice nada.
+    }
+
+    /**
+     * Cada vez que la app vuelve a primer plano (y al abrir en frío): en segundo plano y como
+     * mucho cada 1 h; si falla, no se dice nada.
+     */
+    fun comprobarActualizacionEnSegundoPlano() {
         scopeApp.launch(Dispatchers.IO) {
             runCatching { buscadorActualizaciones.comprobarSiToca() }
                 .onFailure { if (it is CancellationException) throw it }

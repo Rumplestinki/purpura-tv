@@ -7,7 +7,7 @@ Cliente ligero y **no oficial** de Twitch para **Android TV / Google TV**, pensa
 - Explorar por categorías y Buscar.
 - Página del canal con videos y clips, y «Continuar viendo».
 - Chat a un lado, superpuesto u oculto, con emotes de 7TV, BTTV y FFZ, y escribir en él.
-- Mosaico de hasta 4 directos con chat y calidad por directo.
+- Mosaico de hasta 4 directos con chat y calidad por directo; agrega, quita o cambia el principal sin salir.
 - Ajustes: tamaño de los menús, color de la app y aviso de directos.
 
 ## Instalar

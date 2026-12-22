@@ -68,6 +68,7 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+import dev.purpura.tv.ui.theme.TextoSobreAcento
 
 private val FondoEtiqueta = Color(0xBD000000)
 private val FondoAvisoDegradacion = Color(0xEB1A1426)
@@ -610,7 +611,7 @@ private fun RecuadroVideoMosaico(
                 if (recuadro.esPrincipal) {
                     Text(
                         text = stringResource(R.string.mosaico_insignia_principal),
-                        color = Color.White,
+                        color = TextoSobreAcento,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,

@@ -1,6 +1,8 @@
 package dev.purpura.tv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +34,6 @@ import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.busqueda.RepositorioBusqueda
-import dev.purpura.tv.datos.canal.RepositorioCanal
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
@@ -42,12 +43,9 @@ import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.ui.ajustes.PantallaAjustes
 import dev.purpura.tv.ui.buscar.BuscarViewModel
 import dev.purpura.tv.ui.buscar.PantallaBuscar
-import dev.purpura.tv.ui.canal.CanalViewModel
-import dev.purpura.tv.ui.canal.EstadoPerfilCanal
-import dev.purpura.tv.ui.canal.PantallaCanal
+import dev.purpura.tv.ui.canal.CanalActivity
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
-import dev.purpura.tv.ui.comun.rememberAlmacenViewModelTemporal
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
@@ -55,7 +53,6 @@ import dev.purpura.tv.ui.inicio.PantallaInicio
 import dev.purpura.tv.ui.mosaico.PantallaSeleccionMosaico
 import dev.purpura.tv.ui.mosaico.SeleccionMosaicoViewModel
 import dev.purpura.tv.ui.navegacion.Destino
-import dev.purpura.tv.ui.navegacion.DestinoCanal
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
@@ -80,10 +77,27 @@ fun AppPurpura(
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
     var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
-    var destinoCanal by remember { mutableStateOf<DestinoCanal?>(null) }
-    var idCanalRetornoBuscar by remember { mutableStateOf<String?>(null) }
     var seleccionMosaicoAbierta by remember { mutableStateOf(false) }
     var enfocarBotonMosaicoSiguiendo by remember { mutableStateOf(false) }
+
+    val lanzadorCanal = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { resultado ->
+        if (CanalActivity.debeIrAAjustes(resultado.resultCode, resultado.data)) {
+            seleccionMosaicoAbierta = false
+            enfocarBotonMosaicoSiguiendo = false
+            estadoNavegacion.ir(Destino.Ajustes)
+            destinoActual = estadoNavegacion.destinoActual
+            solicitudFocoContenido++
+        }
+    }
+
+    val abrirPaginaCanal: (String?) -> Unit = { idCanal ->
+        val idLimpio = idCanal?.trim().orEmpty()
+        if (idLimpio.isNotEmpty()) {
+            lanzadorCanal.launch(CanalActivity.intent(context, idLimpio))
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
@@ -111,17 +125,11 @@ fun AppPurpura(
             if (estabaEnMenu && !cambioDestino) {
                 focoGrupoContenido.requestFocus()
             } else {
-                destinoCanal = null
-                idCanalRetornoBuscar = null
                 seleccionMosaicoAbierta = false
                 enfocarBotonMosaicoSiguiendo = false
                 solicitudFocoContenido++
             }
         }
-    }
-
-    BackHandler(enabled = !focoEnMenu && destinoCanal != null) {
-        destinoCanal = null
     }
 
     BackHandler(enabled = !focoEnMenu && seleccionMosaicoAbierta) {
@@ -150,8 +158,6 @@ fun AppPurpura(
                     focosPorDestino = focosPorDestino,
                     focoContenido = focoGrupoContenido,
                     onSeleccionarDestino = { destino ->
-                        destinoCanal = null
-                        idCanalRetornoBuscar = null
                         seleccionMosaicoAbierta = false
                         enfocarBotonMosaicoSiguiendo = false
                         if (destino == Destino.Explorar && destinoActual == Destino.Explorar) {
@@ -167,7 +173,7 @@ fun AppPurpura(
                 )
             },
         ) {
-            key(destinoActual, destinoCanal, seleccionMosaicoAbierta) {
+            key(destinoActual, seleccionMosaicoAbierta) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -176,68 +182,7 @@ fun AppPurpura(
                         .focusRestorer(focoContenidoInicial)
                         .focusGroup(),
                 ) {
-                    val canalActivo = destinoCanal
-                    if (canalActivo != null) {
-                        val app = context.applicationContext as PurpuraApp
-                        val repositorioCanal = remember(app) {
-                            RepositorioCanal(
-                                gestorSesion = app.gestorSesion,
-                                clienteHelix = app.clienteHelix,
-                                mensajeErrorPerfil = app.getString(R.string.canal_error_perfil),
-                                mensajeErrorVods = app.getString(R.string.canal_error_videos),
-                                mensajeErrorClips = app.getString(R.string.canal_error_clips),
-                                mensajeLimiteExcedido = app.getString(R.string.canal_error_limite),
-                            )
-                        }
-                        val almacenCanal = rememberAlmacenViewModelTemporal(canalActivo.idCanal)
-                        val viewModel: CanalViewModel = viewModel(
-                            viewModelStoreOwner = almacenCanal,
-                            key = "canal_${canalActivo.idCanal}",
-                            factory = CanalViewModel.factory(
-                                idCanal = canalActivo.idCanal,
-                                gestorSesion = app.gestorSesion,
-                                repositorio = repositorioCanal,
-                            ),
-                        )
-                        PantallaCanal(
-                            viewModel = viewModel,
-                            focoInicial = focoContenidoInicial,
-                            focoEnMenu = focoEnMenu,
-                            onVerDirecto = { login ->
-                                context.startActivity(ReproductorActivity.intent(context, login))
-                            },
-                            onVerVod = { vod ->
-                                val perfilCargado = (viewModel.estado.value.perfil as? EstadoPerfilCanal.Cargado)?.perfil
-                                val nombreCanal = perfilCargado?.nombreVisible?.ifBlank { perfilCargado.login }.orEmpty()
-                                context.startActivity(
-                                    ReproductorActivity.intent(
-                                        context = context,
-                                        origen = OrigenStream.Vod(vod.id),
-                                        titulo = vod.titulo,
-                                        canal = nombreCanal,
-                                        miniaturaUrl = vod.miniaturaUrl,
-                                    ),
-                                )
-                            },
-                            onVerClip = { clip ->
-                                context.startActivity(
-                                    ReproductorActivity.intent(
-                                        context = context,
-                                        origen = OrigenStream.Clip(clip.id),
-                                        titulo = clip.titulo,
-                                    ),
-                                )
-                            },
-                            onIrAAjustes = {
-                                destinoCanal = null
-                                idCanalRetornoBuscar = null
-                                estadoNavegacion.ir(Destino.Ajustes)
-                                destinoActual = estadoNavegacion.destinoActual
-                                solicitudFocoContenido++
-                            },
-                        )
-                    } else {
-                        when (destinoActual) {
+                    when (destinoActual) {
                         Destino.Inicio -> {
                             val almacenProgreso = remember(context) {
                                 AlmacenProgreso.obtener(context)
@@ -264,6 +209,9 @@ fun AppPurpura(
                                     context.startActivity(
                                         ReproductorActivity.intent(context, directo.login),
                                     )
+                                },
+                                onAbrirCanal = { directo ->
+                                    abrirPaginaCanal(directo.idCanal)
                                 },
                                 onExplorarDirectos = {
                                     estadoNavegacion.ir(Destino.Explorar)
@@ -299,6 +247,9 @@ fun AppPurpura(
                                     focoInicial = focoContenidoInicial,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
+                                    },
+                                    onMantenerDirecto = { directo ->
+                                        abrirPaginaCanal(directo.idCanal)
                                     },
                                     onAbrirMosaico = {
                                         enfocarBotonMosaicoSiguiendo = false
@@ -374,6 +325,9 @@ fun AppPurpura(
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },
+                                    onMantenerDirecto = { directo ->
+                                        abrirPaginaCanal(directo.idCanal)
+                                    },
                                     onIrAAjustes = {
                                         viewModel.limpiarSeleccionAlCambiarDestino()
                                         estadoNavegacion.ir(Destino.Ajustes)
@@ -417,14 +371,11 @@ fun AppPurpura(
                                 viewModel = viewModel,
                                 focoInicial = focoContenidoInicial,
                                 focoEnMenu = focoEnMenu,
-                                idCanalFocoRetorno = idCanalRetornoBuscar,
-                                onFocoRetornoConsumido = { idCanalRetornoBuscar = null },
                                 onClickCanalEnVivo = { canal ->
                                     context.startActivity(ReproductorActivity.intent(context, canal.login))
                                 },
-                                onClickCanalDesconectado = { canal ->
-                                    idCanalRetornoBuscar = canal.id
-                                    destinoCanal = DestinoCanal(idCanal = canal.id)
+                                onAbrirPaginaCanal = { canal ->
+                                    abrirPaginaCanal(canal.id)
                                 },
                                 onClickCategoria = { categoria ->
                                     categoriaPendienteExplorar = categoria
@@ -438,7 +389,6 @@ fun AppPurpura(
                                     solicitudFocoContenido++
                                 },
                             )
-                        }
                         }
                     }
                 }

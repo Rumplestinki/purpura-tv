@@ -24,7 +24,6 @@ import kotlin.math.floor
 
 internal fun LazyGridScope.elementosVideosCanal(
     estadoVods: EstadoListaCanal<Vod>,
-    focoEnMenu: Boolean,
     columnas: Int,
     focoContenidoPestana: FocusRequester,
     focoPestanaActiva: FocusRequester,
@@ -87,7 +86,7 @@ internal fun LazyGridScope.elementosVideosCanal(
                     if (indice == 0) focoContenidoPestana else FocusRequester()
                 }
                 val debeRestaurarFoco =
-                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem && !focoEnMenu
+                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem
                 LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
                     if (debeRestaurarFoco) {
                         withFrameNanos { }
@@ -152,7 +151,6 @@ internal fun LazyGridScope.elementosVideosCanal(
 
 internal fun LazyGridScope.elementosClipsCanal(
     estadoClips: EstadoListaCanal<Clip>,
-    focoEnMenu: Boolean,
     columnas: Int,
     focoContenidoPestana: FocusRequester,
     focoPestanaActiva: FocusRequester,
@@ -215,7 +213,7 @@ internal fun LazyGridScope.elementosClipsCanal(
                     if (indice == 0) focoContenidoPestana else FocusRequester()
                 }
                 val debeRestaurarFoco =
-                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem && !focoEnMenu
+                    solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem
                 LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
                     if (debeRestaurarFoco) {
                         withFrameNanos { }

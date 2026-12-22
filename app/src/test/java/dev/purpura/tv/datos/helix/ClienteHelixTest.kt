@@ -83,6 +83,7 @@ class ClienteHelixTest {
                     categoria = "Just Chatting",
                     espectadores = 48210,
                     miniaturaUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_ibai-440x248.jpg",
+                    idCanal = "459331509",
                 ),
                 Directo(
                     login = "illojuan",
@@ -91,6 +92,7 @@ class ClienteHelixTest {
                     categoria = "Grand Theft Auto V",
                     espectadores = 31500,
                     miniaturaUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_illojuan-440x248.jpg",
+                    idCanal = "121059319",
                 ),
             ),
             pagina.directos,
@@ -116,6 +118,7 @@ class ClienteHelixTest {
         assertEquals("eyJiIjp7IkN1cnNvciI6Ik1RPT0ifX0", pagina.cursorSiguiente)
         assertEquals(1, pagina.directos.size)
         assertEquals("midudev", pagina.directos.first().login)
+        assertEquals("19571641", pagina.directos.first().idCanal)
         assertEquals("Software and Game Development", pagina.directos.first().categoria)
         assertEquals(
             "https://static-cdn.jtvnw.net/previews-ttv/live_user_midudev-440x248.jpg",
@@ -342,7 +345,61 @@ class ClienteHelixTest {
         val directo = pagina.directos.first()
         assertEquals("canal_valido", directo.login)
         assertEquals("https://cdn.ejemplo.test/thumb-440x248.jpg", directo.miniaturaUrl)
+        assertNull(directo.idCanal)
         assertNull(pagina.cursorSiguiente)
+    }
+
+    @Test
+    fun userIdLlegaAIdCanalYAusenteOEnBlancoEsNull() = runTest {
+        val cuerpo = """
+            {
+              "data": [
+                {
+                  "user_id": "459331509",
+                  "user_login": "con_id",
+                  "user_name": "Con ID",
+                  "viewer_count": 100
+                },
+                {
+                  "user_id": "  12345  ",
+                  "user_login": "con_espacios",
+                  "user_name": "Con Espacios",
+                  "viewer_count": 80
+                },
+                {
+                  "user_id": "",
+                  "user_login": "id_vacio",
+                  "user_name": "ID Vacio",
+                  "viewer_count": 60
+                },
+                {
+                  "user_id": "   ",
+                  "user_login": "id_blanco",
+                  "user_name": "ID Blanco",
+                  "viewer_count": 40
+                },
+                {
+                  "user_login": "sin_id",
+                  "user_name": "Sin ID",
+                  "viewer_count": 20
+                }
+              ],
+              "pagination": {}
+            }
+        """.trimIndent()
+        servidor.enqueue(MockResponse(code = 200, body = cuerpo))
+        val cliente = crearCliente()
+
+        val resultado = cliente.directosPopulares(accessToken = TOKEN_PRUEBA)
+
+        assertTrue(resultado is ResultadoHelix.Ok)
+        val directos = (resultado as ResultadoHelix.Ok).datos.directos
+        assertEquals(5, directos.size)
+        assertEquals("459331509", directos[0].idCanal)
+        assertEquals("12345", directos[1].idCanal)
+        assertNull(directos[2].idCanal)
+        assertNull(directos[3].idCanal)
+        assertNull(directos[4].idCanal)
     }
 
     @Test

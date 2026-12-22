@@ -649,6 +649,7 @@ class ClienteHelix internal constructor(
             ?.takeIf { it.isNotBlank() }
             ?.replace("{width}", ANCHO_MINIATURA)
             ?.replace("{height}", ALTO_MINIATURA)
+        val idCanalLimpio = userId?.trim()?.takeIf { it.isNotEmpty() }
 
         return Directo(
             login = loginLimpio,
@@ -657,6 +658,7 @@ class ClienteHelix internal constructor(
             categoria = gameName.orEmpty(),
             espectadores = viewerCount.coerceAtLeast(0),
             miniaturaUrl = miniatura,
+            idCanal = idCanalLimpio,
         )
     }
 

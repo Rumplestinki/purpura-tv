@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -183,11 +184,11 @@ fun PantallaReproductor(
     }
     val controlesInfoDirectoVisibles =
         esDirecto && estado is EstadoReproductor.Reproduciendo && capaVisible
-    LaunchedEffect(vmInfoDirecto, controlesInfoDirectoVisibles) {
+    LifecycleStartEffect(vmInfoDirecto, controlesInfoDirectoVisibles) {
         vmInfoDirecto?.alCambiarVisibilidadControles(controlesInfoDirectoVisibles)
-    }
-    DisposableEffect(vmInfoDirecto) {
-        onDispose { vmInfoDirecto?.alCambiarVisibilidadControles(false) }
+        onStopOrDispose {
+            vmInfoDirecto?.alCambiarVisibilidadControles(false)
+        }
     }
 
     val estadoEscribir = vmEscribir?.estado?.collectAsState()?.value

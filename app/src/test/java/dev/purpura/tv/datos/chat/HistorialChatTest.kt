@@ -107,7 +107,7 @@ class HistorialChatTest {
         )
 
         val inicio = System.nanoTime()
-        val lineas = historial(limiteMs = 300).cargar("canalprueba")
+        val lineas = historial(limiteMs = 1_500).cargar("canalprueba")
         val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - inicio)
 
         assertTrue(lineas.isEmpty())

@@ -12,9 +12,10 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Estructura y paquetes
 - Módulo único `:app` (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`), catálogo en `gradle/libs.versions.toml`.
-- `dev.purpura.tv.PurpuraApp`: `Application` (`android:name=".PurpuraApp"`, `SingletonImageLoader.Factory` de Coil 3 sobre `ClienteHttp`) que instancia `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion`, `ClienteHelix` y `RepositorioDirectos`, y lanza `restaurar()` al arrancar (sin Hilt).
+- `dev.purpura.tv.PurpuraApp`: `Application` (`android:name=".PurpuraApp"`, `SingletonImageLoader.Factory` de Coil 3 sobre `ClienteHttp`) que instancia `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion`, `ClienteHelix`, `RepositorioDirectos`, `ProveedorEmotes` y `ClienteChatTwitch`, y lanza `restaurar()` al arrancar (sin Hilt).
 - `dev.purpura.tv.MainActivity`: punto de entrada Compose (`LEANBACK_LAUNCHER`) que monta `AppPurpura()`.
 - `dev.purpura.tv.datos.auth`: `ClienteDeviceCode`, `AlmacenTokensKeystore`, `GestorSesion` (`StateFlow<EstadoSesion>`) y `EstadoSesion`.
+- `dev.purpura.tv.datos.chat`: `ClienteChatTwitch` (IRC WebSocket con paso a anónimo si falla auth), `ParserIrc`, `ProveedorEmotes` (7TV/BTTV/FFZ) y modelos/eventos de chat.
 - `dev.purpura.tv.datos.helix` y `dev.purpura.tv.datos.siguiendo`: `ClienteHelix` (directos seguidos/populares) y `RepositorioDirectos` (carga paralela, reintento único en 401 y caché de miniaturas cada 5 min).
 - `dev.purpura.tv.ui`: `AppPurpura.kt` (`NavigationDrawer` lateral, contenido activo y `BackHandler`).
 - `dev.purpura.tv.ui.siguiendo`: `EstadoSiguiendo`, `SiguiendoViewModel` (`StateFlow<EstadoSiguiendo>`, factory sin Hilt, refresco cada 2 min sin mover foco) y `PantallaSiguiendo`.
@@ -22,7 +23,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 - `dev.purpura.tv.ui.comun`: `DimensionesPantalla` (medidas responsivas por pantalla), `TarjetaDirecto` (miniaturas con Coil 3 `AsyncImage` y fallback de iniciales), `FilaDirectos` y `PantallaProvisional`.
 - `dev.purpura.tv.ui.theme`: `Color.kt` (fondo OLED `#000000`, acento `#9146FF`) y `Theme.kt` (`PurpuraTvTheme` sobre `androidx.tv.material3`).
 - `dev.purpura.tv.ui.inicio`: `PantallaInicio.kt` (pantalla inicial con foco D-pad al abrir).
-- `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt` (`PlayerSurface` a pantalla completa y estados de carga/offline/error).
+- `dev.purpura.tv.ui.reproductor`: `PantallaReproductor.kt`, `CapaControles.kt` (calidad y botón Chat), `PanelChat.kt` (sin foco, `LazyColumn` invertido con emotes Coil e insignias), `ViewModelChat.kt` (máx. 150 mensajes) y `EstadoChat.kt` (`ModoChat`: Lado a lado / Superpuesto / Oculto en `SharedPreferences` `chat_modo`).
 - `dev.purpura.tv.player`: `ReproductorActivity` (ciclo de vida `ExoPlayer` en `onStart`/`onStop`), `EstadoReproductor` y `ClienteHttp`.
 - `dev.purpura.tv.player.stream`: `StreamResolver`, `ResolvedorTwitchGql` y `ParserPlaylistMaestra` (resolución de directos HLS).
 - `app/src/test/java/dev/purpura/tv/...`: pruebas unitarias JUnit.
@@ -46,6 +47,11 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 5. Idioma de la UI (`strings.xml`), commits (`feat:`, `fix:`, `chore:`, `refactor:`) y PRs: **español**.
 6. Endpoints no oficiales de Twitch solo detrás de `StreamResolver` (nunca dispersos por UI o reproductor).
 7. UI responsiva: toda UI usa `DimensionesPantalla`; nada de anchos fijos grandes; probar en 720p, 1080p y 4K.
+
+## Emulador y sesión del dueño
+- `purpura_tv_36` corre en `5554` (`-no-snapshot`) con la sesión real del dueño. Nunca reiniciar, apagar ni matar el emulador (`adb emu kill`), ni usar `-read-only`, `-wipe-data` o una segunda instancia; si alguna vez hay que apagarlo, usar `adb -s emulator-5554 shell reboot -p`.
+- Instalar siempre con `adb -s emulator-5554 install -r <apk>`. Prohibido desinstalar, `pm clear`, borrar datos o pulsar «Cerrar sesión». Dejarlo encendido al terminar.
+- Comprobar con `uiautomator dump` que Ajustes muestra «Conectado» antes y después de cada prueba, y restaurar siempre `wm size reset` y `wm density reset`.
 
 ## Qué NO tocar sin permiso del arquitecto
 - `gradle/libs.versions.toml`, dependencias nuevas, `AndroidManifest.xml`, permisos o `minSdk`/`targetSdk`.

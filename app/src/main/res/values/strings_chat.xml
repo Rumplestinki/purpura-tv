@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_titulo">Chat</string>
+    <string name="chat_boton">Chat: %1$s</string>
+    <string name="chat_modo_lado_a_lado">Lado a lado</string>
+    <string name="chat_modo_superpuesto">Superpuesto</string>
+    <string name="chat_modo_oculto">Oculto</string>
+    <string name="chat_conectando">Conectando al chat…</string>
+    <string name="chat_reconectando">Reconectando…</string>
+    <string name="chat_reconectando_segundos">Reconectando en %1$d s…</string>
+    <string name="chat_sin_mensajes">Sin mensajes todavía</string>
+</resources>

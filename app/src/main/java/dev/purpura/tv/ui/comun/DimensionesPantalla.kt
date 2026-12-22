@@ -11,8 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import kotlin.math.floor
 
 internal const val MARGEN_HORIZONTAL_MIN_DP = 16f
@@ -30,6 +32,10 @@ internal const val ANCHO_TARJETA_MAX_DP = 280f
 internal const val TAMANO_QR_MIN_DP = 120f
 internal const val TAMANO_QR_MAX_DP = 300f
 internal const val UMBRAL_ANCHO_COLUMNA_DP = 600f
+internal const val ANCHO_PANEL_CHAT_MIN_DP = 260f
+internal const val ANCHO_PANEL_CHAT_MAX_DP = 420f
+internal const val TAMANO_TEXTO_CHAT_MIN_SP = 14f
+internal const val TAMANO_TEXTO_CHAT_MAX_SP = 18f
 
 @Immutable
 data class DimensionesPantalla(
@@ -51,6 +57,8 @@ data class DimensionesPantalla(
     val anchoMinSelectorCalidad: Dp,
     val anchoMaxSelectorCalidad: Dp,
     val altoMaxSelectorCalidad: Dp,
+    val anchoPanelChat: Dp,
+    val tamanoTextoChat: TextUnit,
 ) {
     val anchoDisponibleFila: Dp
         get() = (anchoPantalla - anchoMenuCerrado - margenHorizontal).coerceAtLeast(160.dp)
@@ -105,6 +113,12 @@ fun calcularDimensionesPantalla(
         .coerceAtMost(anchoMaxDisponibleSelector)
         .coerceAtLeast(anchoMinSelectorCalidad)
     val altoMaxSelectorCalidad = (altoF * 0.56f).coerceIn(160f, 420f)
+    val anchoPanelChat = (anchoF * 0.28f).coerceIn(ANCHO_PANEL_CHAT_MIN_DP, ANCHO_PANEL_CHAT_MAX_DP)
+    val progresoChat = ((anchoF - 640f) / (1280f - 640f)).coerceIn(0f, 1f)
+    val tamanoTextoChat = (
+        TAMANO_TEXTO_CHAT_MIN_SP +
+            progresoChat * (TAMANO_TEXTO_CHAT_MAX_SP - TAMANO_TEXTO_CHAT_MIN_SP)
+        ).coerceIn(TAMANO_TEXTO_CHAT_MIN_SP, TAMANO_TEXTO_CHAT_MAX_SP)
 
     return DimensionesPantalla(
         anchoPantalla = anchoF.dp,
@@ -125,6 +139,8 @@ fun calcularDimensionesPantalla(
         anchoMinSelectorCalidad = anchoMinSelectorCalidad.dp,
         anchoMaxSelectorCalidad = anchoMaxSelectorCalidad.dp,
         altoMaxSelectorCalidad = altoMaxSelectorCalidad.dp,
+        anchoPanelChat = anchoPanelChat.dp,
+        tamanoTextoChat = tamanoTextoChat.sp,
     )
 }
 

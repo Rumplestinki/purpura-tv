@@ -146,4 +146,24 @@ class DimensionesPantallaTest {
         assertTrue(calcularDimensionesPantalla(700.dp, 900.dp).ajustesEnColumna)
         assertFalse(calcularDimensionesPantalla(600.dp, 600.dp).ajustesEnColumna)
     }
+
+    @Test
+    fun panelChatYTipografiaDentroDeSusLimitesEnLosCincoTamanos() {
+        escenarios.forEach { escenario ->
+            val dim = calcularDimensionesPantalla(escenario.ancho, escenario.alto)
+
+            assertTrue(
+                "${escenario.nombre}: anchoPanelChat=${dim.anchoPanelChat} fuera de limites",
+                dim.anchoPanelChat.value in ANCHO_PANEL_CHAT_MIN_DP..ANCHO_PANEL_CHAT_MAX_DP,
+            )
+            assertTrue(
+                "${escenario.nombre}: anchoPanelChat=${dim.anchoPanelChat} debe ser menor que la pantalla (${escenario.ancho})",
+                dim.anchoPanelChat < escenario.ancho,
+            )
+            assertTrue(
+                "${escenario.nombre}: tamanoTextoChat=${dim.tamanoTextoChat} fuera de limites",
+                dim.tamanoTextoChat.value in TAMANO_TEXTO_CHAT_MIN_SP..TAMANO_TEXTO_CHAT_MAX_SP,
+            )
+        }
+    }
 }

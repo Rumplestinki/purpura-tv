@@ -6,14 +6,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,9 +31,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
@@ -35,12 +43,15 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+
+private const val RELACION_VIDEO_16_9 = 16f / 9f
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -61,7 +72,32 @@ fun PantallaReproductor(
     onSeleccionarCalidad: (OpcionCalidad) -> Unit = {},
     onActividadTecla: () -> Unit = {},
     onAtrasCapa: () -> Boolean = { false },
+    viewModelChat: ViewModelChat? = null,
 ) {
+    val contexto = LocalContext.current
+    val app = contexto.applicationContext as? PurpuraApp
+    val vmChat: ViewModelChat? = viewModelChat ?: if (app != null) {
+        viewModel(
+            factory = ViewModelChat.factory(
+                clienteChat = app.clienteChatTwitch,
+                preferencias = PreferenciasModoChatSharedPrefs(contexto.applicationContext),
+            ),
+        )
+    } else {
+        null
+    }
+
+    val debeConectarChat = canal.isNotBlank() &&
+        (estado is EstadoReproductor.Cargando || estado is EstadoReproductor.Reproduciendo)
+    LaunchedEffect(vmChat, canal, debeConectarChat) {
+        if (vmChat == null) return@LaunchedEffect
+        if (debeConectarChat) {
+            vmChat.conectar(canal)
+        } else {
+            vmChat.desconectar()
+        }
+    }
+
     BackHandler {
         if (estado is EstadoReproductor.Reproduciendo && onAtrasCapa()) {
             return@BackHandler
@@ -85,6 +121,8 @@ fun PantallaReproductor(
                 is EstadoReproductor.Reproduciendo -> {
                     val focoReproductor = remember { FocusRequester() }
                     val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
+                    val estadoChat = vmChat?.estado?.collectAsState()?.value ?: EstadoChat.Conectando
+                    val modoChat = vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
 
                     Box(
                         modifier = Modifier
@@ -111,41 +149,95 @@ fun PantallaReproductor(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (player != null) {
-                            PlayerSurface(
-                                player = player,
-                                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        val paddingFinVideo = if (vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
+                            dimensiones.anchoPanelChat
+                        } else {
+                            0.dp
                         }
 
-                        if (soloAudio) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(end = paddingFinVideo),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val relacionDisponible = if (maxHeight > 0.dp) {
+                                maxWidth / maxHeight
+                            } else {
+                                RELACION_VIDEO_16_9
+                            }
+                            val ajustarPorAlto = relacionDisponible > RELACION_VIDEO_16_9
+                            val modificadorVideo = if (vmChat != null && modoChat == ModoChat.LADO_A_LADO) {
+                                if (ajustarPorAlto) {
+                                    Modifier
+                                        .fillMaxHeight()
+                                        .aspectRatio(
+                                            ratio = RELACION_VIDEO_16_9,
+                                            matchHeightConstraintsFirst = true,
+                                        )
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(
+                                            ratio = RELACION_VIDEO_16_9,
+                                            matchHeightConstraintsFirst = false,
+                                        )
+                                }
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black)
-                                    .padding(
-                                        horizontal = dimensiones.margenHorizontal,
-                                        vertical = dimensiones.margenVertical,
-                                    ),
+                                modifier = modificadorVideo,
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = stringResource(R.string.calidad_solo_audio),
-                                    style = MaterialTheme.typography.headlineMedium.escalar(dimensiones.escalaTitulos),
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center,
-                                )
+                                if (player != null) {
+                                    PlayerSurface(
+                                        player = player,
+                                        surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                if (soloAudio) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black)
+                                            .padding(
+                                                horizontal = dimensiones.margenHorizontal,
+                                                vertical = dimensiones.margenVertical,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.calidad_solo_audio),
+                                            style = MaterialTheme.typography.headlineMedium.escalar(
+                                                dimensiones.escalaTitulos,
+                                            ),
+                                            color = Color.White,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                } else if (almacenandoBuffer) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.55f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        IndicadorCargando()
+                                    }
+                                }
                             }
-                        } else if (almacenandoBuffer) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.55f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                IndicadorCargando()
-                            }
+                        }
+
+                        if (vmChat != null && modoChat != ModoChat.OCULTO) {
+                            PanelChat(
+                                estado = estadoChat,
+                                modo = modoChat,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
                         }
 
                         if (!capaVisible) {
@@ -166,6 +258,11 @@ fun PantallaReproductor(
                                 listaCalidadAbierta = listaCalidadAbierta,
                                 onAbrirListaCalidad = onAbrirListaCalidad,
                                 onSeleccionarCalidad = onSeleccionarCalidad,
+                                modoChat = modoChat,
+                                onCiclarModoChat = {
+                                    vmChat?.ciclarModo()
+                                    onActividadTecla()
+                                },
                             )
                         }
                     }

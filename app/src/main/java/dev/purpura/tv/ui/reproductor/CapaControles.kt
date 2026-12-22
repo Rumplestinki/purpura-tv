@@ -57,6 +57,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.player.OpcionCalidad
+import dev.purpura.tv.player.VelocidadVideo
 import dev.purpura.tv.player.formatearTiempoReproductor
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
@@ -101,9 +102,12 @@ fun CapaControles(
     onCiclarLetraChat: () -> Unit = {},
     mostrarEscribir: Boolean = false,
     onEscribir: () -> Unit = {},
+    velocidad: VelocidadVideo = VelocidadVideo.X1,
+    onCiclarVelocidad: () -> Unit = {},
 ) {
     val focoBarraProgreso = remember { FocusRequester() }
     val focoBotonCalidad = remember { FocusRequester() }
+    val focoBotonVelocidad = remember { FocusRequester() }
     val focoBotonChat = remember { FocusRequester() }
     val focoBotonEscribir = remember { FocusRequester() }
     val focoBotonAncho = remember { FocusRequester() }
@@ -216,7 +220,7 @@ fun CapaControles(
                     reproduciendo = reproduciendo,
                     habilitadoFoco = !listaCalidadAbierta,
                     focoBarra = focoBarraProgreso,
-                    focoAbajo = if (opciones.isNotEmpty()) focoBotonCalidad else FocusRequester.Cancel,
+                    focoAbajo = if (opciones.isNotEmpty()) focoBotonCalidad else focoBotonVelocidad,
                     onAlternarPausa = onAlternarPausa,
                     onAvanzar = onAvanzar,
                     onRetroceder = onRetroceder,
@@ -238,10 +242,31 @@ fun CapaControles(
                         habilitadoFoco = !listaCalidadAbierta,
                         focusRequester = focoBotonCalidad,
                         focoIzquierda = FocusRequester.Cancel,
-                        focoDerecha = if (mostrarChat) focoBotonChat else FocusRequester.Cancel,
+                        focoDerecha = when {
+                            permiteControlTiempo -> focoBotonVelocidad
+                            mostrarChat -> focoBotonChat
+                            else -> FocusRequester.Cancel
+                        },
                         focoArriba = if (permiteControlTiempo) focoBarraProgreso else FocusRequester.Cancel,
                         onEnfocado = { focoEnTamanoChat = false },
                         onClick = onAbrirListaCalidad,
+                    )
+                }
+
+                if (permiteControlTiempo) {
+                    BotonControlReproductor(
+                        texto = stringResource(
+                            R.string.velocidad_boton,
+                            stringResource(velocidad.etiquetaRes),
+                        ),
+                        compacto = filaCompacta,
+                        habilitadoFoco = !listaCalidadAbierta,
+                        focusRequester = focoBotonVelocidad,
+                        focoIzquierda = if (opciones.isNotEmpty()) focoBotonCalidad else FocusRequester.Cancel,
+                        focoDerecha = if (mostrarChat) focoBotonChat else FocusRequester.Cancel,
+                        focoArriba = focoBarraProgreso,
+                        onEnfocado = { focoEnTamanoChat = false },
+                        onClick = onCiclarVelocidad,
                     )
                 }
 
@@ -254,7 +279,11 @@ fun CapaControles(
                         compacto = filaCompacta,
                         habilitadoFoco = !listaCalidadAbierta,
                         focusRequester = focoBotonChat,
-                        focoIzquierda = if (opciones.isNotEmpty()) focoBotonCalidad else FocusRequester.Cancel,
+                        focoIzquierda = when {
+                            permiteControlTiempo -> focoBotonVelocidad
+                            opciones.isNotEmpty() -> focoBotonCalidad
+                            else -> FocusRequester.Cancel
+                        },
                         focoDerecha = when {
                             mostrarEscribir -> focoBotonEscribir
                             mostrarTamanoChat -> focoBotonAncho

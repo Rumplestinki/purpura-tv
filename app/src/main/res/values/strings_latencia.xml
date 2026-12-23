@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="latencia_ajustes_seccion">Reproductor</string>
+    <string name="latencia_menos_retraso_titulo">Menos retraso en los directos</string>
+    <string name="latencia_menos_retraso_descripcion">Acerca el video a lo que pasa en vivo. Si se corta mucho, conviene apagarla.</string>
+</resources>

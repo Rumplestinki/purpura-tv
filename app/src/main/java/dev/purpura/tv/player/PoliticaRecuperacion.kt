@@ -48,6 +48,11 @@ const val TIEMPO_ESTABILIDAD_RECUPERACION_MS: Long = 30_000L
 /** Máximo de saltos inmediatos por atraso en directo antes de tratarlo como fallo de red. */
 const val MAX_ATRASOS_DIRECTO_INMEDIATOS: Int = 3
 
+/** Paradas por falta de datos en [VENTANA_PARADAS_MS] que devuelven un directo al retraso normal. */
+const val PARADAS_PARA_RETRASO_NORMAL: Int = 2
+
+const val VENTANA_PARADAS_MS: Long = 60_000L
+
 enum class TipoOrigenRecuperacion {
     DIRECTO,
     VOD,
@@ -101,6 +106,9 @@ class PoliticaRecuperacion(
         private set
 
     private var inicioReproduccionEstableMs: Long? = null
+
+    /** Van aparte de los contadores de red: 30 s estables no las borran. */
+    private var paradasMs: List<Long> = emptyList()
 
     fun alCambiarReproduciendo(reproduciendo: Boolean) {
         if (reproduciendo) {
@@ -179,6 +187,17 @@ class PoliticaRecuperacion(
                 volverAlDirecto = tipoOrigen == TipoOrigenRecuperacion.DIRECTO,
             )
         }
+    }
+
+    /** Apunta una parada por falta de datos; `true` si el directo debe volver al retraso normal. */
+    fun registrarParada(): Boolean {
+        val ahora = ahoraMs()
+        paradasMs = paradasMs.filter { ahora - it <= VENTANA_PARADAS_MS } + ahora
+        return paradasMs.size >= PARADAS_PARA_RETRASO_NORMAL
+    }
+
+    fun olvidarParadas() {
+        paradasMs = emptyList()
     }
 
     fun reiniciar() {
@@ -269,12 +288,16 @@ class ControladorRecuperacion(
         }
     }
 
+    /** Ver [PoliticaRecuperacion.registrarParada]. */
+    fun registrarParada(): Boolean = politica.registrarParada()
+
     /** Cancela esperas y reinicia contadores (al salir, cambiar de contenido, cerrar o reintentar). */
     fun cancelar() {
         generacion += 1L
         trabajoReintento?.cancel()
         trabajoReintento = null
         politica.reiniciar()
+        politica.olvidarParadas()
         _reconectando.value = false
     }
 

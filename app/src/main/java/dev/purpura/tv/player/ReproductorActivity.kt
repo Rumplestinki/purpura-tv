@@ -117,6 +117,9 @@ class ReproductorActivity : ComponentActivity() {
     private var trabajoRegistroRetraso: Job? = null
 
     private var pendienteReaplicarCalidad: Boolean = false
+
+    /** Si la lista cargada llegó a estar en vivo; una que llega ya cerrada no se reproduce. */
+    private var listaVistaEnVivo: Boolean = false
     private var ultimoMotivoErrorRecuperacion: String = ""
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
@@ -205,6 +208,8 @@ class ReproductorActivity : ComponentActivity() {
             if (playbackState == Player.STATE_READY) {
                 controlRecuperacion.alEstadoListo()
                 actualizarPantallaEncendida(reproduciendoAhora || controlRecuperacion.reconectando.value)
+            } else if (playbackState == Player.STATE_ENDED) {
+                alTerminarDirecto()
             }
             val player = reproductorActivo
             if (player != null && origenActual.permiteControlTiempo) {
@@ -262,6 +267,7 @@ class ReproductorActivity : ComponentActivity() {
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             reproductorActivo?.let(controlLatencia::alCambiarLinea)
+            revisarSiYaTermino(timeline)
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -767,6 +773,7 @@ class ReproductorActivity : ComponentActivity() {
             .setMimeType(mimeType)
             .setMediaMetadata(metadatosSesion(tituloMostrado, canalParaSesion()))
             .build()
+        listaVistaEnVivo = false
         val fuenteCercana = controlLatencia.crearFuente(this, mediaItem, origenActual)
         if (fuenteCercana != null) {
             player.setMediaSource(fuenteCercana)
@@ -779,6 +786,30 @@ class ReproductorActivity : ComponentActivity() {
         player.playWhenReady = reproducirAlPreparar
         playWhenReadyActual = reproducirAlPreparar
         player.prepare()
+    }
+
+    private fun alTerminarDirecto() {
+        if (origenActual !is OrigenStream.Directo) return
+        controlRecuperacion.alTerminarDirecto()
+        actualizarPantallaEncendida(controlRecuperacion.reconectando.value)
+    }
+
+    /**
+     * Twitch puede seguir dando un rato la lista de un directo que ya terminó. Reproducirla repetiría
+     * sus últimos segundos una y otra vez, así que se vuelve a preguntar sin mostrarla.
+     */
+    @OptIn(UnstableApi::class)
+    private fun revisarSiYaTermino(timeline: Timeline) {
+        if (origenActual !is OrigenStream.Directo || timeline.isEmpty) return
+        val ventana = timeline.getWindow(0, Timeline.Window())
+        when {
+            ventana.isPlaceholder -> Unit
+            ventana.isDynamic -> listaVistaEnVivo = true
+            !listaVistaEnVivo -> {
+                reproductorActivo?.stop()
+                alTerminarDirecto()
+            }
+        }
     }
 
     private fun canalParaSesion(): String = when (val origen = origenActual) {

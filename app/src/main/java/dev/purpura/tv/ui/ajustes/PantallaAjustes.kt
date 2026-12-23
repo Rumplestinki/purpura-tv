@@ -1,15 +1,13 @@
 package dev.purpura.tv.ui.ajustes
 
-import androidx.compose.foundation.BorderStroke
+import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,28 +26,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
@@ -68,18 +58,14 @@ import dev.purpura.tv.ui.theme.AcentoApp
 import dev.purpura.tv.ui.theme.AlmacenApariencia
 import dev.purpura.tv.ui.theme.EstadoApariencia
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
-import kotlinx.coroutines.delay
 import kotlin.reflect.KClass
-import java.util.Locale
-
-private val ColorAviso = Color(0xFFFFB74D)
-private val ColorError = Color(0xFFFF8A80)
 
 @Composable
 fun PantallaAjustes(
     gestorSesion: GestorSesion,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
 ) {
     val estado by gestorSesion.estado.collectAsState()
     val contexto = LocalContext.current
@@ -128,6 +114,7 @@ fun PantallaAjustes(
             menosRetraso = nuevo
         },
         focoInicial = focoInicial,
+        focoEnMenu = focoEnMenu,
         modifier = modifier,
     )
 }
@@ -154,6 +141,7 @@ fun ContenidoAjustes(
     acercaDe: EstadoAcercaDe = EstadoAcercaDe(),
     accionesAcercaDe: AccionesAcercaDe = AccionesAcercaDe(),
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val onCerrarSesionActual by rememberUpdatedState(onCerrarSesion)
@@ -191,31 +179,47 @@ fun ContenidoAjustes(
     val cuentaListaActual by rememberUpdatedState(cuentaColocadaEn == estado::class)
     val estadoActual by rememberUpdatedState(estado)
     val hayActualizacionActual by rememberUpdatedState(acercaDe.busqueda is BusquedaActualizacion.Disponible)
-    var focoCuentaPendiente by remember { mutableStateOf(false) }
+    var focoPendiente by remember { mutableStateOf(false) }
 
-    LaunchedEffect(focoCuentaPendiente, cuentaColocadaEn, estado::class) {
-        if (focoCuentaPendiente && cuentaColocadaEn == estado::class) {
-            focoCuentaPendiente = false
-            runCatching { focoCuenta.requestFocus() }
+    LaunchedEffect(focoPendiente, cuentaColocadaEn, estado::class) {
+        if (focoPendiente && cuentaColocadaEn == estado::class) {
+            focoPendiente = false
+            // Si mientras tanto se conectó, toca el color elegido y no «Cerrar sesión».
+            pedirFoco(focoPorDefectoActual)
         }
     }
 
+    // Se mira al componer: después, el botón que tenía el foco ya ha desaparecido.
+    val focoEnMenuAlCambiar = remember(estado::class) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
+    val focoEnCuentaAlCambiar = remember(estado::class) {
+        Snapshot.withoutReadObservation { ultimoFoco == null || ultimoFoco == FocoAjustes.CUENTA }
+    }
     LaunchedEffect(estado::class) {
         if (estado !is EstadoSesion.Conectado) {
             controladorCierre.cancelar()
         }
-        val cambioDeEstado = estadoAnterior != estado::class
         val estadoPrevio = estadoAnterior
         estadoAnterior = estado::class
-        if (cambioDeEstado) {
+        if (estadoPrevio == estado::class) {
+            // Al entrar en Ajustes: lo ha pedido la persona desde el menú.
+            pedirFoco(focoInicial)
+            return@LaunchedEffect
+        }
+        if (focoEnCuentaAlCambiar) {
             ultimoFoco = null
         }
-        if (cambioDeEstado && debeEnfocarColorAlConectar(estadoPrevio, estado)) {
+        when (decidirFocoAlCambiarSesion(estadoPrevio, estado, focoEnMenuAlCambiar, focoEnCuentaAlCambiar)) {
+            FocoTrasCambioSesion.NINGUNO -> Unit
             // El foco del grupo ya está dentro (en el botón que desaparece): no basta pedírselo al grupo.
-            runCatching { focoColorElegidoActual.requestFocus() }
-        } else {
-            runCatching { focoInicial.requestFocus() }
-            if (cambioDeEstado && estado !is EstadoSesion.Conectado) focoCuentaPendiente = true
+            FocoTrasCambioSesion.COLOR_ELEGIDO -> {
+                if (!pedirFoco(focoColorElegidoActual)) focoPendiente = true
+            }
+            FocoTrasCambioSesion.CUENTA -> {
+                pedirFoco(focoInicial)
+                focoPendiente = true
+            }
         }
     }
 
@@ -224,7 +228,7 @@ fun ContenidoAjustes(
             dialogoEstuvoAbierto = true
         } else if (dialogoEstuvoAbierto) {
             dialogoEstuvoAbierto = false
-            runCatching { focoCuenta.requestFocus() }
+            pedirFoco(focoCuenta)
         }
     }
 
@@ -315,10 +319,12 @@ fun ContenidoAjustes(
                         }
                         if (destino === focoCuenta && !cuentaListaActual) {
                             // Aún sin colocar: se enfoca al colocarse, sin dejar que caiga en otro elemento.
-                            focoCuentaPendiente = true
+                            focoPendiente = true
                             cancelFocusChange()
-                        } else if (runCatching { destino.requestFocus() }.isFailure) {
-                            runCatching { focoPorDefectoActual.requestFocus() }
+                        } else if (!pedirFoco(destino) && !pedirFoco(focoPorDefectoActual)) {
+                            // Si nadie lo acepta, Compose elegiría el primer botón: «Cerrar sesión».
+                            focoPendiente = true
+                            cancelFocusChange()
                         }
                     }
                 }
@@ -365,67 +371,18 @@ fun ContenidoAjustes(
                         ),
                     ) {
                         Box(modifier = Modifier.padding(dimensiones.paddingPanel)) {
-                            when (estado) {
-                                EstadoSesion.Restaurando -> SeccionRestaurando(
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                is EstadoSesion.SinSesion -> SeccionSinSesion(
-                                    mensaje = estado.mensaje,
-                                    onIniciarSesion = onIniciarSesion,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                EstadoSesion.PidiendoCodigo -> SeccionPidiendoCodigo(
-                                    onCancelar = onCancelarInicio,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                is EstadoSesion.EsperandoAprobacion -> SeccionEsperandoAprobacion(
-                                    estado = estado,
-                                    onCancelar = onCancelarInicio,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                is EstadoSesion.Conectado -> SeccionConectado(
-                                    login = estado.login,
-                                    onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                EstadoSesion.SinConexion -> SeccionError(
-                                    mensaje = stringResource(R.string.sin_conexion_mensaje),
-                                    onReintentar = onReintentarConexion,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-
-                                is EstadoSesion.Error -> SeccionError(
-                                    mensaje = estado.mensaje,
-                                    onReintentar = onReintentar,
-                                    focoCuenta = focoCuenta,
-                                    focoAbajo = focoColorElegido,
-                                    onEnfocado = registrarFocoCuenta,
-                                    onPosicionado = registrarPosicionCuenta,
-                                )
-                            }
+                            SeccionCuenta(
+                                estado = estado,
+                                onIniciarSesion = onIniciarSesion,
+                                onCancelarInicio = onCancelarInicio,
+                                onSolicitarCerrarSesion = controladorCierre::solicitarCierre,
+                                onReintentar = onReintentar,
+                                onReintentarConexion = onReintentarConexion,
+                                focoCuenta = focoCuenta,
+                                focoAbajo = focoColorElegido,
+                                onEnfocado = registrarFocoCuenta,
+                                onPosicionado = registrarPosicionCuenta,
+                            )
                         }
                     }
 
@@ -503,313 +460,29 @@ fun ContenidoAjustes(
     }
 }
 
-@Composable
-private fun SeccionRestaurando(
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .onGloballyPositioned(onPosicionado)
-            .focusRequester(focoCuenta)
-            .onFocusChanged { if (it.hasFocus) onEnfocado() }
-            .focusProperties { down = focoAbajo }
-            .focusable(),
-    ) {
-        Text(
-            text = stringResource(R.string.sesion_restaurando),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun SeccionPidiendoCodigo(
-    onCancelar: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.sesion_pidiendo_codigo),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        BotonAjustes(
-            texto = stringResource(R.string.sesion_cancelar),
-            onClick = onCancelar,
-            focoRequester = focoCuenta,
-            focoAbajo = focoAbajo,
-            onEnfocado = onEnfocado,
-            onPosicionado = onPosicionado,
-        )
-    }
-}
-
 /** Al quedar conectado el foco va al color elegido, como al entrar en Ajustes con sesión. */
 internal fun debeEnfocarColorAlConectar(anterior: KClass<out EstadoSesion>, actual: EstadoSesion): Boolean =
     actual is EstadoSesion.Conectado && anterior != EstadoSesion.Conectado::class
 
-@Composable
-private fun SeccionSinSesion(
-    mensaje: String?,
-    onIniciarSesion: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.sesion_descripcion_sin_sesion),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!mensaje.isNullOrBlank()) {
-            Text(
-                text = mensaje,
-                style = MaterialTheme.typography.bodyLarge,
-                color = ColorAviso,
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        BotonAjustes(
-            texto = stringResource(R.string.sesion_iniciar),
-            onClick = onIniciarSesion,
-            focoRequester = focoCuenta,
-            focoAbajo = focoAbajo,
-            onEnfocado = onEnfocado,
-            onPosicionado = onPosicionado,
-        )
-    }
+internal enum class FocoTrasCambioSesion { NINGUNO, COLOR_ELEGIDO, CUENTA }
+
+/**
+ * Cuando la sesión cambia sola, el foco solo se mueve si estaba en la sección Cuenta, cuyo botón
+ * desaparece. En el menú, en el diálogo de salir o en otro ajuste, se queda donde está.
+ */
+internal fun decidirFocoAlCambiarSesion(
+    anterior: KClass<out EstadoSesion>,
+    actual: EstadoSesion,
+    focoEnMenu: Boolean,
+    focoEnCuenta: Boolean,
+): FocoTrasCambioSesion = when {
+    anterior == actual::class || focoEnMenu || !focoEnCuenta -> FocoTrasCambioSesion.NINGUNO
+    debeEnfocarColorAlConectar(anterior, actual) -> FocoTrasCambioSesion.COLOR_ELEGIDO
+    else -> FocoTrasCambioSesion.CUENTA
 }
 
-@Composable
-private fun SeccionEsperandoAprobacion(
-    estado: EstadoSesion.EsperandoAprobacion,
-    onCancelar: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    var segundosRestantes by remember(estado.codigoUsuario, estado.expiraEnSeg) {
-        mutableIntStateOf(estado.expiraEnSeg.coerceAtLeast(0))
-    }
-
-    LaunchedEffect(estado.codigoUsuario, estado.expiraEnSeg) {
-        while (segundosRestantes > 0) {
-            delay(1_000L)
-            segundosRestantes = (segundosRestantes - 1).coerceAtLeast(0)
-        }
-    }
-
-    val dimensiones = LocalDimensionesPantalla.current
-    if (dimensiones.ajustesEnColumna) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            CodigoQr(
-                contenido = estado.urlVerificacion,
-                tamano = dimensiones.tamanoQr,
-            )
-            DetalleAprobacion(
-                codigoUsuario = estado.codigoUsuario,
-                segundosRestantes = segundosRestantes,
-                onCancelar = onCancelar,
-                focoCuenta = focoCuenta,
-                focoAbajo = focoAbajo,
-                onEnfocado = onEnfocado,
-                onPosicionado = onPosicionado,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(dimensiones.paddingPanel),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CodigoQr(
-                contenido = estado.urlVerificacion,
-                tamano = dimensiones.tamanoQr,
-            )
-            DetalleAprobacion(
-                codigoUsuario = estado.codigoUsuario,
-                segundosRestantes = segundosRestantes,
-                onCancelar = onCancelar,
-                focoCuenta = focoCuenta,
-                focoAbajo = focoAbajo,
-                onEnfocado = onEnfocado,
-                onPosicionado = onPosicionado,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetalleAprobacion(
-    codigoUsuario: String,
-    segundosRestantes: Int,
-    onCancelar: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.sesion_instruccion_qr),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = codigoUsuario,
-            fontSize = (40f * dimensiones.escalaTitulos).sp,
-            lineHeight = (46f * dimensiones.escalaTitulos).sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 4.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = stringResource(R.string.sesion_instruccion_activar),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(
-                R.string.sesion_expira_en,
-                formatearCuentaAtras(segundosRestantes),
-            ),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        BotonAjustes(
-            texto = stringResource(R.string.sesion_cancelar),
-            onClick = onCancelar,
-            focoRequester = focoCuenta,
-            focoAbajo = focoAbajo,
-            onEnfocado = onEnfocado,
-            onPosicionado = onPosicionado,
-        )
-    }
-}
-
-@Composable
-private fun SeccionConectado(
-    login: String,
-    onSolicitarCerrarSesion: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    Column(
-        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
-    ) {
-        Text(
-            text = stringResource(R.string.sesion_conectado_como, login),
-            style = MaterialTheme.typography.headlineSmall.escalar(dimensiones.escalaTitulos),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        BotonAjustes(
-            texto = stringResource(R.string.sesion_cerrar),
-            onClick = onSolicitarCerrarSesion,
-            focoRequester = focoCuenta,
-            focoAbajo = focoAbajo,
-            onEnfocado = onEnfocado,
-            onPosicionado = onPosicionado,
-        )
-    }
-}
-
-@Composable
-private fun SeccionError(
-    mensaje: String,
-    onReintentar: () -> Unit,
-    focoCuenta: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text(
-            text = mensaje,
-            style = MaterialTheme.typography.bodyLarge,
-            color = ColorError,
-        )
-        BotonAjustes(
-            texto = stringResource(R.string.sesion_reintentar),
-            onClick = onReintentar,
-            focoRequester = focoCuenta,
-            focoAbajo = focoAbajo,
-            onEnfocado = onEnfocado,
-            onPosicionado = onPosicionado,
-        )
-    }
-}
-
-@Composable
-private fun BotonAjustes(
-    texto: String,
-    onClick: () -> Unit,
-    focoRequester: FocusRequester,
-    focoAbajo: FocusRequester,
-    onEnfocado: () -> Unit,
-    onPosicionado: (LayoutCoordinates) -> Unit = {},
-) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .onGloballyPositioned(onPosicionado)
-            .focusRequester(focoRequester)
-            .onFocusChanged { if (it.hasFocus) onEnfocado() }
-            .focusProperties { down = focoAbajo },
-        colors = ButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            focusedContainerColor = MaterialTheme.colorScheme.secondary,
-            focusedContentColor = MaterialTheme.colorScheme.onSecondary,
-        ),
-        scale = ButtonDefaults.scale(focusedScale = 1.06f),
-        border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
-            ),
-        ),
-    ) {
-        Text(
-            text = texto,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
+private fun pedirFoco(foco: FocusRequester): Boolean =
+    runCatching { foco.requestFocus() }.getOrDefault(false)
 
 private enum class FocoAjustes {
     CUENTA,
@@ -863,13 +536,6 @@ internal fun calcularDesplazamientoAjustes(
     }
 }
 
-internal fun formatearCuentaAtras(segundosTotales: Int): String {
-    val seguro = segundosTotales.coerceAtLeast(0)
-    val minutos = seguro / 60
-    val segundos = seguro % 60
-    return String.format(Locale.US, "%02d:%02d", minutos, segundos)
-}
-
 @Preview(
     name = "Ajustes sin sesión 1080p",
     widthDp = 960,
@@ -909,6 +575,7 @@ private fun PreviewAjustesEsperandoAprobacion720p() {
                     codigoUsuario = "DEMO-1234",
                     urlVerificacion = "https://example.invalid/activate",
                     expiraEnSeg = 600,
+                    caducaEnMs = SystemClock.elapsedRealtime() + 600_000L,
                 ),
                 onIniciarSesion = {},
                 onCancelarInicio = {},

@@ -219,8 +219,20 @@ class ClienteHelix internal constructor(
             return ResultadoHelix.Error("Respuesta inválida de Helix")
         }
 
+        // Sin esta respuesta no se sabe si está en directo: se repite una vez antes de dar el error.
+        val resStreamFinal = if (resStream is ResultadoHelix.Ok) {
+            resStream
+        } else {
+            consultarHelix(urlStream, accessToken, ::decodificarPrimerStream)
+        }
+        val streamInfo = when (resStreamFinal) {
+            is ResultadoHelix.Ok -> resStreamFinal.datos
+            is ResultadoHelix.LimiteExcedido -> return resStreamFinal
+            is ResultadoHelix.Error -> return resStreamFinal
+            ResultadoHelix.NoAutorizado -> return ResultadoHelix.NoAutorizado
+        }
+
         val canalInfo = (resCanal as? ResultadoHelix.Ok)?.datos
-        val streamInfo = (resStream as? ResultadoHelix.Ok)?.datos
         val totalSeguidores = (resSeguidores as? ResultadoHelix.Ok)?.datos
 
         val enVivo = streamInfo != null

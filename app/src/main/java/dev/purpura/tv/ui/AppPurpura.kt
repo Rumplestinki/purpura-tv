@@ -399,6 +399,7 @@ fun AppPurpura(
                         Destino.Ajustes -> PantallaAjustes(
                             gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
                             focoInicial = focoContenidoInicial,
+                            focoEnMenu = leerFocoEnMenuPantallas,
                         )
                         Destino.Explorar -> {
                             val app = context.applicationContext as PurpuraApp

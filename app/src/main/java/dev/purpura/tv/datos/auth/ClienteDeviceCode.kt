@@ -49,23 +49,23 @@ class ClienteDeviceCode(
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            return ResultadoInicio.Error("Error de red al iniciar el flujo de dispositivo")
+            return ResultadoInicio.Error(MENSAJE_SIN_RED)
         }
 
         if (respuesta.codigo !in 200..299) {
-            return ResultadoInicio.Error("Error HTTP ${respuesta.codigo} al iniciar autorización")
+            return ResultadoInicio.Error(MENSAJE_FALLO_TWITCH)
         }
 
         val dto = try {
             json.decodeFromString<RespuestaDeviceDto>(respuesta.cuerpo)
         } catch (_: SerializationException) {
-            return ResultadoInicio.Error("Respuesta inválida al iniciar autorización")
+            return ResultadoInicio.Error(MENSAJE_FALLO_TWITCH)
         } catch (_: IllegalArgumentException) {
-            return ResultadoInicio.Error("Respuesta inválida al iniciar autorización")
+            return ResultadoInicio.Error(MENSAJE_FALLO_TWITCH)
         }
 
         if (dto.deviceCode.isBlank() || dto.userCode.isBlank() || dto.verificationUri.isBlank()) {
-            return ResultadoInicio.Error("Datos incompletos en la respuesta de autorización")
+            return ResultadoInicio.Error(MENSAJE_FALLO_TWITCH)
         }
 
         return CodigoDispositivo(
@@ -135,14 +135,14 @@ class ClienteDeviceCode(
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            return ResultadoAutorizacion.Error("Error de red al refrescar la sesión")
+            return ResultadoAutorizacion.Error(MENSAJE_SIN_RED)
         }
 
         if (respuesta.codigo == 400 || respuesta.codigo == 401) {
             return ResultadoAutorizacion.SesionInvalida
         }
         if (respuesta.codigo !in 200..299) {
-            return ResultadoAutorizacion.Error("Error HTTP ${respuesta.codigo} al refrescar la sesión")
+            return ResultadoAutorizacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         return decodificarTokens(respuesta.cuerpo, refreshRespaldo = refreshToken)
@@ -164,28 +164,28 @@ class ClienteDeviceCode(
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            return ResultadoValidacion.Error("Error de red al validar la sesión")
+            return ResultadoValidacion.Error(MENSAJE_SIN_RED)
         }
 
         if (respuesta.codigo == 401) {
             return ResultadoValidacion.Invalido
         }
         if (respuesta.codigo !in 200..299) {
-            return ResultadoValidacion.Error("Error HTTP ${respuesta.codigo} al validar la sesión")
+            return ResultadoValidacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         val dto = try {
             json.decodeFromString<RespuestaValidacionDto>(respuesta.cuerpo)
         } catch (_: SerializationException) {
-            return ResultadoValidacion.Error("Respuesta inválida al validar la sesión")
+            return ResultadoValidacion.Error(MENSAJE_FALLO_TWITCH)
         } catch (_: IllegalArgumentException) {
-            return ResultadoValidacion.Error("Respuesta inválida al validar la sesión")
+            return ResultadoValidacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         val login = dto.login.orEmpty()
         val userId = dto.userId.orEmpty()
         if (login.isBlank() || userId.isBlank()) {
-            return ResultadoValidacion.Error("Datos incompletos al validar la sesión")
+            return ResultadoValidacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         return ResultadoValidacion.Valido(
@@ -237,9 +237,7 @@ class ClienteDeviceCode(
             else -> if (esFalloPasajero(respuesta.codigo)) {
                 PasoSondeo.Pendiente
             } else {
-                PasoSondeo.Terminado(
-                    ResultadoAutorizacion.Error("Error HTTP ${respuesta.codigo} en autorización"),
-                )
+                PasoSondeo.Terminado(ResultadoAutorizacion.Error(MENSAJE_FALLO_TWITCH))
             }
         }
     }
@@ -254,13 +252,13 @@ class ClienteDeviceCode(
         val dto = try {
             json.decodeFromString<RespuestaTokenDto>(cuerpo)
         } catch (_: SerializationException) {
-            return ResultadoAutorizacion.Error("Respuesta de tokens inválida")
+            return ResultadoAutorizacion.Error(MENSAJE_FALLO_TWITCH)
         } catch (_: IllegalArgumentException) {
-            return ResultadoAutorizacion.Error("Respuesta de tokens inválida")
+            return ResultadoAutorizacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         if (dto.accessToken.isBlank()) {
-            return ResultadoAutorizacion.Error("Respuesta de tokens incompleta")
+            return ResultadoAutorizacion.Error(MENSAJE_FALLO_TWITCH)
         }
 
         return ResultadoAutorizacion.Autorizado(
@@ -330,6 +328,10 @@ class ClienteDeviceCode(
         const val BASE_ID_TWITCH = "https://id.twitch.tv"
         const val GRANT_TYPE_DEVICE_CODE = "urn:ietf:params:oauth:grant-type:device_code"
         const val GRANT_TYPE_REFRESH_TOKEN = "refresh_token"
+
+        // Llegan tal cual a la pantalla: sin códigos HTTP ni detalles técnicos.
+        const val MENSAJE_SIN_RED = "No hay conexión con Twitch. Revisa la red e inténtalo de nuevo."
+        const val MENSAJE_FALLO_TWITCH = "Twitch no respondió bien. Inténtalo en unos minutos."
 
         private const val INCREMENTO_SLOW_DOWN_SEG = 5
         private const val HTTP_DEMASIADAS_PETICIONES = 429

@@ -14,6 +14,8 @@ sealed interface EstadoSesion {
         val codigoUsuario: String,
         val urlVerificacion: String,
         val expiraEnSeg: Int,
+        /** Cuándo caduca, en el reloj de [GestorSesion] (tiempo desde el arranque del aparato). */
+        val caducaEnMs: Long = 0L,
     ) : EstadoSesion
 
     data class Conectado(

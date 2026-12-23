@@ -17,12 +17,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,14 +34,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -51,42 +50,37 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.chat.MensajeChat
-import dev.purpura.tv.datos.chat.Segmento
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
 import dev.purpura.tv.ui.theme.AcentoTenue
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
-private val FondoLadoALado = Color(0xFF0E0E10)
+internal val FondoLadoALado = Color(0xFF0E0E10)
 private val BordeIzquierdoChat = Color.White.copy(alpha = 0.12f)
 private val ColorCabeceraChat = Color.White.copy(alpha = 0.78f)
 private val ColorEstadoChat = Color.White.copy(alpha = 0.65f)
-private val ColorMensajeTexto = Color(0xFFF2F2F2)
+internal val ColorMensajeTexto = Color(0xFFF2F2F2)
+private val ColorRespuestaChat = Color(0xFF9E9EAB)
+private val ColorRespuestaSuperpuesto = Color(0xFFD2D2DC)
+private val FondoFilaBot = Color.White.copy(alpha = 0.05f)
+private val FormaFilaBot = RoundedCornerShape(4.dp)
 
 internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
 private const val FRACCION_ALTO_SUPERPUESTO = 0.5f
 private val ALTO_DESVANECIDO_SUPERPUESTO = 48.dp
-private val EstiloSombraChat = TextStyle(
+internal val EstiloSombraChat = TextStyle(
     shadow = Shadow(color = Color.Black, offset = Offset(1.5f, 1.5f), blurRadius = 5f),
 )
-private const val TIPO_MENSAJE_CHAT = "mensaje"
-private const val TIPO_SEPARADOR_CHAT = "separador"
 private const val LUMINANCIA_MINIMA = 0.35f
 private const val LUMINANCIA_OBJETIVO = 0.50f
-private const val FACTOR_ALTO_EMOTE = 1.6f
-private const val FACTOR_ANCHO_EMOTE = 1.75f
 
 private val PALETA_USUARIOS = listOf(
     Color(0xFFFF6B6B),
@@ -98,17 +92,6 @@ private val PALETA_USUARIOS = listOf(
     Color(0xFF38BDF8),
     Color(0xFFF472B6),
 )
-
-internal enum class InsigniaChat(
-    val claveInline: String,
-    val letra: String,
-    val colorFondo: Color,
-) {
-    BROADCASTER("badge_broadcaster", "B", Color(0xFFE91916)),
-    MODERADOR("badge_moderator", "M", Color(0xFF00AD03)),
-    VIP("badge_vip", "V", Color(0xFFE005B9)),
-    SUSCRIPTOR("badge_subscriber", "S", Color(0xFF9146FF)),
-}
 
 @Composable
 fun PanelChat(
@@ -366,6 +349,22 @@ private fun EstadoVacioChat(
     }
 }
 
+private data class MedidasImagenesChat(
+    val anchoEmotePx: Int,
+    val altoEmotePx: Int,
+    val tamanoInsigniaPx: Int,
+)
+
+@Composable
+private fun recogerUrlsInsigniasChat(contexto: Context): Map<String, String> {
+    if (LocalInspectionMode.current) return emptyMap()
+    val proveedor = remember(contexto) {
+        (contexto.applicationContext as? PurpuraApp)?.proveedorInsignias
+    } ?: return emptyMap()
+    val estado by proveedor.insignias.collectAsState()
+    return estado.urls
+}
+
 @Composable
 private fun ListaMensajesChat(
     tramos: TramosChat,
@@ -377,9 +376,17 @@ private fun ListaMensajesChat(
     val listState = rememberLazyListState()
     val contexto = LocalContext.current
     val densidad = LocalDensity.current
-    val (anchoEmotePx, altoEmotePx) = remember(tamanoFuente, densidad) {
+    val insigniasUrls = recogerUrlsInsigniasChat(contexto)
+    val recursosAviso = remember(contexto) { RecursosAvisoChat(contexto.resources) }
+    val etiquetaBot = stringResource(R.string.chat_etiqueta_bot)
+    val medidas = remember(tamanoFuente, densidad) {
         val fuentePx = with(densidad) { tamanoFuente.toPx() }
-        calcularTamanoEmotePx(fuentePx)
+        val (anchoEmote, altoEmote) = calcularTamanoEmotePx(fuentePx)
+        MedidasImagenesChat(
+            anchoEmotePx = anchoEmote,
+            altoEmotePx = altoEmote,
+            tamanoInsigniaPx = calcularTamanoInsigniaPx(fuentePx),
+        )
     }
 
     LaunchedEffect(ultimoId) {
@@ -399,14 +406,16 @@ private fun ListaMensajesChat(
         items(
             items = tramos.directos,
             key = { it.id },
-            contentType = { TIPO_MENSAJE_CHAT },
+            contentType = ::tipoContenidoMensaje,
         ) { mensaje ->
-            FilaMensajeChat(
+            ElementoListaChat(
                 mensaje = mensaje,
                 tamanoFuente = tamanoFuente,
                 contexto = contexto,
-                anchoEmotePx = anchoEmotePx,
-                altoEmotePx = altoEmotePx,
+                recursosAviso = recursosAviso,
+                insigniasUrls = insigniasUrls,
+                etiquetaBot = etiquetaBot,
+                medidas = medidas,
                 conSombra = conSombra,
             )
         }
@@ -418,24 +427,61 @@ private fun ListaMensajesChat(
         items(
             items = tramos.anteriores,
             key = { it.id },
-            contentType = { TIPO_MENSAJE_CHAT },
+            contentType = ::tipoContenidoMensaje,
         ) { mensaje ->
-            FilaMensajeChat(
+            ElementoListaChat(
                 mensaje = mensaje,
                 tamanoFuente = tamanoFuente,
                 contexto = contexto,
-                anchoEmotePx = anchoEmotePx,
-                altoEmotePx = altoEmotePx,
+                recursosAviso = recursosAviso,
+                insigniasUrls = insigniasUrls,
+                etiquetaBot = etiquetaBot,
+                medidas = medidas,
                 conSombra = conSombra,
             )
         }
     }
 }
 
-internal fun calcularTamanoEmotePx(tamanoFuentePx: Float): Pair<Int, Int> {
-    val ancho = (tamanoFuentePx * FACTOR_ANCHO_EMOTE).roundToInt().coerceAtLeast(1)
-    val alto = (tamanoFuentePx * FACTOR_ALTO_EMOTE).roundToInt().coerceAtLeast(1)
-    return ancho to alto
+@Composable
+private fun ElementoListaChat(
+    mensaje: MensajeChat,
+    tamanoFuente: TextUnit,
+    contexto: Context,
+    recursosAviso: ProveedorTextosAviso,
+    insigniasUrls: Map<String, String>,
+    etiquetaBot: String,
+    medidas: MedidasImagenesChat,
+    conSombra: Boolean,
+) {
+    val aviso = mensaje.aviso
+    if (aviso != null) {
+        FilaAvisoChat(
+            mensaje = mensaje,
+            aviso = aviso,
+            tamanoFuente = tamanoFuente,
+            contexto = contexto,
+            recursosAviso = recursosAviso,
+            insigniasUrls = insigniasUrls,
+            etiquetaBot = etiquetaBot,
+            anchoEmotePx = medidas.anchoEmotePx,
+            altoEmotePx = medidas.altoEmotePx,
+            tamanoInsigniaPx = medidas.tamanoInsigniaPx,
+            conSombra = conSombra,
+        )
+    } else {
+        FilaMensajeChat(
+            mensaje = mensaje,
+            tamanoFuente = tamanoFuente,
+            contexto = contexto,
+            insigniasUrls = insigniasUrls,
+            etiquetaBot = etiquetaBot,
+            anchoEmotePx = medidas.anchoEmotePx,
+            altoEmotePx = medidas.altoEmotePx,
+            tamanoInsigniaPx = medidas.tamanoInsigniaPx,
+            conSombra = conSombra,
+        )
+    }
 }
 
 @Composable
@@ -462,30 +508,86 @@ private fun FilaMensajeChat(
     mensaje: MensajeChat,
     tamanoFuente: TextUnit,
     contexto: Context,
+    insigniasUrls: Map<String, String>,
+    etiquetaBot: String,
     anchoEmotePx: Int,
     altoEmotePx: Int,
+    tamanoInsigniaPx: Int,
     modifier: Modifier = Modifier,
     conSombra: Boolean = false,
 ) {
-    val contenido = remember(mensaje, tamanoFuente, contexto, anchoEmotePx, altoEmotePx) {
+    val insigniasResueltas = remember(mensaje.insignias, insigniasUrls) {
+        resolverInsigniasFila(mensaje.insignias, insigniasUrls)
+    }
+    val contenido = remember(
+        mensaje,
+        insigniasResueltas,
+        tamanoFuente,
+        contexto,
+        etiquetaBot,
+        anchoEmotePx,
+        altoEmotePx,
+        tamanoInsigniaPx,
+        conSombra,
+    ) {
         construirContenidoMensaje(
             mensaje = mensaje,
+            insigniasResueltas = insigniasResueltas,
             tamanoFuente = tamanoFuente,
             contexto = contexto,
+            etiquetaBot = etiquetaBot,
             anchoEmotePx = anchoEmotePx,
             altoEmotePx = altoEmotePx,
+            tamanoInsigniaPx = tamanoInsigniaPx,
+            conSombra = conSombra,
         )
     }
 
-    Text(
-        text = contenido.texto,
-        inlineContent = contenido.inlineContent,
-        style = if (conSombra) EstiloSombraChat else LocalTextStyle.current,
-        fontSize = tamanoFuente,
-        lineHeight = tamanoFuente * 1.45f,
-        color = ColorMensajeTexto,
-        modifier = modifier.fillMaxWidth(),
-    )
+    val respondeA = mensaje.respondeA?.trim()?.takeIf { it.isNotEmpty() }
+    val estiloTexto = if (conSombra) EstiloSombraChat else LocalTextStyle.current
+    val modificadorFila = if (mensaje.esBot && !conSombra) {
+        modifier
+            .fillMaxWidth()
+            .background(FondoFilaBot, FormaFilaBot)
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    if (respondeA == null) {
+        Text(
+            text = contenido.texto,
+            inlineContent = contenido.inlineContent,
+            style = estiloTexto,
+            fontSize = tamanoFuente,
+            lineHeight = tamanoFuente * 1.45f,
+            color = ColorMensajeTexto,
+            modifier = modificadorFila,
+        )
+    } else {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+            modifier = modificadorFila,
+        ) {
+            Text(
+                text = stringResource(R.string.chat_respuesta_a, respondeA),
+                style = estiloTexto,
+                fontSize = tamanoFuente * 0.82f,
+                lineHeight = tamanoFuente * 1.12f,
+                color = if (conSombra) ColorRespuestaSuperpuesto else ColorRespuestaChat,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = contenido.texto,
+                inlineContent = contenido.inlineContent,
+                style = estiloTexto,
+                fontSize = tamanoFuente,
+                lineHeight = tamanoFuente * 1.45f,
+                color = ColorMensajeTexto,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 private data class ContenidoMensajeRender(
@@ -495,24 +597,26 @@ private data class ContenidoMensajeRender(
 
 private fun construirContenidoMensaje(
     mensaje: MensajeChat,
+    insigniasResueltas: List<InsigniaResuelta>,
     tamanoFuente: TextUnit,
     contexto: Context,
+    etiquetaBot: String,
     anchoEmotePx: Int,
     altoEmotePx: Int,
+    tamanoInsigniaPx: Int,
+    conSombra: Boolean,
 ): ContenidoMensajeRender {
     val colorUsuario = colorUsuarioLegible(mensaje.colorUsuario, mensaje.usuario)
-    val insignias = filtrarInsigniasSoportadas(mensaje.insignias)
     val inlineMap = LinkedHashMap<String, InlineTextContent>()
 
-    for (insignia in insignias) {
-        inlineMap[insignia.claveInline] = crearInlineInsignia(insignia, tamanoFuente)
-    }
-
     val texto = buildAnnotatedString {
-        for (insignia in insignias) {
-            appendInlineContent(insignia.claveInline, "[${insignia.letra}]")
-            append(" ")
-        }
+        agregarInsigniasAnotadas(
+            insignias = insigniasResueltas,
+            tamanoFuente = tamanoFuente,
+            contexto = contexto,
+            tamanoInsigniaPx = tamanoInsigniaPx,
+            inlineMap = inlineMap,
+        )
 
         if (mensaje.esAccion) {
             withStyle(
@@ -524,6 +628,14 @@ private fun construirContenidoMensaje(
             ) {
                 append(mensaje.usuario)
             }
+            if (mensaje.esBot) {
+                agregarEtiquetaBotAnotada(
+                    etiquetaBot = etiquetaBot,
+                    tamanoFuente = tamanoFuente,
+                    conSombra = conSombra,
+                    inlineMap = inlineMap,
+                )
+            }
             append(" ")
             withStyle(
                 SpanStyle(
@@ -531,7 +643,7 @@ private fun construirContenidoMensaje(
                     fontStyle = FontStyle.Italic,
                 ),
             ) {
-                agregarSegmentos(
+                agregarSegmentosAnotados(
                     segmentos = mensaje.segmentos,
                     tamanoFuente = tamanoFuente,
                     contexto = contexto,
@@ -549,9 +661,17 @@ private fun construirContenidoMensaje(
             ) {
                 append(mensaje.usuario)
             }
+            if (mensaje.esBot) {
+                agregarEtiquetaBotAnotada(
+                    etiquetaBot = etiquetaBot,
+                    tamanoFuente = tamanoFuente,
+                    conSombra = conSombra,
+                    inlineMap = inlineMap,
+                )
+            }
             withStyle(SpanStyle(color = ColorMensajeTexto)) {
                 append(": ")
-                agregarSegmentos(
+                agregarSegmentosAnotados(
                     segmentos = mensaje.segmentos,
                     tamanoFuente = tamanoFuente,
                     contexto = contexto,
@@ -567,109 +687,6 @@ private fun construirContenidoMensaje(
         texto = texto,
         inlineContent = inlineMap,
     )
-}
-
-private fun AnnotatedString.Builder.agregarSegmentos(
-    segmentos: List<Segmento>,
-    tamanoFuente: TextUnit,
-    contexto: Context,
-    anchoEmotePx: Int,
-    altoEmotePx: Int,
-    inlineMap: MutableMap<String, InlineTextContent>,
-) {
-    for (segmento in segmentos) {
-        when (segmento) {
-            is Segmento.Texto -> append(segmento.texto)
-            is Segmento.Emote -> {
-                val clave = "emote_${segmento.url}"
-                if (!inlineMap.containsKey(clave)) {
-                    inlineMap[clave] = crearInlineEmote(
-                        emote = segmento,
-                        tamanoFuente = tamanoFuente,
-                        contexto = contexto,
-                        anchoEmotePx = anchoEmotePx,
-                        altoEmotePx = altoEmotePx,
-                    )
-                }
-                appendInlineContent(clave, segmento.nombre)
-            }
-        }
-    }
-}
-
-private fun crearInlineInsignia(
-    insignia: InsigniaChat,
-    tamanoFuente: TextUnit,
-): InlineTextContent = InlineTextContent(
-    placeholder = Placeholder(
-        width = 1.15.em,
-        height = 1.15.em,
-        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-    ),
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(insignia.colorFondo, RoundedCornerShape(3.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = insignia.letra,
-            fontSize = tamanoFuente * 0.68f,
-            lineHeight = tamanoFuente * 0.72f,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
-        )
-    }
-}
-
-private fun crearInlineEmote(
-    emote: Segmento.Emote,
-    tamanoFuente: TextUnit,
-    contexto: Context,
-    anchoEmotePx: Int,
-    altoEmotePx: Int,
-): InlineTextContent {
-    val peticion = ImageRequest.Builder(contexto)
-        .data(emote.url)
-        .size(anchoEmotePx, altoEmotePx)
-        .crossfade(false)
-        .build()
-
-    return InlineTextContent(
-        placeholder = Placeholder(
-            width = tamanoFuente * FACTOR_ANCHO_EMOTE,
-            height = tamanoFuente * FACTOR_ALTO_EMOTE,
-            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-        ),
-    ) {
-        AsyncImage(
-            model = peticion,
-            contentDescription = emote.nombre,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-internal fun filtrarInsigniasSoportadas(insignias: List<String>): List<InsigniaChat> {
-    if (insignias.isEmpty()) return emptyList()
-    val resultado = ArrayList<InsigniaChat>(4)
-    for (cruda in insignias) {
-        val nombre = cruda.substringBefore('/').lowercase()
-        val insignia = when (nombre) {
-            "broadcaster" -> InsigniaChat.BROADCASTER
-            "moderator" -> InsigniaChat.MODERADOR
-            "vip" -> InsigniaChat.VIP
-            "subscriber", "founder" -> InsigniaChat.SUSCRIPTOR
-            else -> null
-        }
-        if (insignia != null && insignia !in resultado) {
-            resultado.add(insignia)
-        }
-    }
-    return resultado
 }
 
 internal fun colorUsuarioLegible(colorArgb: Int?, nombreUsuario: String): Color {

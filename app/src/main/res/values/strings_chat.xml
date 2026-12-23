@@ -22,4 +22,47 @@
     <string name="chat_ajustes_seccion">Chat</string>
     <string name="chat_historial_titulo">Cargar mensajes anteriores</string>
     <string name="chat_historial_descripcion">Los da recent-messages.robotty.de, un servicio ajeno a Twitch. Solo recibe el nombre del canal.</string>
+    <string name="chat_etiqueta_bot">BOT</string>
+    <string name="chat_respuesta_a">↩ Respuesta a %1$s</string>
+    <string name="chat_plan_prime">Prime</string>
+    <string name="chat_plan_nivel_1">Nivel 1</string>
+    <string name="chat_plan_nivel_2">Nivel 2</string>
+    <string name="chat_plan_nivel_3">Nivel 3</string>
+    <string name="chat_aviso_alguien_anonimo">Alguien anónimo</string>
+    <string name="chat_aviso_sub_nueva">se suscribió con %1$s</string>
+    <plurals name="chat_aviso_sub_renovo">
+        <item quantity="one">renovó con %1$s&#160;· %2$d mes</item>
+        <item quantity="other">renovó con %1$s&#160;· %2$d meses</item>
+    </plurals>
+    <plurals name="chat_aviso_sub_racha">
+        <item quantity="one">(%1$d seguido)</item>
+        <item quantity="other">(%1$d seguidos)</item>
+    </plurals>
+    <string name="chat_aviso_regalo_individual">regaló una suscripción %1$s a %2$s</string>
+    <string name="chat_aviso_regalo_uno">regaló una suscripción %1$s</string>
+    <plurals name="chat_aviso_regalo_cantidad">
+        <item quantity="one">regaló %1$d suscripción %2$s</item>
+        <item quantity="other">regaló %1$d suscripciones %2$s</item>
+    </plurals>
+    <plurals name="chat_aviso_racha">
+        <item quantity="one">lleva %1$d directo seguido viendo el canal</item>
+        <item quantity="other">lleva %1$d directos seguidos viendo el canal</item>
+    </plurals>
+    <plurals name="chat_aviso_raid">
+        <item quantity="one">llegó con una raid de %1$s persona</item>
+        <item quantity="other">llegó con una raid de %1$s personas</item>
+    </plurals>
+    <string name="chat_aviso_anuncio">Anuncio</string>
+    <string name="chat_duracion_segundos">%1$d s</string>
+    <string name="chat_duracion_minutos">%1$d min</string>
+    <string name="chat_duracion_horas">%1$d h</string>
+    <plurals name="chat_duracion_dias">
+        <item quantity="one">%1$d día</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <string name="chat_aviso_timeout">Timeout de %1$s a %2$s</string>
+    <string name="chat_aviso_timeout_sin_usuario">Timeout de %1$s</string>
+    <string name="chat_aviso_ban">Ban a %1$s</string>
+    <string name="chat_aviso_ban_sin_usuario">Ban</string>
+    <string name="chat_aviso_chat_borrado">Se borró el chat</string>
 </resources>

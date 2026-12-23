@@ -159,7 +159,10 @@ fun AppPurpura(
         val restaurado = restaurar && runCatching { restaurador.restaurar() }.getOrDefault(false)
         if (!restaurado && !runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
-            runCatching { focoContenidoInicial.requestFocus() }
+            // Si el elemento inicial está fuera de pantalla, vale cualquiera: nunca quedarse sin foco.
+            if (!runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
+                runCatching { focoGrupoContenido.requestFocus() }
+            }
         }
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
@@ -181,6 +184,8 @@ fun AppPurpura(
         // Margen para que la pantalla pida su propio foco antes de recuperarlo desde aquí.
         delay(PAUSA_RECUPERAR_FOCO_MS)
         if (debeRecuperarFocoTrasRechazo(algoEnfocado, salirPendiente.value, ventanaEnfocada)) {
+            // Suele ser porque terminó el directo enfocado: se va a la tarjeta que ocupa su sitio.
+            restaurarAlSolicitar[0] = true
             solicitudFocoContenido++
         }
     }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Por dónde va el VOD: lo guarda cada poco y al salir, y muestra «Continuar» al retomarlo.
- * Con un directo o un clip no guarda nada.
+ * De un clip solo recuerda la posición mientras la pantalla siga abierta; de un directo, nada.
  *
  * @param almacen se pide solo con un VOD: abrirlo lee las preferencias del disco.
  * @param duracionConocidaMs la última duración vista, por si el player ya no la da.
@@ -73,7 +73,7 @@ internal class ControlProgresoVod(
     }
 
     fun alEstarListo(posicionMs: Long) {
-        if (origenActual() !is OrigenStream.Vod) return
+        if (!origenActual().permiteControlTiempo) return
         reproduccionIniciada = true
         posicionReanudacionMs = posicionMs
         if (pendienteAvisoContinuar && posicionAvisoContinuarMs > 0L) {
@@ -82,11 +82,14 @@ internal class ControlProgresoVod(
         }
     }
 
-    /** El VOD llegó al final: ya no hay nada que continuar. */
+    /** El video llegó al final: ya no hay nada que continuar. */
     fun alTerminar() {
-        val origenVod = origenActual() as? OrigenStream.Vod ?: return
+        val origen = origenActual()
+        if (!origen.permiteControlTiempo) return
         cancelarGuardadoPeriodico()
-        almacen().quitar(origenVod.id)
+        if (origen is OrigenStream.Vod) {
+            almacen().quitar(origen.id)
+        }
         posicionReanudacionMs = 0L
         reproduccionIniciada = false
     }
@@ -106,9 +109,9 @@ internal class ControlProgresoVod(
         }
     }
 
-    /** Al saltar o volver al principio: solo si es un VOD hay algo que retomar. */
+    /** Al saltar o volver al principio: en un directo no hay nada que retomar. */
     fun alSaltar(posicionMs: Long) {
-        if (origenActual() is OrigenStream.Vod) {
+        if (origenActual().permiteControlTiempo) {
             posicionReanudacionMs = posicionMs
         }
     }
@@ -124,7 +127,7 @@ internal class ControlProgresoVod(
     /** Al salir o cambiar de video: uno terminado ya se quitó y no se vuelve a guardar. */
     fun guardarAlSalir() {
         val player = reproductor() ?: return
-        if (origenActual() is OrigenStream.Vod && reproduccionIniciada && player.playbackState != Player.STATE_ENDED) {
+        if (reproduccionIniciada && player.playbackState != Player.STATE_ENDED) {
             guardar(player)
         }
     }
@@ -162,14 +165,15 @@ internal class ControlProgresoVod(
     }
 
     private fun guardar(player: Player) {
-        val origenVod = origenActual() as? OrigenStream.Vod ?: return
-        if (origenVod.id.isBlank()) return
+        val origen = origenActual()
+        if (!origen.permiteControlTiempo) return
         val posicion = player.currentPosition.coerceAtLeast(0L)
         posicionReanudacionMs = posicion
+        if (origen !is OrigenStream.Vod || origen.id.isBlank()) return
         val duracion = player.duration.takeIf { it > 0L } ?: duracionConocidaMs()
         if (duracion <= 0L) return
         almacen().guardar(
-            idVod = origenVod.id,
+            idVod = origen.id,
             titulo = titulo(),
             canal = canal,
             miniaturaUrl = miniaturaUrl,

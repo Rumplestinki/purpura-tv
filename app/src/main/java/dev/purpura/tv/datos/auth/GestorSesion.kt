@@ -438,6 +438,7 @@ class GestorSesion(
                 codigoUsuario = inicio.userCode,
                 urlVerificacion = inicio.verificationUri,
                 expiraEnSeg = inicio.expiraEnSeg,
+                caducaEnMs = ahoraMs() + inicio.expiraEnSeg * 1_000L,
             )
         }
         val vigente = publicar(generacion, epoca) { _estado.value = nuevoEstado }

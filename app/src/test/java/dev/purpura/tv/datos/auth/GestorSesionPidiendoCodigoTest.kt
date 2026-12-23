@@ -87,6 +87,18 @@ class GestorSesionPidiendoCodigoTest {
     }
 
     @Test
+    fun `el codigo guarda el momento en que caduca`() = runTest {
+        val gestor = crear(Twitch())
+        advanceTimeBy(7_000)
+
+        gestor.iniciarSesion()
+        asentar()
+
+        val esperando = gestor.estado.value as EstadoSesion.EsperandoAprobacion
+        assertEquals(7_000L + 1_800_000L, esperando.caducaEnMs)
+    }
+
+    @Test
     fun `sin respuesta en 15 segundos pasa a error y la respuesta tardia no cambia nada`() = runTest {
         val twitch = Twitch().apply { compuerta = CountDownLatch(1) }
         val gestor = crear(twitch)

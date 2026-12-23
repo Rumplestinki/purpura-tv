@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.ajustes
 
+import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -532,6 +533,7 @@ private fun PreviewAjustesEsperandoAprobacion720p() {
                     codigoUsuario = "DEMO-1234",
                     urlVerificacion = "https://example.invalid/activate",
                     expiraEnSeg = 600,
+                    caducaEnMs = SystemClock.elapsedRealtime() + 600_000L,
                 ),
                 onIniciarSesion = {},
                 onCancelarInicio = {},

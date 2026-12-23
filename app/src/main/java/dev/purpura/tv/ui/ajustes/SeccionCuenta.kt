@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.ajustes
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -217,14 +218,15 @@ private fun SeccionEsperandoAprobacion(
     onEnfocado: () -> Unit,
     onPosicionado: (LayoutCoordinates) -> Unit,
 ) {
-    var segundosRestantes by remember(estado.codigoUsuario, estado.expiraEnSeg) {
-        mutableIntStateOf(estado.expiraEnSeg.coerceAtLeast(0))
+    // Se calcula con el reloj, no contando desde que se abre la pantalla: al volver sigue bien.
+    var restantes by remember(estado.caducaEnMs) {
+        mutableIntStateOf(segundosRestantes(estado.caducaEnMs, SystemClock.elapsedRealtime()))
     }
 
-    LaunchedEffect(estado.codigoUsuario, estado.expiraEnSeg) {
-        while (segundosRestantes > 0) {
+    LaunchedEffect(estado.caducaEnMs) {
+        while (restantes > 0) {
             delay(1_000L)
-            segundosRestantes = (segundosRestantes - 1).coerceAtLeast(0)
+            restantes = segundosRestantes(estado.caducaEnMs, SystemClock.elapsedRealtime())
         }
     }
 
@@ -241,7 +243,7 @@ private fun SeccionEsperandoAprobacion(
             )
             DetalleAprobacion(
                 codigoUsuario = estado.codigoUsuario,
-                segundosRestantes = segundosRestantes,
+                segundosRestantes = restantes,
                 onCancelar = onCancelar,
                 focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
@@ -262,7 +264,7 @@ private fun SeccionEsperandoAprobacion(
             )
             DetalleAprobacion(
                 codigoUsuario = estado.codigoUsuario,
-                segundosRestantes = segundosRestantes,
+                segundosRestantes = restantes,
                 onCancelar = onCancelar,
                 focoCuenta = focoCuenta,
                 focoAbajo = focoAbajo,
@@ -425,6 +427,10 @@ private fun BotonAjustes(
         )
     }
 }
+
+/** Segundos que faltan, redondeando hacia arriba: solo es 0 cuando ya ha caducado. */
+internal fun segundosRestantes(caducaEnMs: Long, ahoraMs: Long): Int =
+    (((caducaEnMs - ahoraMs).coerceAtLeast(0L) + 999L) / 1_000L).toInt()
 
 internal fun formatearCuentaAtras(segundosTotales: Int): String {
     val seguro = segundosTotales.coerceAtLeast(0)

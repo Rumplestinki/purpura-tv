@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.ajustes
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,16 +24,26 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.reproductor.sePuedeAnimarGif
 import kotlinx.coroutines.launch
 
+/** Lo que muestra el interruptor de los GIF; null si este Android no puede animarlos y no sale. */
+internal fun valorInterruptorGif(animados: Boolean, versionSdk: Int): Boolean? =
+    animados.takeIf { sePuedeAnimarGif(preferenciaActivada = true, versionSdk = versionSdk) }
+
+/** Con [gifAnimados] a null no sale su interruptor y el foco pasa de largo. */
 @Composable
 internal fun SeccionChat(
     historialActivado: Boolean,
+    gifAnimados: Boolean?,
     focoInterruptor: FocusRequester,
+    focoInterruptorGif: FocusRequester,
     focoArriba: FocusRequester,
     focoAbajo: FocusRequester = FocusRequester.Cancel,
     onCambiarHistorial: (Boolean) -> Unit,
+    onCambiarGifAnimados: (Boolean) -> Unit,
     onEnfocado: () -> Unit = {},
+    onEnfocadoGif: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -61,20 +72,35 @@ internal fun SeccionChat(
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ),
         ) {
-            Column(modifier = Modifier.padding(dimensiones.paddingPanel)) {
+            Column(
+                modifier = Modifier.padding(dimensiones.paddingPanel),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 FilaInterruptor(
                     titulo = stringResource(R.string.chat_historial_titulo),
                     descripcion = stringResource(R.string.chat_historial_descripcion),
                     activado = historialActivado,
                     focoInterruptor = focoInterruptor,
                     focoArriba = focoArriba,
-                    focoAbajo = focoAbajo,
+                    focoAbajo = if (gifAnimados != null) focoInterruptorGif else focoAbajo,
                     onAlternar = { onCambiarHistorial(!historialActivado) },
                     onEnfocado = {
                         onEnfocado()
                         alcance.launch { bringIntoViewRequester.bringIntoView() }
                     },
                 )
+                if (gifAnimados != null) {
+                    FilaInterruptor(
+                        titulo = stringResource(R.string.chat_gif_animados_titulo),
+                        descripcion = stringResource(R.string.chat_gif_animados_descripcion),
+                        activado = gifAnimados,
+                        focoInterruptor = focoInterruptorGif,
+                        focoArriba = focoInterruptor,
+                        focoAbajo = focoAbajo,
+                        onAlternar = { onCambiarGifAnimados(!gifAnimados) },
+                        onEnfocado = onEnfocadoGif,
+                    )
+                }
             }
         }
     }

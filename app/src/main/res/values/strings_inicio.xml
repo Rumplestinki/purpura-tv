@@ -2,7 +2,7 @@
 <resources>
     <string name="inicio_titulo_continuar_viendo">Continuar viendo</string>
     <string name="inicio_ayuda_continuar_viendo">OK para retomar · Mantén OK o Menú para quitar</string>
-    <string name="inicio_titulo_en_directo_ahora">En directo ahora</string>
+    <string name="inicio_titulo_en_directo_ahora">En vivo ahora</string>
     <string name="inicio_titulo_recomendados">Recomendados</string>
     <string name="inicio_cargando_directos">Cargando directos…</string>
     <string name="inicio_vacio_mensaje">Aquí verás los videos que dejes a medias</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sesion_seccion_cuenta">Cuenta de Twitch</string>
-    <string name="sesion_descripcion_sin_sesion">Inicia sesión para ver los canales que sigues en directo.</string>
+    <string name="sesion_descripcion_sin_sesion">Inicia sesión para ver los canales que sigues en vivo.</string>
     <string name="sesion_iniciar">Iniciar sesión con Twitch</string>
     <string name="sesion_instruccion_qr">Escanea el código QR con tu celular</string>
     <string name="sesion_instruccion_activar">o entra en twitch.tv/activate desde tu celular</string>

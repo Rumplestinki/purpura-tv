@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="buscar_titulo">Buscar</string>
     <string name="buscar_placeholder">Buscar canales y categorías…</string>
     <string name="buscar_ayuda_ok">Pulsa OK para buscar canales y categorías</string>
     <string name="buscar_limpiar">Limpiar</string>
@@ -11,7 +10,6 @@
     <string name="buscar_seccion_canales">Canales</string>
     <string name="buscar_seccion_categorias">Categorías</string>
     <string name="buscar_desconectado">Desconectado</string>
-    <string name="buscar_canal_desconectado">Este canal no está en vivo</string>
     <string name="buscar_canal_en_vivo_descripcion">%1$s, en vivo, %2$s</string>
     <string name="buscar_canal_desconectado_descripcion">%1$s, desconectado</string>
     <string name="buscar_sin_sesion_titulo">Busca canales y categorías</string>

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aviso_directo_en_vivo">%1$s está en directo</string>
+    <string name="aviso_directo_en_vivo">%1$s está en vivo</string>
     <plurals name="aviso_directo_en_vivo_varios">
-        <item quantity="one">%1$s y %2$d más están en directo</item>
-        <item quantity="other">%1$s y %2$d más están en directo</item>
+        <item quantity="one">%1$s y %2$d más están en vivo</item>
+        <item quantity="other">%1$s y %2$d más están en vivo</item>
     </plurals>
     <string name="aviso_directo_ayuda_ok">Mantén OK para verlo</string>
     <string name="avisos_ajustes_seccion">Avisos</string>
     <string name="avisos_directo_titulo">Avisar cuando un canal empieza</string>
-    <string name="avisos_directo_descripcion">Muestra una tarjeta cuando un canal que sigues entra en directo, con la app abierta.</string>
+    <string name="avisos_directo_descripcion">Muestra una tarjeta cuando un canal que sigues entra en vivo, con la app abierta.</string>
 </resources>

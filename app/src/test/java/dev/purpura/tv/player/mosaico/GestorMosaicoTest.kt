@@ -356,14 +356,14 @@ class GestorMosaicoTest {
         assertEquals(
             ResultadoDegradacion.Quitado(
                 login = "canal_2",
-                aviso = "Este dispositivo no puede reproducir tantos directos; quitamos uno",
+                aviso = "Este aparato no puede reproducir tantos directos; quitamos uno",
             ),
             paso3,
         )
         assertNull(gestor.estado.value.buscarPorLogin("canal_2"))
         assertEquals(2, gestor.estado.value.secundarios.size)
         assertEquals(
-            "Este dispositivo no puede reproducir tantos directos; quitamos uno",
+            "Este aparato no puede reproducir tantos directos; quitamos uno",
             gestor.estado.value.avisoDegradacion,
         )
     }

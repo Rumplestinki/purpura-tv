@@ -1,6 +1,7 @@
 package dev.purpura.tv.player.stream
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 internal data class PeticionPlaybackAccessToken(
@@ -32,16 +33,11 @@ internal data class VariablesPlaybackAccessToken(
 
 @Serializable
 internal data class RespuestaGqlPlaybackAccessToken(
-    val data: DatosPlaybackAccessToken? = null,
+    /** Sin tipar para distinguir una clave que falta de una que viene con `null`. */
+    val data: JsonObject? = null,
     val errors: List<ErrorGql>? = null,
     val error: String? = null,
     val message: String? = null,
-)
-
-@Serializable
-internal data class DatosPlaybackAccessToken(
-    val streamPlaybackAccessToken: TokenAccesoReproduccion? = null,
-    val videoPlaybackAccessToken: TokenAccesoReproduccion? = null,
 )
 
 @Serializable

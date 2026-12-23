@@ -9,6 +9,7 @@
     <string name="reproductor_desconectado">%1$s no está en vivo</string>
     <string name="reproductor_error_reintentar">Pulsa OK para reintentar</string>
     <string name="reproductor_error_canal_vacio">No se indicó ningún canal</string>
+    <string name="reproductor_error_directo_restringido">Este directo no está disponible en tu país o es solo para suscriptores.</string>
     <string name="reproductor_error_red">Error de red durante la reproducción</string>
     <string name="reproductor_error_decodificador">Error al decodificar el vídeo</string>
     <string name="reproductor_error_formato">Formato de transmisión no compatible</string>

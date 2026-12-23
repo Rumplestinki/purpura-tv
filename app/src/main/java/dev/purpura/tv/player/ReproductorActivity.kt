@@ -731,7 +731,7 @@ class ReproductorActivity : ComponentActivity() {
 
                 ResultadoStream.Restringido -> {
                     almacenandoBuffer = false
-                    estado = EstadoReproductor.Error(getString(R.string.reproductor_error_vod_restringido))
+                    estado = EstadoReproductor.Error(mensajeRestringido(origen))
                     actualizarPantallaEncendida(false)
                 }
 
@@ -867,7 +867,7 @@ class ReproductorActivity : ComponentActivity() {
         val nuevoEstado = when (resultado) {
             ResultadoTerminalRecuperacion.Desconectado -> EstadoReproductor.Desconectado
             ResultadoTerminalRecuperacion.Restringido ->
-                EstadoReproductor.Error(getString(R.string.reproductor_error_vod_restringido))
+                EstadoReproductor.Error(mensajeRestringido(origen))
 
             ResultadoTerminalRecuperacion.NoEncontrado ->
                 EstadoReproductor.Error(mensajeNoEncontrado(origen))
@@ -878,6 +878,14 @@ class ReproductorActivity : ComponentActivity() {
         }
         mostrarEstadoTerminal(nuevoEstado)
     }
+
+    private fun mensajeRestringido(origen: OrigenStream): String = getString(
+        if (origen is OrigenStream.Directo) {
+            R.string.reproductor_error_directo_restringido
+        } else {
+            R.string.reproductor_error_vod_restringido
+        },
+    )
 
     private fun mensajeNoEncontrado(origen: OrigenStream): String = when (origen) {
         is OrigenStream.Clip -> getString(R.string.reproductor_error_clip_no_encontrado)

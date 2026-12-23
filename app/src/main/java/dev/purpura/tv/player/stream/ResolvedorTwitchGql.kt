@@ -57,12 +57,13 @@ class ResolvedorTwitchGql(
 
                     ResultadoToken.NoDisponible -> ResultadoStream.Desconectado
                     ResultadoToken.Restringido -> ResultadoStream.Restringido
-                    is ResultadoToken.Error -> ResultadoStream.Error(resultadoToken.motivo)
+                    is ResultadoToken.Error ->
+                        ResultadoStream.Error(resultadoToken.motivo, resultadoToken.esDeRed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el directo (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el directo (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -86,12 +87,13 @@ class ResolvedorTwitchGql(
 
                     ResultadoToken.NoDisponible -> ResultadoStream.NoEncontrado
                     ResultadoToken.Restringido -> ResultadoStream.Restringido
-                    is ResultadoToken.Error -> ResultadoStream.Error(resultadoToken.motivo)
+                    is ResultadoToken.Error ->
+                        ResultadoStream.Error(resultadoToken.motivo, resultadoToken.esDeRed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el video (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el video (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -110,7 +112,7 @@ class ResolvedorTwitchGql(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el clip (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el clip (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -172,7 +174,7 @@ class ResolvedorTwitchGql(
 
         cliente.newCall(peticion).execute().use { respuesta ->
             if (!respuesta.isSuccessful) {
-                return ResultadoToken.Error("Error HTTP ${respuesta.code} al solicitar token GQL")
+                return ResultadoToken.Error("Error HTTP ${respuesta.code} al solicitar token GQL", esDeRed = respuesta.code >= 500)
             }
 
             val cuerpo = respuesta.body.string()
@@ -233,7 +235,7 @@ class ResolvedorTwitchGql(
                 404 -> return ResultadoStream.Desconectado
             }
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher", esDeRed = respuesta.code >= 500)
             }
 
             val contenidoPlaylist = respuesta.body.string()
@@ -273,7 +275,7 @@ class ResolvedorTwitchGql(
                 404 -> return ResultadoStream.NoEncontrado
             }
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher", esDeRed = respuesta.code >= 500)
             }
 
             val contenidoPlaylist = respuesta.body.string()
@@ -307,7 +309,7 @@ class ResolvedorTwitchGql(
 
         cliente.newCall(peticion).execute().use { respuesta ->
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al solicitar token del clip")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al solicitar token del clip", esDeRed = respuesta.code >= 500)
             }
 
             val cuerpo = respuesta.body.string()
@@ -411,7 +413,7 @@ class ResolvedorTwitchGql(
         data class Ok(val value: String, val signature: String) : ResultadoToken
         data object NoDisponible : ResultadoToken
         data object Restringido : ResultadoToken
-        data class Error(val motivo: String) : ResultadoToken
+        data class Error(val motivo: String, val esDeRed: Boolean = false) : ResultadoToken
     }
 
     companion object {

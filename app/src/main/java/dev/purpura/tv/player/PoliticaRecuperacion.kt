@@ -42,6 +42,12 @@ val RETRASOS_RECUPERACION_RED_MS: List<Long> = listOf(
     30_000L,
 )
 
+/** Esperas al pedir la URL por primera vez (28 s en total). */
+val RETRASOS_PRIMERA_PETICION_MS: List<Long> = listOf(1_000L, 2_000L, 5_000L, 10_000L, 10_000L)
+
+/** Desde que se abre, no se empieza otra espera que pase de aquí: entonces se muestra el error. */
+const val TOPE_PRIMERA_PETICION_MS: Long = 30_000L
+
 /**
  * Esperas al terminar un directo. La primera pregunta es inmediata; las demás solo hacen falta si
  * Twitch sigue dando un rato la lista ya cerrada.
@@ -69,6 +75,25 @@ fun OrigenStream.aTipoRecuperacion(): TipoOrigenRecuperacion = when (this) {
     is OrigenStream.Directo -> TipoOrigenRecuperacion.DIRECTO
     is OrigenStream.Vod -> TipoOrigenRecuperacion.VOD
     is OrigenStream.Clip -> TipoOrigenRecuperacion.CLIP
+}
+
+/**
+ * Primera petición de la URL. Al encender la tele el wifi puede tardar unos segundos en volver, así
+ * que un fallo de red se reintenta antes de rendirse; los demás resultados se devuelven tal cual.
+ * Se cancela con la corrutina que la llama.
+ */
+suspend fun StreamResolver.resolverConReintentos(
+    origen: OrigenStream,
+    ahoraMs: () -> Long,
+): ResultadoStream {
+    val inicioMs = ahoraMs()
+    for (esperaMs in RETRASOS_PRIMERA_PETICION_MS) {
+        val resultado = resolver(origen)
+        val reintentable = resultado is ResultadoStream.Error && resultado.esDeRed
+        if (!reintentable || ahoraMs() - inicioMs + esperaMs > TOPE_PRIMERA_PETICION_MS) return resultado
+        delay(esperaMs)
+    }
+    return resolver(origen)
 }
 
 sealed interface AccionRecuperacion {

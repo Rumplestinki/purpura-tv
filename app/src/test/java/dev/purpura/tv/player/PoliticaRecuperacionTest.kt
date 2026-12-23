@@ -7,6 +7,8 @@ import dev.purpura.tv.player.stream.StreamResolver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,6 +19,78 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PoliticaRecuperacionTest {
+
+    private class ResolvedorGuionizado(
+        private val ahoraMs: () -> Long,
+        private val respuesta: suspend (intento: Int) -> ResultadoStream,
+    ) : StreamResolver {
+        val momentos = mutableListOf<Long>()
+        override suspend fun resolver(origen: OrigenStream): ResultadoStream {
+            momentos.add(ahoraMs())
+            return respuesta(momentos.size)
+        }
+    }
+
+    private val directo = OrigenStream.Directo("canal_uno")
+    private val sinRed = ResultadoStream.Error("Sin red", esDeRed = true)
+
+    @Test
+    fun laPrimeraPeticionSinRedSeReintentaHastaQueVuelve() = runTest {
+        val disponible = ResultadoStream.Disponible("https://example.invalid/a.m3u8", emptyList())
+        val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { if (it < 3) sinRed else disponible }
+
+        assertEquals(disponible, resolvedor.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 1_000L, 3_000L), resolvedor.momentos)
+    }
+
+    @Test
+    fun laPrimeraPeticionSeRindeAntesDeTreintaSegundos() = runTest {
+        val inmediato = ResolvedorGuionizado({ testScheduler.currentTime }) { sinRed }
+        assertEquals(sinRed, inmediato.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 1_000L, 3_000L, 8_000L, 18_000L, 28_000L), inmediato.momentos)
+
+        // Si cada intento tarda 15 s en fallar no se encadenan los cinco.
+        val inicio = testScheduler.currentTime
+        val lento = ResolvedorGuionizado({ testScheduler.currentTime - inicio }) {
+            delay(15_000L)
+            sinRed
+        }
+        assertEquals(sinRed, lento.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 16_000L), lento.momentos)
+    }
+
+    @Test
+    fun unErrorQueNoEsDeRedVaDirecto() = runTest {
+        val resultados = listOf(
+            ResultadoStream.Error("Login de canal inválido"),
+            ResultadoStream.Desconectado,
+            ResultadoStream.Restringido,
+        )
+        for (resultado in resultados) {
+            val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { resultado }
+            assertEquals(resultado, resolvedor.resolverConReintentos(directo) { testScheduler.currentTime })
+            assertEquals(1, resolvedor.momentos.size)
+        }
+    }
+
+    @Test
+    fun salirCancelaLaEsperaDeLaPrimeraPeticion() = runTest {
+        val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { sinRed }
+        var recibido: ResultadoStream? = null
+        val trabajo = launch {
+            recibido = resolvedor.resolverConReintentos(directo) { testScheduler.currentTime }
+        }
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertEquals(2, resolvedor.momentos.size)
+
+        trabajo.cancel()
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertEquals(2, resolvedor.momentos.size)
+        assertEquals(null, recibido)
+    }
 
     private fun controladorFin(
         scope: CoroutineScope,

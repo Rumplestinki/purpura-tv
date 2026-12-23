@@ -702,7 +702,7 @@ class ReproductorActivity : ComponentActivity() {
 
         estado = EstadoReproductor.Cargando
         trabajoResolucion = lifecycleScope.launch {
-            val resultado = resolvedor.resolver(origen)
+            val resultado = resolvedor.resolverConReintentos(origen, SystemClock::elapsedRealtime)
             when (resultado) {
                 is ResultadoStream.Disponible -> {
                     formatoActual = resultado.formato

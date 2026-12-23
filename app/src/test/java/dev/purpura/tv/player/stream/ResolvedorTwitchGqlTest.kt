@@ -161,6 +161,26 @@ class ResolvedorTwitchGqlTest {
     }
 
     @Test
+    fun soloLosFallosPasajerosSeMarcanComoDeRed() = runTest {
+        val esperados = mapOf(500 to true, 503 to true, 400 to false, 429 to false)
+        for ((codigo, esDeRed) in esperados) {
+            servidor.enqueue(MockResponse(code = codigo, body = ""))
+            val enGql = resolvedor.resolverDirecto("ibai") as ResultadoStream.Error
+            assertEquals("GQL $codigo", esDeRed, enGql.esDeRed)
+
+            servidor.enqueue(MockResponse(code = 200, body = leerRecurso("stream/gql_token_valido.json")))
+            servidor.enqueue(MockResponse(code = codigo, body = ""))
+            val enUsher = resolvedor.resolverDirecto("ibai") as ResultadoStream.Error
+            assertEquals("Usher $codigo", esDeRed, enUsher.esDeRed)
+        }
+
+        servidor.close()
+        val sinConexion = resolvedor.resolverDirecto("ibai") as ResultadoStream.Error
+        assertTrue(sinConexion.esDeRed)
+        assertFalse((resolvedor.resolverDirecto("login inválido") as ResultadoStream.Error).esDeRed)
+    }
+
+    @Test
     fun gql500DevuelveError() = runTest {
         servidor.enqueue(MockResponse(code = 500, body = "Internal Server Error"))
 

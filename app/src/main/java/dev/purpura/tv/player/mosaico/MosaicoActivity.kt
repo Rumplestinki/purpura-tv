@@ -17,14 +17,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.player.ClienteHttp
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import dev.purpura.tv.player.stream.StreamResolver
+import dev.purpura.tv.ui.avisos.AnfitrionAvisos
+import dev.purpura.tv.ui.avisos.AvisoEnMosaico
 import dev.purpura.tv.ui.mosaico.PantallaMosaico
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -89,6 +93,7 @@ class MosaicoActivity : ComponentActivity() {
     private var maxRecomendado by mutableIntStateOf(
         CapacidadDispositivo.estimacionEnMemoria()?.maxDirectos ?: MAX_DIRECTOS_MOSAICO,
     )
+    private lateinit var anfitrionAvisos: AnfitrionAvisos
     private lateinit var etiquetas: EtiquetasMosaicoActividad
     private var trabajoObservarMenu: Job? = null
 
@@ -98,6 +103,13 @@ class MosaicoActivity : ComponentActivity() {
         players.estrenarReintentosRed()
         etiquetas = EtiquetasMosaicoActividad(lifecycleScope)
         etiquetas.mostrarYReiniciar()
+        anfitrionAvisos = AnfitrionAvisos(
+            avisos = (application as? PurpuraApp)?.vigilanteDirectos?.avisos ?: emptyFlow(),
+            alcance = lifecycleScope,
+            canalesEnPantalla = { gestor.estado.value.todosLosRecuadros.map { it.login } },
+            panelAbierto = { gestor.estado.value.hayMenuAbierto },
+        )
+        lifecycle.addObserver(anfitrionAvisos)
         observarMenuAbierto()
 
         setContent {
@@ -128,6 +140,11 @@ class MosaicoActivity : ComponentActivity() {
                         onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
                         onCerrar = ::finish,
                     )
+                    AvisoEnMosaico(
+                        anfitrion = anfitrionAvisos,
+                        chatVisible = estado.chatVisible && estado.canalChat != null,
+                        avisoCalidadVisible = estado.avisoDegradacion != null,
+                    )
                 }
             }
         }
@@ -149,6 +166,7 @@ class MosaicoActivity : ComponentActivity() {
                 .collect { abierto ->
                     detectorDobleOk.reiniciar()
                     etiquetas.alCambiarMenu(abierto)
+                    anfitrionAvisos.alCambiarPanel()
                 }
         }
     }

@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class ClienteHelixTest {
 
@@ -712,6 +713,57 @@ class ClienteHelixTest {
         assertEquals("Charlando con la comunidad", perfil.titulo)
         assertEquals("Just Chatting", perfil.categoria)
         assertNull(perfil.seguidores)
+    }
+
+    /** Canal que responde bien en todo salvo `streams`, que da [respuestas] en orden (y repite la última). */
+    private fun responderStreams(vararg respuestas: MockResponse): AtomicInteger {
+        val consultas = AtomicInteger()
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/helix/users" -> MockResponse(code = 200, body = leerRecurso("helix/canal-users.json"))
+                "/helix/channels" -> MockResponse(code = 200, body = leerRecurso("helix/canal-info.json"))
+                "/helix/streams" -> respuestas[consultas.getAndIncrement().coerceAtMost(respuestas.lastIndex)]
+                "/helix/channels/followers" -> MockResponse(
+                    code = 200,
+                    body = leerRecurso("helix/canal-seguidores.json"),
+                )
+                else -> MockResponse(code = 404)
+            }
+        }
+        return consultas
+    }
+
+    @Test
+    fun obtenerCanalConStreamsCaidoRepiteUnaVezYDevuelveElError() = runTest {
+        val consultas = responderStreams(MockResponse(code = 503, body = "Caído"))
+
+        val resultado = crearCliente().obtenerCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+
+        assertTrue(resultado is ResultadoHelix.Error)
+        assertEquals(2, consultas.get())
+    }
+
+    @Test
+    fun obtenerCanalConStreamsLimitadoDosVecesDevuelveElLimite() = runTest {
+        val consultas = responderStreams(MockResponse(code = 429, body = "{}"))
+
+        val resultado = crearCliente().obtenerCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+
+        assertTrue(resultado is ResultadoHelix.LimiteExcedido)
+        assertEquals(2, consultas.get())
+    }
+
+    @Test
+    fun obtenerCanalSiStreamsRespondeAlRepetirSaleEnVivo() = runTest {
+        val consultas = responderStreams(
+            MockResponse(code = 503, body = "Caído"),
+            MockResponse(code = 200, body = leerRecurso("helix/canal-stream-vivo.json")),
+        )
+
+        val resultado = crearCliente().obtenerCanal(accessToken = TOKEN_PRUEBA, idCanal = "83232866")
+
+        assertTrue((resultado as ResultadoHelix.Ok).datos.enVivo)
+        assertEquals(2, consultas.get())
     }
 
     @Test

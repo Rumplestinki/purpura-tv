@@ -12,8 +12,8 @@
     <string name="enviar_chat_motivo_solo_suscriptores">Solo pueden escribir los suscriptores del canal.</string>
     <string name="enviar_chat_motivo_solo_emotes">El canal solo admite emotes.</string>
     <string name="enviar_chat_motivo_mensaje_unico">El canal solo admite mensajes únicos.</string>
-    <string name="enviar_chat_motivo_baneado">Estás vetado en este canal.</string>
-    <string name="enviar_chat_motivo_silenciado">Estás silenciado temporalmente en este canal.</string>
+    <string name="enviar_chat_motivo_baneado">Tienes ban en este canal.</string>
+    <string name="enviar_chat_motivo_silenciado">Tienes un timeout en este canal.</string>
     <string name="enviar_chat_motivo_canal_suspendido">El canal está suspendido.</string>
     <string name="enviar_chat_motivo_email_sin_verificar">Verifica tu correo en Twitch para poder escribir.</string>
     <string name="enviar_chat_motivo_automod">El filtro del canal ha rechazado tu mensaje.</string>
@@ -23,8 +23,8 @@
     <string name="enviar_chat_motivo_telefono_verificado">Este canal exige un teléfono verificado.</string>
     <string name="enviar_chat_motivo_ajustes_canal">Los ajustes del canal no permiten tu mensaje.</string>
     <string name="enviar_chat_motivo_caracteres">El mensaje tiene caracteres que Twitch no admite.</string>
-    <string name="enviar_chat_motivo_correo_vetado">Este canal ha vetado tu correo electrónico.</string>
-    <string name="enviar_chat_motivo_telefono_vetado">Este canal ha vetado tu teléfono.</string>
+    <string name="enviar_chat_motivo_correo_vetado">Este canal no acepta tu correo electrónico.</string>
+    <string name="enviar_chat_motivo_telefono_vetado">Este canal no acepta tu teléfono.</string>
     <string name="enviar_chat_boton">Escribir</string>
     <string name="enviar_chat_enviar">Enviar</string>
     <string name="enviar_chat_enviando">Enviando…</string>

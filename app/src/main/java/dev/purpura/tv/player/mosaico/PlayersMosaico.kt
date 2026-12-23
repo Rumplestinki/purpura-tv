@@ -1,6 +1,7 @@
 package dev.purpura.tv.player.mosaico
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.mutableStateMapOf
@@ -54,6 +55,14 @@ class PlayersMosaico(
     // Principales que ya gastaron su único reintento automático por fallo del decodificador.
     private val principalesReintentados = mutableSetOf<String>()
     private lateinit var reintentosRed: EjecutorReintentosRed
+    private val cambiosCalidad = CambiosEscalonados(
+        scope = scope,
+        siguientePendiente = ::secundarioConCalidadPendiente,
+        aplicar = { login ->
+            aplicarCalidad(login)
+            detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        },
+    )
 
     /** Estado observable de Compose: la pantalla se redibuja al entrar o salir un player. */
     val playersPorLogin: Map<String, ExoPlayer> get() = players
@@ -358,6 +367,18 @@ class PlayersMosaico(
         aplicarCalidadAlPuesto(player, recuadro, estado)
     }
 
+    /** Lleva a los secundarios la calidad del estado, de uno en uno y sin tocar los que ya la tienen. */
+    fun aplicarCalidadesPendientes() {
+        cambiosCalidad.iniciar()
+    }
+
+    private fun secundarioConCalidadPendiente(): String? {
+        val estado = gestor().estado.value
+        return estado.secundarios.firstOrNull {
+            it.login in players && calidadAplicadaPorLogin[it.login] != clavePuesto(it, estado)
+        }?.login
+    }
+
     private fun aplicarCalidadAlPuesto(player: ExoPlayer, recuadro: RecuadroMosaico, estado: EstadoMosaico) {
         if (recuadro.esPrincipal) {
             aplicarCalidadPrincipalMosaico(player, estado.calidadPrincipalEfectiva)
@@ -434,6 +455,7 @@ class PlayersMosaico(
     }
 
     fun liberarTodos() {
+        cambiosCalidad.cancelar()
         val logins = (players.keys + trabajosResolucion.keys + trabajosBuffering.keys).toList()
         logins.forEach(::liberar)
     }

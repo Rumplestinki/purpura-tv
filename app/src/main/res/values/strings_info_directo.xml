@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="info_directo_insignia">DIRECTO</string>
+    <string name="info_directo_insignia">EN VIVO</string>
     <plurals name="info_directo_espectadores">
         <item quantity="one">%1$s espectador</item>
         <item quantity="other">%1$s espectadores</item>

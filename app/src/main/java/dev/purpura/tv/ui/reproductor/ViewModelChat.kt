@@ -79,6 +79,10 @@ private class InstantaneaChat(
     val tramos: TramosChat,
 )
 
+/** Twitch borra por login; el nombre visible puede ser otro (p. ej. en japonés) y solo sirve de reserva. */
+private fun MensajeChat.loginParaBorrar(): String =
+    login.trim().ifEmpty { usuario.trim() }.lowercase()
+
 class ViewModelChat(
     private val fuenteEventos: (String) -> Flow<EventoChat>,
     private val preferenciasModo: PreferenciasModoChat = PreferenciasModoChatMemoria,
@@ -320,11 +324,12 @@ class ViewModelChat(
 
                 is EventoChat.Borrado -> {
                     recordarBorradoSiFaltaHistorial(evento)
-                    val habiaPendientes = hayPendientes
-                    hayPendientes = false
-                    val borroAlgo = aplicarBorrado(evento)
+                    // Si no borra nada, los pendientes esperan a su tanda: una oleada de expulsiones
+                    // no debe publicar una vez por expulsión.
+                    if (!aplicarBorrado(evento)) return
 
-                    if (habiaPendientes) {
+                    if (hayPendientes) {
+                        hayPendientes = false
                         val instantanea = tomarInstantanea()
                         publicar(
                             EstadoChat.Conectado(
@@ -335,7 +340,7 @@ class ViewModelChat(
                         if (intervaloTandaMs > 0L) {
                             programarVentana()
                         }
-                    } else if (borroAlgo) {
+                    } else {
                         publicarMensajesSinCambiarConexion()
                     }
                 }
@@ -477,7 +482,7 @@ class ViewModelChat(
                     historial.filter { mensaje ->
                         mensaje.id.isNotBlank() &&
                             mensaje.id !in idsBorradosAntesDelHistorial &&
-                            mensaje.usuario.lowercase() !in usuariosBorradosAntesDelHistorial &&
+                            mensaje.loginParaBorrar() !in usuariosBorradosAntesDelHistorial &&
                             mensaje.id !in idsVisibles &&
                             idsHistorialVistos.add(mensaje.id)
                     }
@@ -531,10 +536,10 @@ class ViewModelChat(
                 }
                 return false
             }
-            val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
+            val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
             if (usuarioObjetivo != null) {
                 return bufferMensajes.removeAll { mensaje ->
-                    val coincide = mensaje.usuario.equals(usuarioObjetivo, ignoreCase = true)
+                    val coincide = mensaje.loginParaBorrar() == usuarioObjetivo
                     if (coincide) {
                         idsVisibles.remove(mensaje.id)
                     }

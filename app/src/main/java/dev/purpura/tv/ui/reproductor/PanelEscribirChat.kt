@@ -278,6 +278,8 @@ private fun AvisoDelPanel(estado: EstadoPanelEscribir) {
         AvisoEscribirChat.SinSesion -> stringResource(R.string.enviar_chat_aviso_sin_sesion)
         AvisoEscribirChat.DemasiadosMensajes -> stringResource(R.string.enviar_chat_aviso_demasiados)
         AvisoEscribirChat.ErrorInesperado -> stringResource(R.string.enviar_chat_aviso_inesperado)
+        AvisoEscribirChat.EnvioAnteriorEnCurso ->
+            stringResource(R.string.enviar_chat_aviso_envio_anterior)
         null -> return
     }
     Text(

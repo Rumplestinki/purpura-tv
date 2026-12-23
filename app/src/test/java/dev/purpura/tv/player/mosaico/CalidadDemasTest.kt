@@ -52,12 +52,12 @@ class CalidadDemasTest {
         assertEquals(listOf(AUTO, P360, P480, P720), gestor.estado.value.opcionesCalidadDemas)
 
         gestor.seleccionarCalidadDemas(P720)
-        assertEquals(listOf(P720, P480, P720), listOf("a", "b", "c").map(gestor::calidad))
+        assertEquals(listOf(P720, P480, P720), listOf("a", "b", "c").map { gestor.calidad(it) })
         assertEquals(P720, gestor.comun)
 
         // Sin ninguna por debajo, la más baja que tenga.
         gestor.seleccionarCalidadDemas(P360)
-        assertEquals(listOf(P480, P360, P720), listOf("a", "b", "c").map(gestor::calidad))
+        assertEquals(listOf(P480, P360, P720), listOf("a", "b", "c").map { gestor.calidad(it) })
         assertEquals(P360, gestor.comun)
     }
 

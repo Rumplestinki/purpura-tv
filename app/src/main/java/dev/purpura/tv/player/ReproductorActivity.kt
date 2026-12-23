@@ -11,18 +11,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.annotation.OptIn
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -48,16 +41,6 @@ import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
 import dev.purpura.tv.ui.ajustes.PreferenciaMenosRetraso
 import dev.purpura.tv.ui.avisos.AnfitrionAvisos
-import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
-import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
-import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
-import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
-import dev.purpura.tv.ui.reproductor.AnchoChat
-import dev.purpura.tv.ui.reproductor.ModoChat
-import dev.purpura.tv.ui.reproductor.PantallaReproductor
-import dev.purpura.tv.ui.reproductor.PreferenciasModoChatSharedPrefs
-import dev.purpura.tv.ui.reproductor.ViewModelChat
-import dev.purpura.tv.ui.reproductor.debeMostrarPausaDirecto
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Dispatchers
@@ -296,102 +279,37 @@ class ReproductorActivity : ComponentActivity() {
 
         setContent {
             PurpuraTvTheme {
-                val origen = origenActual
-                val canalChat = (origen as? OrigenStream.Directo)?.login.orEmpty()
-                val avisoCanal by controlCambioCanal.aviso.collectAsState()
-                val reconectando by controlRecuperacion.reconectando.collectAsState()
-                val avisoDirecto by anfitrionAvisos.avisoVisible.collectAsState()
-                val vmChat: ViewModelChat? = if (origen.soportaChat && app != null) {
-                    viewModel(
-                        factory = ViewModelChat.factory(
-                            clienteChat = app.clienteChatTwitch,
-                            preferencias = PreferenciasModoChatSharedPrefs(applicationContext),
-                        ),
-                    )
-                } else {
-                    null
-                }
-                val modoChat = if (origen.soportaChat && vmChat != null) {
-                    vmChat.modo.collectAsState().value
-                } else {
-                    ModoChat.OCULTO
-                }
-                val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
-
-                ProveedorDimensionesPantalla {
-                    val dimensiones = LocalDimensionesPantalla.current
-                    val paddingFinChat = if (
-                        origen.soportaChat &&
-                        vmChat != null &&
-                        estado is EstadoReproductor.Reproduciendo &&
-                        modoChat != ModoChat.OCULTO
-                    ) {
-                        calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
-                    } else {
-                        0.dp
-                    }
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        PantallaReproductor(
-                            canal = canalChat,
-                            titulo = tituloMostrado,
-                            mostrarChat = origen.soportaChat,
-                            permiteControlTiempo = origen.permiteControlTiempo,
-                            estado = estado,
-                            player = reproductorActivo,
-                            almacenandoBuffer = almacenandoBuffer,
-                            reconectando = reconectando,
-                            capaVisible = capa.capaVisible,
-                            listaCalidadAbierta = capa.listaCalidadAbierta,
-                            listaChatAbierta = capa.listaChatAbierta,
-                            opcionesCalidad = opcionesDeCalidad,
-                            calidadSeleccionada = calidadSeleccionada,
-                            posicionMs = mandos.posicionMs,
-                            duracionMs = mandos.duracionMs,
-                            reproduciendo = mandos.quiereReproducir && estadoPlayback != Player.STATE_ENDED,
-                            silenciado = capa.silenciado,
-                            avisoContinuando = progresoVod.avisoContinuando,
-                            avisoCanal = avisoCanal,
-                            onMostrarCapa = capa::mostrar,
-                            onAbrirListaCalidad = ::abrirListaCalidad,
-                            onAbrirListaChat = ::abrirListaChat,
-                            onSeleccionarCalidad = ::seleccionarCalidad,
-                            onAlternarPausa = mandos::alternarPausa,
-                            onAlternarSilencio = ::alternarSilencio,
-                            onEstablecerPausa = mandos::establecerPausa,
-                            onAvanzar = { mandos.desplazar(SALTO_TIEMPO_MS) },
-                            onRetroceder = { mandos.desplazar(-SALTO_TIEMPO_MS) },
-                            onActividadTecla = capa::registrarActividad,
-                            onAtrasCapa = capa::atras,
-                            viewModelChat = vmChat,
-                            onPanelEscribirAbierto = { abierto ->
-                                panelEscribirAbierto = abierto
-                                anfitrionAvisos.alCambiarPanel()
-                            },
-                            onOcultarCapa = capa::ocultar,
-                            onReintentar = ::iniciarResolucion,
-                            onCerrar = {
-                                controlRecuperacion.cancelar()
-                                finish()
-                            },
-                            velocidad = mandos.velocidad,
-                            onCiclarVelocidad = mandos::ciclarVelocidad,
-                            pausaDirecto = debeMostrarPausaDirecto(
-                                esDirecto = origen is OrigenStream.Directo,
-                                reproduciendoEstado = estado is EstadoReproductor.Reproduciendo,
-                                playbackState = estadoPlayback,
-                                playWhenReady = mandos.quiereReproducir,
-                                suppressionReason = supresionActual,
-                                capaVisible = capa.capaVisible,
-                                listaCalidadAbierta = capa.hayListaAbierta,
-                            ),
-                            onReanudarDirecto = mandos::reanudarDirecto,
-                        )
-                        TarjetaAvisoDirecto(
-                            aviso = avisoDirecto,
-                            modifier = Modifier.padding(end = paddingFinChat),
-                        )
-                    }
-                }
+                ContenidoReproductor(
+                    app = app,
+                    origen = origenActual,
+                    titulo = tituloMostrado,
+                    estado = estado,
+                    player = reproductorActivo,
+                    almacenandoBuffer = almacenandoBuffer,
+                    estadoPlayback = estadoPlayback,
+                    supresion = supresionActual,
+                    opcionesCalidad = opcionesDeCalidad,
+                    calidadSeleccionada = calidadSeleccionada,
+                    capa = capa,
+                    mandos = mandos,
+                    progresoVod = progresoVod,
+                    controlCambioCanal = controlCambioCanal,
+                    controlRecuperacion = controlRecuperacion,
+                    anfitrionAvisos = anfitrionAvisos,
+                    onAbrirListaCalidad = ::abrirListaCalidad,
+                    onAbrirListaChat = ::abrirListaChat,
+                    onSeleccionarCalidad = ::seleccionarCalidad,
+                    onAlternarSilencio = ::alternarSilencio,
+                    onPanelEscribirAbierto = { abierto ->
+                        panelEscribirAbierto = abierto
+                        anfitrionAvisos.alCambiarPanel()
+                    },
+                    onReintentar = ::iniciarResolucion,
+                    onCerrar = {
+                        controlRecuperacion.cancelar()
+                        finish()
+                    },
+                )
             }
         }
     }

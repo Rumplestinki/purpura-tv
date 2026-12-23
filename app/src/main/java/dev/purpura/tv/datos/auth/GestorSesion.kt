@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +56,9 @@ class GestorSesion(
     // Bajo bloqueoSesion: hay un intento de restauración en marcha.
     private var intentoEnCurso = false
 
+    // Bajo bloqueoSesion: lo guardado viene de un inicio de sesión que aún se puede cancelar.
+    private var inicioSinConfirmar = false
+
     // Ambos bajo bloqueoSesion: identifican el bucle de restauración vigente y sus fallos.
     private var epocaRestauracion = 0L
     @Volatile
@@ -71,9 +75,7 @@ class GestorSesion(
             _estado.value = EstadoSesion.Restaurando
             generacionSesion
         }
-        if (intentarMarcado(generacion, epoca) == ResultadoIntento.SinRed) {
-            seguirReintentando(generacion, epoca)
-        }
+        seguirReintentando(intentarMarcado(generacion, epoca), generacion, epoca)
     }
 
     /**
@@ -102,7 +104,11 @@ class GestorSesion(
     }
 
     private suspend fun intentarRestaurar(generacion: Long, epoca: Long): ResultadoIntento {
-        val tokens = withContext(dispatcherIo) { almacen.leer() }
+        val tokens = try {
+            withContext(dispatcherIo) { almacen.leer() }
+        } catch (_: AlmacenNoDisponibleException) {
+            return ResultadoIntento.SinAlmacen
+        }
         if (tokens == null) {
             publicar(generacion, epoca) {
                 expiraAccesoEnMs = 0L
@@ -117,73 +123,54 @@ class GestorSesion(
                 ResultadoIntento.Terminado
             }
 
-            ResultadoValidacion.Invalido -> refrescarAlRestaurar(tokens, generacion, epoca)
+            ResultadoValidacion.Invalido -> refrescarAlRestaurar(tokens.access, generacion, epoca)
             is ResultadoValidacion.Error -> ResultadoIntento.SinRed
         }
     }
 
     private suspend fun refrescarAlRestaurar(
-        tokens: Tokens,
+        accesoRechazado: String,
         generacion: Long,
         epoca: Long,
     ): ResultadoIntento {
-        if (tokens.refresh.isBlank()) {
-            invalidarSiSesionVigente(generacion)
-            return ResultadoIntento.Terminado
-        }
         if (clientId.isBlank()) {
             publicar(generacion, epoca) { _estado.value = EstadoSesion.Error(mensajeFaltaClientId) }
             return ResultadoIntento.Terminado
         }
-        return when (val refresco = cliente.refrescar(tokens.refresh)) {
-            is ResultadoAutorizacion.Autorizado ->
-                validarTrasRefrescar(refresco.tokens, generacion, epoca)
-
-            ResultadoAutorizacion.SesionInvalida,
-            ResultadoAutorizacion.Expirado,
-            ResultadoAutorizacion.Denegado,
-            -> {
-                invalidarSiSesionVigente(generacion)
-                ResultadoIntento.Terminado
-            }
-
-            is ResultadoAutorizacion.Error -> ResultadoIntento.SinRed
+        val renovacion = try {
+            mutexToken.withLock { renovarSiSigueRechazado(accesoRechazado, generacion) }
+        } catch (_: AlmacenNoDisponibleException) {
+            return ResultadoIntento.SinAlmacen
+        }
+        return when (renovacion) {
+            is ResultadoRenovacion.Renovado -> validarTrasRefrescar(renovacion.acceso, generacion, epoca)
+            ResultadoRenovacion.SinSesion -> ResultadoIntento.Terminado
+            ResultadoRenovacion.NoDisponible -> ResultadoIntento.SinRed
         }
     }
 
     private suspend fun validarTrasRefrescar(
-        nuevos: Tokens,
+        acceso: String,
         generacion: Long,
         epoca: Long,
-    ): ResultadoIntento {
-        val guardado = withContext(dispatcherIo) { guardarSiSesionVigente(nuevos, generacion, null) }
-        when (guardado) {
-            ResultadoGuardado.Obsoleto -> return ResultadoIntento.Terminado
-            ResultadoGuardado.FalloAlmacen -> {
-                publicar(generacion, epoca) { _estado.value = EstadoSesion.Error(MENSAJE_ERROR_GUARDAR) }
-                return ResultadoIntento.Terminado
-            }
-
-            ResultadoGuardado.Guardado -> Unit
+    ): ResultadoIntento = when (val validacion = cliente.validar(acceso)) {
+        is ResultadoValidacion.Valido -> {
+            publicarConectado(validacion, generacion, epoca)
+            ResultadoIntento.Terminado
         }
-        return when (val validacion = cliente.validar(nuevos.access)) {
-            is ResultadoValidacion.Valido -> {
-                publicarConectado(validacion, generacion, epoca)
-                ResultadoIntento.Terminado
-            }
 
-            ResultadoValidacion.Invalido -> {
-                invalidarSiSesionVigente(generacion, MENSAJE_SESION_INVALIDA)
-                ResultadoIntento.Terminado
-            }
-
-            // Los tokens nuevos ya están guardados: el siguiente intento los leerá.
-            is ResultadoValidacion.Error -> ResultadoIntento.SinRed
+        ResultadoValidacion.Invalido -> {
+            invalidarSiSesionVigente(generacion, MENSAJE_SESION_INVALIDA)
+            ResultadoIntento.Terminado
         }
+
+        // Los tokens nuevos ya están guardados: el siguiente intento los leerá.
+        is ResultadoValidacion.Error -> ResultadoIntento.SinRed
     }
 
     private fun publicarConectado(validacion: ResultadoValidacion.Valido, generacion: Long, epoca: Long) {
         publicar(generacion, epoca) {
+            inicioSinConfirmar = false
             registrarExpiracion(validacion.expiraEnSeg)
             _estado.value = estadoConectado(validacion)
         }
@@ -208,17 +195,24 @@ class GestorSesion(
         return epoca
     }
 
-    private fun seguirReintentando(generacion: Long, epoca: Long) {
-        if (registrarFallo(generacion, epoca)) lanzarBucle(generacion, epoca)
+    private fun seguirReintentando(resultado: ResultadoIntento, generacion: Long, epoca: Long) {
+        if (resultado == ResultadoIntento.Terminado) return
+        if (registrarFallo(resultado, generacion, epoca)) lanzarBucle(generacion, epoca)
     }
 
-    // Cuenta el fallo; desde el tercero pasa a SinConexion y ya no vuelve a Restaurando.
-    private fun registrarFallo(generacion: Long, epoca: Long): Boolean = publicar(generacion, epoca) {
-        intentosFallidos++
-        if (intentosFallidos > FALLOS_ANTES_DE_SIN_CONEXION - 1) {
-            _estado.value = EstadoSesion.SinConexion
+    // Cuenta el fallo; desde el tercero lo enseña y ya no vuelve a Restaurando. Si lo que falla es
+    // el almacén se usa Error, que deja iniciar sesión de nuevo; los tokens guardados no se tocan.
+    private fun registrarFallo(resultado: ResultadoIntento, generacion: Long, epoca: Long): Boolean =
+        publicar(generacion, epoca) {
+            intentosFallidos++
+            if (intentosFallidos >= FALLOS_ANTES_DE_SIN_CONEXION) {
+                _estado.value = if (resultado == ResultadoIntento.SinAlmacen) {
+                    EstadoSesion.Error(MENSAJE_ALMACEN_NO_DISPONIBLE)
+                } else {
+                    EstadoSesion.SinConexion
+                }
+            }
         }
-    }
 
     private fun lanzarBucle(generacion: Long, epoca: Long) {
         val trabajo = scope.launch {
@@ -229,8 +223,9 @@ class GestorSesion(
                     generacion == generacionSesion && epoca == epocaRestauracion
                 }
                 if (!vigente) return@launch
-                if (intentarMarcado(generacion, epoca) == ResultadoIntento.Terminado) return@launch
-                if (!registrarFallo(generacion, epoca)) return@launch
+                val resultado = intentarMarcado(generacion, epoca)
+                if (resultado == ResultadoIntento.Terminado) return@launch
+                if (!registrarFallo(resultado, generacion, epoca)) return@launch
             }
         }
         synchronized(bloqueoTrabajo) { trabajoRestauracion = trabajo }
@@ -238,16 +233,19 @@ class GestorSesion(
 
     fun iniciarSesion(): Job {
         cancelarTrabajoActual()
-        nuevaEpocaRestauracion()
-        synchronized(bloqueoSesion) { generacionSesion++ }
-        if (clientId.isBlank()) {
-            _estado.value = EstadoSesion.Error(mensajeFaltaClientId)
-            return CompletableDeferred(Unit)
+        val epoca = nuevaEpocaRestauracion()
+        val generacion = synchronized(bloqueoSesion) {
+            _estado.value = if (clientId.isBlank()) {
+                EstadoSesion.Error(mensajeFaltaClientId)
+            } else {
+                EstadoSesion.PidiendoCodigo
+            }
+            ++generacionSesion
         }
+        if (clientId.isBlank()) return CompletableDeferred(Unit)
 
-        _estado.value = EstadoSesion.PidiendoCodigo
         val nuevoTrabajo = scope.launch {
-            ejecutarInicioSesion()
+            ejecutarInicioSesion(generacion, epoca)
         }
         synchronized(bloqueoTrabajo) {
             trabajoInicio = nuevoTrabajo
@@ -255,11 +253,18 @@ class GestorSesion(
         return nuevoTrabajo
     }
 
+    /** Si Twitch ya había aprobado y los tokens se guardaron, cancelar también los borra. */
     fun cancelarInicio() {
         cancelarTrabajoActual()
-        val actual = _estado.value
-        if (actual is EstadoSesion.EsperandoAprobacion || actual is EstadoSesion.PidiendoCodigo) {
-            _estado.value = EstadoSesion.SinSesion()
+        synchronized(bloqueoSesion) {
+            val actual = _estado.value
+            if (actual !is EstadoSesion.EsperandoAprobacion && actual !is EstadoSesion.PidiendoCodigo) return
+            if (inicioSinConfirmar) {
+                borrarSesion()
+            } else {
+                generacionSesion++
+                _estado.value = EstadoSesion.SinSesion()
+            }
         }
     }
 
@@ -268,10 +273,7 @@ class GestorSesion(
         nuevaEpocaRestauracion()
         cancelarTrabajoAmpliacion()
         synchronized(bloqueoSesion) {
-            generacionSesion++
-            expiraAccesoEnMs = 0L
-            almacen.borrar()
-            _estado.value = EstadoSesion.SinSesion()
+            borrarSesion()
             _estadoAmpliacion.value = EstadoAmpliacion.Inactiva
         }
     }
@@ -309,109 +311,101 @@ class GestorSesion(
      */
     suspend fun renovarToken(tokenRechazado: String): String? = mutexToken.withLock {
         val generacion = synchronized(bloqueoSesion) { generacionSesion }
-        val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return@withLock null
-        if (tokens.access.isNotBlank() && tokens.access != tokenRechazado) {
-            return@withLock tokens.access
-        }
-        if (tokens.refresh.isBlank() || clientId.isBlank()) return@withLock null
-
-        when (val refresco = cliente.refrescar(tokens.refresh)) {
-            is ResultadoAutorizacion.Autorizado -> {
-                val guardado = withContext(dispatcherIo) {
-                    guardarSiSesionVigente(refresco.tokens, generacion, null)
-                }
-                if (guardado != ResultadoGuardado.Guardado) return@withLock null
-                registrarExpiracion(refresco.tokens.expiraEnSeg)
-                fijarPermisoDeRefresco(refresco.tokens)
-                refresco.tokens.access
-            }
-
-            ResultadoAutorizacion.SesionInvalida -> {
-                invalidarSiSesionVigente(generacion)
-                null
-            }
-
-            else -> null
+        try {
+            (renovarSiSigueRechazado(tokenRechazado, generacion) as? ResultadoRenovacion.Renovado)?.acceso
+        } catch (_: AlmacenNoDisponibleException) {
+            null
         }
     }
 
     suspend fun tokenVigente(): String? = mutexToken.withLock {
         val generacion = synchronized(bloqueoSesion) { generacionSesion }
-        val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return@withLock null
-        if (tokens.access.isNotBlank() &&
-            expiraAccesoEnMs > 0L &&
-            ahoraMs() + MARGEN_RENOVACION_MS < expiraAccesoEnMs
-        ) {
-            return@withLock tokens.access
-        }
+        val tokens = try {
+            withContext(dispatcherIo) { almacen.leer() }
+        } catch (_: AlmacenNoDisponibleException) {
+            null
+        } ?: return@withLock null
+        if (sinCaducar(tokens)) return@withLock tokens.access
 
-        if (tokens.access.isNotBlank()) {
-            when (val validacion = cliente.validar(tokens.access)) {
-                is ResultadoValidacion.Valido -> {
-                    registrarExpiracion(validacion.expiraEnSeg)
-                    fijarPermisoEscribir(SCOPE_ESCRIBIR_CHAT in validacion.scopes)
-                    if (validacion.expiraEnSeg > MARGEN_RENOVACION_SEG) {
-                        return@withLock tokens.access
-                    }
-                    if (tokens.refresh.isNotBlank() && clientId.isNotBlank()) {
-                        when (val refresco = cliente.refrescar(tokens.refresh)) {
-                            is ResultadoAutorizacion.Autorizado -> {
-                                val guardado = withContext(dispatcherIo) {
-                                    guardarSiSesionVigente(refresco.tokens, generacion, null)
-                                }
-                                if (guardado == ResultadoGuardado.Guardado) {
-                                    registrarExpiracion(refresco.tokens.expiraEnSeg)
-                                    fijarPermisoDeRefresco(refresco.tokens)
-                                    return@withLock refresco.tokens.access
-                                }
-                            }
-
-                            ResultadoAutorizacion.SesionInvalida -> {
-                                invalidarSiSesionVigente(generacion)
-                                return@withLock null
-                            }
-
-                            else -> return@withLock tokens.access
-                        }
-                    }
+        when (val validacion = cliente.validar(tokens.access)) {
+            is ResultadoValidacion.Valido -> {
+                registrarExpiracion(validacion.expiraEnSeg)
+                fijarPermisoEscribir(SCOPE_ESCRIBIR_CHAT in validacion.scopes)
+                if (validacion.expiraEnSeg > MARGEN_RENOVACION_SEG || tokens.refresh.isBlank()) {
                     return@withLock tokens.access
                 }
-
-                ResultadoValidacion.Invalido -> Unit
-                is ResultadoValidacion.Error -> return@withLock null
-            }
-        }
-
-        if (tokens.refresh.isBlank()) {
-            limpiarTokensLocales()
-            _estado.value = EstadoSesion.SinSesion()
-            return@withLock null
-        }
-        if (clientId.isBlank()) {
-            return@withLock null
-        }
-
-        when (val refresco = cliente.refrescar(tokens.refresh)) {
-            is ResultadoAutorizacion.Autorizado -> {
-                val guardado = withContext(dispatcherIo) {
-                    guardarSiSesionVigente(refresco.tokens, generacion, null)
+                when (val renovacion = refrescarYGuardar(tokens, generacion)) {
+                    is ResultadoRenovacion.Renovado -> renovacion.acceso
+                    ResultadoRenovacion.SinSesion -> null
+                    // Al de ahora aún le quedan unos segundos.
+                    ResultadoRenovacion.NoDisponible -> tokens.access
                 }
-                if (guardado != ResultadoGuardado.Guardado) return@withLock null
-                registrarExpiracion(refresco.tokens.expiraEnSeg)
-                fijarPermisoDeRefresco(refresco.tokens)
-                refresco.tokens.access
             }
 
-            ResultadoAutorizacion.SesionInvalida -> {
-                invalidarSiSesionVigente(generacion)
-                null
-            }
+            ResultadoValidacion.Invalido ->
+                (refrescarYGuardar(tokens, generacion) as? ResultadoRenovacion.Renovado)?.acceso
 
-            else -> null
+            is ResultadoValidacion.Error -> null
         }
     }
 
-    private suspend fun ejecutarInicioSesion() {
+    private fun sinCaducar(tokens: Tokens): Boolean =
+        tokens.access.isNotBlank() &&
+            expiraAccesoEnMs > 0L &&
+            ahoraMs() + MARGEN_RENOVACION_MS < expiraAccesoEnMs
+
+    // Con mutexToken tomado. Si otro ya renovó mientras se esperaba, sirve lo que dejó guardado.
+    private suspend fun renovarSiSigueRechazado(
+        accesoRechazado: String,
+        generacion: Long,
+    ): ResultadoRenovacion {
+        val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return ResultadoRenovacion.SinSesion
+        if (tokens.access.isNotBlank() && tokens.access != accesoRechazado) {
+            return ResultadoRenovacion.Renovado(tokens.access)
+        }
+        return refrescarYGuardar(tokens, generacion)
+    }
+
+    /**
+     * Único sitio que gasta el refresh token; se llama con [mutexToken] tomado. No se puede
+     * cancelar a medias: Twitch invalida el anterior al contestar, así que quien pidió el token
+     * puede irse, pero la respuesta se guarda igual.
+     */
+    private suspend fun refrescarYGuardar(tokens: Tokens, generacion: Long): ResultadoRenovacion {
+        if (tokens.refresh.isBlank()) {
+            invalidarSiSesionVigente(generacion)
+            return ResultadoRenovacion.SinSesion
+        }
+        if (clientId.isBlank()) return ResultadoRenovacion.NoDisponible
+
+        return withContext(NonCancellable) {
+            when (val refresco = cliente.refrescar(tokens.refresh)) {
+                is ResultadoAutorizacion.Autorizado -> {
+                    val vigente = withContext(dispatcherIo) {
+                        guardarSiSesionVigente(refresco.tokens, generacion)
+                    }
+                    if (vigente) {
+                        fijarPermisoDeRefresco(refresco.tokens)
+                        ResultadoRenovacion.Renovado(refresco.tokens.access)
+                    } else {
+                        ResultadoRenovacion.SinSesion
+                    }
+                }
+
+                ResultadoAutorizacion.SesionInvalida,
+                ResultadoAutorizacion.Expirado,
+                ResultadoAutorizacion.Denegado,
+                -> {
+                    invalidarSiSesionVigente(generacion)
+                    ResultadoRenovacion.SinSesion
+                }
+
+                is ResultadoAutorizacion.Error -> ResultadoRenovacion.NoDisponible
+            }
+        }
+    }
+
+    private suspend fun ejecutarInicioSesion(generacion: Long, epoca: Long) {
         // El tiempo límite de conexión no cubre el DNS: se acota aquí toda la petición.
         // La petición bloquea un hilo de E/S sin poder cancelarse: se espera aparte (async) para
         // que el límite de tiempo pueda cortar la espera y la respuesta tardía se descarte.
@@ -426,57 +420,35 @@ class GestorSesion(
             peticion.cancel()
         }
         currentCoroutineContext().ensureActive()
-        when (inicio) {
-            null -> {
-                _estado.value = EstadoSesion.Error(MENSAJE_SIN_RESPUESTA_CODIGO)
-                return
-            }
-
-            is ResultadoInicio.Error -> {
-                _estado.value = EstadoSesion.Error(inicio.mensaje)
-                return
-            }
-
-            is CodigoDispositivo -> {
-                _estado.value = EstadoSesion.EsperandoAprobacion(
-                    codigoUsuario = inicio.userCode,
-                    urlVerificacion = inicio.verificationUri,
-                    expiraEnSeg = inicio.expiraEnSeg,
-                )
-
-                when (val autorizacion = cliente.esperarAutorizacion(inicio)) {
-                    is ResultadoAutorizacion.Autorizado -> {
-                        val guardado = withContext(dispatcherIo) {
-                            almacen.guardar(autorizacion.tokens)
-                        }
-                        if (!guardado) {
-                            _estado.value = EstadoSesion.Error(MENSAJE_ERROR_GUARDAR)
-                            return
-                        }
-                        validarYConectar(autorizacion.tokens)
-                    }
-
-                    ResultadoAutorizacion.Expirado -> {
-                        _estado.value = EstadoSesion.SinSesion(mensaje = MENSAJE_CODIGO_EXPIRADO)
-                    }
-
-                    ResultadoAutorizacion.Denegado -> {
-                        _estado.value = EstadoSesion.SinSesion(
-                            mensaje = MENSAJE_AUTORIZACION_DENEGADA,
-                        )
-                    }
-
-                    ResultadoAutorizacion.SesionInvalida -> {
-                        limpiarTokensLocales()
-                        _estado.value = EstadoSesion.SinSesion(mensaje = MENSAJE_SESION_INVALIDA)
-                    }
-
-                    is ResultadoAutorizacion.Error -> {
-                        _estado.value = EstadoSesion.Error(autorizacion.mensaje)
-                    }
-                }
-            }
+        val nuevoEstado = when (inicio) {
+            null -> EstadoSesion.Error(MENSAJE_SIN_RESPUESTA_CODIGO)
+            is ResultadoInicio.Error -> EstadoSesion.Error(inicio.mensaje)
+            is CodigoDispositivo -> EstadoSesion.EsperandoAprobacion(
+                codigoUsuario = inicio.userCode,
+                urlVerificacion = inicio.verificationUri,
+                expiraEnSeg = inicio.expiraEnSeg,
+            )
         }
+        val vigente = publicar(generacion, epoca) { _estado.value = nuevoEstado }
+        if (vigente && inicio is CodigoDispositivo) esperarAprobacion(inicio, generacion, epoca)
+    }
+
+    private suspend fun esperarAprobacion(codigo: CodigoDispositivo, generacion: Long, epoca: Long) {
+        val nuevoEstado = when (val autorizacion = cliente.esperarAutorizacion(codigo)) {
+            is ResultadoAutorizacion.Autorizado -> {
+                val vigente = withContext(dispatcherIo) {
+                    guardarSiSesionVigente(autorizacion.tokens, generacion) { inicioSinConfirmar = true }
+                }
+                if (vigente) validarYConectar(autorizacion.tokens, generacion, epoca)
+                return
+            }
+
+            ResultadoAutorizacion.Expirado -> EstadoSesion.SinSesion(MENSAJE_CODIGO_EXPIRADO)
+            ResultadoAutorizacion.Denegado -> EstadoSesion.SinSesion(MENSAJE_AUTORIZACION_DENEGADA)
+            ResultadoAutorizacion.SesionInvalida -> EstadoSesion.SinSesion(MENSAJE_SESION_INVALIDA)
+            is ResultadoAutorizacion.Error -> EstadoSesion.Error(autorizacion.mensaje)
+        }
+        publicar(generacion, epoca) { _estado.value = nuevoEstado }
     }
 
     private suspend fun ejecutarAmpliacion(userIdActual: String, generacion: Long) {
@@ -511,40 +483,46 @@ class GestorSesion(
         val concedidos = validacion.scopes.ifEmpty { tokens.scopes }
         if (SCOPE_ESCRIBIR_CHAT !in concedidos) return fallarAmpliacion(MENSAJE_PERMISO_NO_CONCEDIDO)
 
-        val resultado = mutexToken.withLock {
+        mutexToken.withLock {
             currentCoroutineContext().ensureActive()
             withContext(dispatcherIo) {
-                guardarSiSesionVigente(tokens, generacion, validacion)
+                guardarSiSesionVigente(tokens, generacion) { publicarAmpliacion(validacion) }
             }
         }
-        if (resultado == ResultadoGuardado.FalloAlmacen) fallarAmpliacion(MENSAJE_ERROR_GUARDAR)
+    }
+
+    // Bajo bloqueoSesion, junto al guardado de los tokens ampliados.
+    private fun publicarAmpliacion(validacion: ResultadoValidacion.Valido) {
+        registrarExpiracion(validacion.expiraEnSeg)
+        _estado.update {
+            if (it is EstadoSesion.Conectado && it.userId == validacion.userId) {
+                it.copy(puedeEscribir = true)
+            } else {
+                it
+            }
+        }
+        _estadoAmpliacion.value = EstadoAmpliacion.Concedida
     }
 
     /**
      * Guarda [tokens] solo si la sesión no se cerró desde que empezó la operación
-     * ([generacion]); cerrarSesion y este método se excluyen con [bloqueoSesion], así una
-     * respuesta tardía nunca resucita tokens borrados. Con [ampliada] también publica el
-     * nuevo estado de la ampliación.
+     * ([generacion]) y devuelve si seguía vigente; cerrarSesion y este método se excluyen con
+     * [bloqueoSesion], así una respuesta tardía nunca resucita tokens borrados. [alGuardar] se
+     * ejecuta en el mismo bloqueo.
+     *
+     * Que el disco falle no cambia el resultado: los tokens de antes ya no valen y el almacén
+     * mantiene los nuevos en memoria y vuelve a intentar escribirlos.
      */
     private fun guardarSiSesionVigente(
         tokens: Tokens,
         generacion: Long,
-        ampliada: ResultadoValidacion.Valido?,
-    ): ResultadoGuardado = synchronized(bloqueoSesion) {
-        if (generacion != generacionSesion) return@synchronized ResultadoGuardado.Obsoleto
-        if (!almacen.guardar(tokens)) return@synchronized ResultadoGuardado.FalloAlmacen
-        if (ampliada != null) {
-            registrarExpiracion(ampliada.expiraEnSeg)
-            _estado.update {
-                if (it is EstadoSesion.Conectado && it.userId == ampliada.userId) {
-                    it.copy(puedeEscribir = true)
-                } else {
-                    it
-                }
-            }
-            _estadoAmpliacion.value = EstadoAmpliacion.Concedida
-        }
-        ResultadoGuardado.Guardado
+        alGuardar: () -> Unit = {},
+    ): Boolean = synchronized(bloqueoSesion) {
+        if (generacion != generacionSesion) return@synchronized false
+        almacen.guardar(tokens)
+        registrarExpiracion(tokens.expiraEnSeg)
+        alGuardar()
+        true
     }
 
     private suspend fun fallarAmpliacion(mensaje: String) {
@@ -575,20 +553,19 @@ class GestorSesion(
         }
     }
 
-    private suspend fun validarYConectar(tokens: Tokens) {
+    private suspend fun validarYConectar(tokens: Tokens, generacion: Long, epoca: Long) {
         when (val validacion = cliente.validar(tokens.access)) {
-            is ResultadoValidacion.Valido -> {
-                registrarExpiracion(validacion.expiraEnSeg)
-                _estado.value = estadoConectado(validacion)
-            }
+            is ResultadoValidacion.Valido -> publicarConectado(validacion, generacion, epoca)
+            ResultadoValidacion.Invalido -> invalidarSiSesionVigente(generacion, MENSAJE_SESION_INVALIDA)
 
-            ResultadoValidacion.Invalido -> {
-                limpiarTokensLocales()
-                _estado.value = EstadoSesion.SinSesion(mensaje = MENSAJE_SESION_INVALIDA)
-            }
-
+            // Twitch ya aprobó y los tokens están guardados: se sigue como al arrancar sin red.
             is ResultadoValidacion.Error -> {
-                _estado.value = EstadoSesion.Error(validacion.mensaje)
+                publicar(generacion, epoca) {
+                    inicioSinConfirmar = false
+                    intentosFallidos = 0
+                    _estado.value = EstadoSesion.Restaurando
+                }
+                seguirReintentando(ResultadoIntento.SinRed, generacion, epoca)
             }
         }
     }
@@ -597,23 +574,18 @@ class GestorSesion(
     private suspend fun invalidarSiSesionVigente(generacion: Long, mensaje: String? = null) {
         withContext(dispatcherIo) {
             synchronized(bloqueoSesion) {
-                if (generacion != generacionSesion) return@synchronized
-                generacionSesion++
-                expiraAccesoEnMs = 0L
-                almacen.borrar()
-                _estado.value = EstadoSesion.SinSesion(mensaje)
+                if (generacion == generacionSesion) borrarSesion(mensaje)
             }
         }
     }
 
-    private suspend fun limpiarTokensLocales() {
+    // Siempre bajo bloqueoSesion.
+    private fun borrarSesion(mensaje: String? = null) {
+        generacionSesion++
         expiraAccesoEnMs = 0L
-        withContext(dispatcherIo) {
-            synchronized(bloqueoSesion) {
-                generacionSesion++
-                almacen.borrar()
-            }
-        }
+        inicioSinConfirmar = false
+        almacen.borrar()
+        _estado.value = EstadoSesion.SinSesion(mensaje)
     }
 
     private fun registrarExpiracion(expiraEnSeg: Int) {
@@ -633,9 +605,15 @@ class GestorSesion(
         anterior?.cancel()
     }
 
-    private enum class ResultadoIntento { Terminado, SinRed }
+    private enum class ResultadoIntento { Terminado, SinRed, SinAlmacen }
 
-    private enum class ResultadoGuardado { Guardado, Obsoleto, FalloAlmacen }
+    private sealed interface ResultadoRenovacion {
+        class Renovado(val acceso: String) : ResultadoRenovacion
+        data object SinSesion : ResultadoRenovacion
+
+        /** Twitch no contestó: los tokens guardados se conservan. */
+        data object NoDisponible : ResultadoRenovacion
+    }
 
     private fun cancelarTrabajoActual() {
         val anterior = synchronized(bloqueoTrabajo) {
@@ -660,7 +638,8 @@ class GestorSesion(
         const val MENSAJE_OTRA_CUENTA = "Autoriza con la misma cuenta"
         const val MENSAJE_PERMISO_NO_CONCEDIDO = "No se concedió el permiso para escribir en el chat."
         const val MENSAJE_AMPLIACION_FALLIDA = "No se pudo conceder el permiso. Inténtalo de nuevo."
-        private const val MENSAJE_ERROR_GUARDAR = "No se pudo guardar la sesión de forma segura."
+        const val MENSAJE_ALMACEN_NO_DISPONIBLE =
+            "Ahora no se puede leer la sesión guardada; lo seguimos intentando. También puedes iniciar sesión de nuevo."
         private const val FALLOS_ANTES_DE_SIN_CONEXION = 3
         private val ESPERAS_REINTENTO_MS = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
 

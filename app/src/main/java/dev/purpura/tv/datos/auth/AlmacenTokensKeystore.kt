@@ -1,23 +1,26 @@
 package dev.purpura.tv.datos.auth
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
+import android.content.SharedPreferences
 import kotlinx.serialization.json.Json
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
+import java.util.Base64
 
-class AlmacenTokensKeystore(
-    context: Context,
+/**
+ * Tokens cifrados en preferencias. Tras la primera lectura se sirven de una copia en memoria, y
+ * un fallo pasajero del Keystore nunca borra lo guardado.
+ */
+class AlmacenTokensKeystore internal constructor(
+    private val preferencias: SharedPreferences,
+    private val cifrador: CifradorTokens,
+    private val pausar: (Long) -> Unit = { Thread.sleep(it) },
 ) : AlmacenTokens {
 
-    private val preferencias = context.applicationContext.getSharedPreferences(
-        NOMBRE_PREFERENCIAS,
-        Context.MODE_PRIVATE,
+    constructor(context: Context) : this(
+        preferencias = context.applicationContext.getSharedPreferences(
+            NOMBRE_PREFERENCIAS,
+            Context.MODE_PRIVATE,
+        ),
+        cifrador = CifradorKeystore(),
     )
 
     private val json = Json {
@@ -26,50 +29,54 @@ class AlmacenTokensKeystore(
 
     private val bloqueo = Any()
 
-    override fun guardar(tokens: Tokens): Boolean {
-        synchronized(bloqueo) {
-            val textoPlano = json.encodeToString(Tokens.serializer(), tokens).toByteArray(Charsets.UTF_8)
-            val cifrado = try {
-                cifrar(textoPlano, regenerarSiFalla = true)
-            } catch (_: Exception) {
-                borrarInterno()
-                return false
-            }
+    // Bajo bloqueo. Nunca se escribe en registros.
+    private var enMemoria: Tokens? = null
+    private var faltaEscribir = false
 
-            preferencias.edit()
-                .putString(CLAVE_DATOS, Base64.encodeToString(cifrado.datos, Base64.NO_WRAP))
-                .putString(CLAVE_IV, Base64.encodeToString(cifrado.iv, Base64.NO_WRAP))
-                .apply()
-            return true
-        }
+    override fun guardar(tokens: Tokens): Boolean = synchronized(bloqueo) {
+        enMemoria = tokens
+        escribir(tokens).also { faltaEscribir = !it }
     }
 
-    override fun leer(): Tokens? {
-        synchronized(bloqueo) {
-            val datosB64 = preferencias.getString(CLAVE_DATOS, null)
-            val ivB64 = preferencias.getString(CLAVE_IV, null)
-            if (datosB64.isNullOrBlank() || ivB64.isNullOrBlank()) {
-                if (datosB64 != null || ivB64 != null) {
-                    borrarInterno()
-                }
-                return null
-            }
+    private fun escribir(tokens: Tokens): Boolean {
+        val textoPlano = json.encodeToString(Tokens.serializer(), tokens).toByteArray(Charsets.UTF_8)
+        val cifrado = try {
+            cifrarConReintentos(textoPlano)
+        } catch (_: Exception) {
+            return false
+        }
+        return preferencias.edit()
+            .putString(CLAVE_DATOS, Base64.getEncoder().encodeToString(cifrado.datos))
+            .putString(CLAVE_IV, Base64.getEncoder().encodeToString(cifrado.iv))
+            .commit()
+    }
 
-            return try {
-                val clave = obtenerClaveExistente() ?: run {
-                    borrarInterno()
-                    return null
-                }
-                val datos = Base64.decode(datosB64, Base64.NO_WRAP)
-                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
-                val cifrador = Cipher.getInstance(TRANSFORMACION)
-                cifrador.init(Cipher.DECRYPT_MODE, clave, GCMParameterSpec(LONGITUD_TAG_GCM_BITS, iv))
-                val textoPlano = cifrador.doFinal(datos)
-                json.decodeFromString(Tokens.serializer(), textoPlano.toString(Charsets.UTF_8))
-            } catch (_: Exception) {
-                borrarInterno()
-                null
-            }
+    override fun leer(): Tokens? = synchronized(bloqueo) {
+        enMemoria?.let {
+            if (faltaEscribir) faltaEscribir = !escribir(it)
+            return@synchronized it
+        }
+
+        val datos = preferencias.getString(CLAVE_DATOS, null)
+        val iv = preferencias.getString(CLAVE_IV, null)
+        if (datos == null && iv == null) return@synchronized null
+
+        val textoPlano = try {
+            val cifrado = decodificar(datos, iv)
+            conReintentos { cifrador.descifrar(cifrado) }
+        } catch (_: DatosIrrecuperablesException) {
+            borrarInterno()
+            return@synchronized null
+        } catch (e: Exception) {
+            throw AlmacenNoDisponibleException(e)
+        }
+
+        try {
+            json.decodeFromString(Tokens.serializer(), textoPlano.toString(Charsets.UTF_8))
+                .also { enMemoria = it }
+        } catch (_: IllegalArgumentException) {
+            borrarInterno()
+            null
         }
     }
 
@@ -79,81 +86,50 @@ class AlmacenTokensKeystore(
         }
     }
 
+    private fun decodificar(datos: String?, iv: String?): DatosCifrados {
+        if (datos.isNullOrBlank() || iv.isNullOrBlank()) throw DatosIrrecuperablesException()
+        return try {
+            DatosCifrados(datos = Base64.getDecoder().decode(datos), iv = Base64.getDecoder().decode(iv))
+        } catch (e: IllegalArgumentException) {
+            throw DatosIrrecuperablesException(e)
+        }
+    }
+
+    // Si la clave no funciona ni reintentando, se cambia por otra: lo guardado se va a sustituir.
+    private fun cifrarConReintentos(textoPlano: ByteArray): DatosCifrados = try {
+        conReintentos { cifrador.cifrar(textoPlano) }
+    } catch (_: Exception) {
+        cifrador.eliminarClave()
+        cifrador.cifrar(textoPlano)
+    }
+
+    private fun <T> conReintentos(operacion: () -> T): T {
+        for (pausaMs in PAUSAS_REINTENTO_MS) {
+            try {
+                return operacion()
+            } catch (e: DatosIrrecuperablesException) {
+                throw e
+            } catch (_: Exception) {
+                pausar(pausaMs)
+            }
+        }
+        return operacion()
+    }
+
     private fun borrarInterno() {
+        enMemoria = null
+        faltaEscribir = false
         preferencias.edit()
             .remove(CLAVE_DATOS)
             .remove(CLAVE_IV)
             .apply()
     }
 
-    private fun cifrar(textoPlano: ByteArray, regenerarSiFalla: Boolean): DatosCifrados {
-        return try {
-            val clave = obtenerOCrearClave()
-            val cifrador = Cipher.getInstance(TRANSFORMACION)
-            cifrador.init(Cipher.ENCRYPT_MODE, clave)
-            DatosCifrados(
-                datos = cifrador.doFinal(textoPlano),
-                iv = cifrador.iv,
-            )
-        } catch (e: Exception) {
-            if (!regenerarSiFalla) throw e
-            eliminarClaveKeystore()
-            cifrar(textoPlano, regenerarSiFalla = false)
-        }
-    }
-
-    private fun obtenerClaveExistente(): SecretKey? {
-        val keyStore = cargarKeyStore()
-        return keyStore.getKey(ALIAS_CLAVE, null) as? SecretKey
-    }
-
-    private fun obtenerOCrearClave(): SecretKey {
-        obtenerClaveExistente()?.let { return it }
-
-        val generador = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            PROVEEDOR_KEYSTORE,
-        )
-        val especificacion = KeyGenParameterSpec.Builder(
-            ALIAS_CLAVE,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(TAMANO_CLAVE_BITS)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-
-        generador.init(especificacion)
-        return generador.generateKey()
-    }
-
-    private fun eliminarClaveKeystore() {
-        runCatching {
-            val keyStore = cargarKeyStore()
-            if (keyStore.containsAlias(ALIAS_CLAVE)) {
-                keyStore.deleteEntry(ALIAS_CLAVE)
-            }
-        }
-    }
-
-    private fun cargarKeyStore(): KeyStore =
-        KeyStore.getInstance(PROVEEDOR_KEYSTORE).apply { load(null) }
-
-    private class DatosCifrados(
-        val datos: ByteArray,
-        val iv: ByteArray,
-    )
-
     companion object {
-        const val ALIAS_CLAVE = "purpura_tokens"
         const val NOMBRE_PREFERENCIAS = "purpura_sesion"
 
-        private const val PROVEEDOR_KEYSTORE = "AndroidKeyStore"
-        private const val TRANSFORMACION = "AES/GCM/NoPadding"
-        private const val TAMANO_CLAVE_BITS = 256
-        private const val LONGITUD_TAG_GCM_BITS = 128
-        private const val CLAVE_DATOS = "tokens_cifrados"
-        private const val CLAVE_IV = "tokens_iv"
+        internal const val CLAVE_DATOS = "tokens_cifrados"
+        internal const val CLAVE_IV = "tokens_iv"
+        private val PAUSAS_REINTENTO_MS = longArrayOf(50L, 150L)
     }
 }

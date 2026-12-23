@@ -228,7 +228,7 @@ class GestorSesionAmpliacionTest {
     fun falloDeRedAlAmpliarConservaTokens() = runTest {
         val almacen = AlmacenTokensMemoria(tokensViejos())
         val gestor = gestorConectado(almacen, this)
-        encolar("/oauth2/device", 200, dispositivo())
+        encolar("/oauth2/device", 200, dispositivo(expiraEnSeg = 12))
         encolar("/oauth2/token", 500, "{}")
 
         gestor.ampliarPermisos().join()

@@ -82,6 +82,13 @@ private tailrec fun Context.buscarActividad(): Activity? = when (this) {
     else -> null
 }
 
+/**
+ * Ajustes pide su propio foco al abrirse. Repetirlo cuando ya lo tiene no pasa por su `onEnter` y
+ * Compose elige el primer botón de la pantalla: «Cerrar sesión».
+ */
+internal fun debePedirFocoContenido(destino: Destino, contenidoTieneFoco: Boolean): Boolean =
+    destino != Destino.Ajustes || !contenidoTieneFoco
+
 @Composable
 fun AppPurpura(
     modifier: Modifier = Modifier,
@@ -147,6 +154,8 @@ fun AppPurpura(
             focoContenidoInicial.requestFocus()
         }
     }
+    // Una marca por contenido: al cambiar de sección, el nuevo empieza sin foco.
+    val contenidoTieneFoco = remember(destinoActual, seleccionMosaicoAbierta) { booleanArrayOf(false) }
     val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
     var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
@@ -156,6 +165,10 @@ fun AppPurpura(
         withFrameNanos { }
         val restaurar = restaurarAlSolicitar[0]
         restaurarAlSolicitar[0] = false
+        if (!debePedirFocoContenido(destinoActual, contenidoTieneFoco[0])) {
+            ultimaSolicitudFocoAplicada = solicitudFocoContenido
+            return@LaunchedEffect
+        }
         val restaurado = restaurar && runCatching { restaurador.restaurar() }.getOrDefault(false)
         if (!restaurado && !runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
@@ -273,6 +286,7 @@ fun AppPurpura(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = dimensiones.anchoMenuCerrado)
+                        .onFocusChanged { contenidoTieneFoco[0] = it.hasFocus }
                         .focusRequester(focoGrupoContenido)
                         .focusProperties {
                             onEnter = {

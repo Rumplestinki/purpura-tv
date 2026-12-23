@@ -496,9 +496,7 @@ class ReproductorActivity : ComponentActivity() {
         capa.cancelarSeguimientoProgreso()
         progresoVod.detener()
         almacenandoBuffer = false
-        mandos.reiniciar(
-            posicionInicialMs = if (origenActual is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L,
-        )
+        mandos.reiniciar(posicionInicialMs = progresoVod.posicionReanudacionMs)
         estadoPlayback = Player.STATE_IDLE
         actualizarPantallaEncendida(false)
         capa.ocultar()
@@ -539,13 +537,12 @@ class ReproductorActivity : ComponentActivity() {
                     } else {
                         resultado.urlMaestra
                     }
-                    val posicionInicial = if (origen is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L
                     almacenandoBuffer = true
                     estado = EstadoReproductor.Reproduciendo(urlInicial)
                     reproducirUrl(
                         url = urlInicial,
                         formato = resultado.formato,
-                        posicionInicialMs = posicionInicial,
+                        posicionInicialMs = progresoVod.posicionReanudacionMs,
                     )
                 }
 

@@ -6,6 +6,7 @@ import java.util.Locale
 
 const val MINIMO_PROGRESO_GUARDABLE_MS: Long = 30_000L
 const val UMBRAL_COMPLETADO_PORCENTAJE: Long = 95L
+const val RESTANTE_MAXIMO_COMPLETADO_MS: Long = 5L * 60L * 1_000L
 const val MAX_PROGRESOS_VOD: Int = 20
 
 private val JsonProgreso = Json {
@@ -20,9 +21,11 @@ sealed interface TiempoRestante {
     data class HorasYMinutos(val horas: Long, val minutos: Long) : TiempoRestante
 }
 
+/** Terminado: 95 % visto y menos de 5 min por ver (en un directo de 10 h, el 5 % son 30 min). */
 fun esVodTerminado(posicionMs: Long, duracionMs: Long): Boolean {
     if (duracionMs <= 0L || posicionMs <= 0L) return false
     if (posicionMs >= duracionMs) return true
+    if (duracionMs - posicionMs >= RESTANTE_MAXIMO_COMPLETADO_MS) return false
     return if (duracionMs <= Long.MAX_VALUE / 100L) {
         posicionMs * 100L >= duracionMs * UMBRAL_COMPLETADO_PORCENTAJE
     } else {

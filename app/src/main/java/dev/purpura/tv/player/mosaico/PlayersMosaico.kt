@@ -82,9 +82,11 @@ class PlayersMosaico(
         )
     }
 
+    /** Cada canal tiene como mucho un player: si [recuadro] ya tiene el suyo, no hace nada. */
     @OptIn(UnstableApi::class)
     fun crearYResolver(recuadro: RecuadroMosaico) {
         val login = recuadro.login
+        if (login in players) return
         val player = construirPlayer()
 
         player.playWhenReady = true

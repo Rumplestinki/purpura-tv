@@ -610,7 +610,7 @@ class GestorMosaico(
     ): EstadoMosaico {
         val limpios = canales
             .filter { it.login.isNotBlank() }
-            .distinctBy { it.login }
+            .distinctBy { it.login.trim().lowercase() }
             .take(MAX_DIRECTOS_MOSAICO)
         if (limpios.isEmpty()) {
             return EstadoMosaico(

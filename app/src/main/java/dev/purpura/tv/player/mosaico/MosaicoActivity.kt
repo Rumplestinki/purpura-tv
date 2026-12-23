@@ -231,8 +231,10 @@ class MosaicoActivity : ComponentActivity() {
             maxRecomendado = recomendacion.maxDirectos
             gestor.aplicarCalidadInicialRecomendada(recomendacion.calidadInicial)
             detectorTirones.registrarInicio(SystemClock.elapsedRealtime())
+            // Los añadidos durante la espera ya tienen player: solo reciben la calidad recomendada.
+            players.reaplicarPuestos()
             val recuadros = gestor.estado.value.todosLosRecuadros
-            recuadros.forEach { recuadro ->
+            recuadrosSinPlayer(recuadros, players.playersPorLogin.keys).forEach { recuadro ->
                 gestor.actualizarEstadoRecuadro(recuadro.login, EstadoRecuadro.Cargando)
                 players.crearYResolver(recuadro)
             }
@@ -267,7 +269,7 @@ class MosaicoActivity : ComponentActivity() {
         detectorDobleOk.reiniciar()
         val recuadroNuevo = gestor.estado.value.buscarPorLogin(loginLimpio) ?: return
         detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
-        if (iniciado && players.playersPorLogin[recuadroNuevo.login] == null) {
+        if (iniciado) {
             players.crearYResolver(recuadroNuevo)
         }
         actualizarPantallaEncendida()

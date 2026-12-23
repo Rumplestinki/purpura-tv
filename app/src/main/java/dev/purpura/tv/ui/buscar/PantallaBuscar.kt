@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,9 +24,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,46 +33,31 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -93,14 +76,13 @@ import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private const val FILA_CAMPO_BUSQUEDA = "buscar_campo"
-private const val CLAVE_CAMPO_BUSQUEDA = "campo"
-private val CLAVES_CAMPO_BUSQUEDA = listOf(CLAVE_CAMPO_BUSQUEDA)
 private const val FILA_RECIENTES_BUSQUEDA = "buscar_recientes"
 private const val FILA_CANALES_BUSQUEDA = "buscar_canales"
 private const val FILA_CATEGORIAS_BUSQUEDA = "buscar_categorias"
 
-private val BordeCampoReposo = Color(0xFF2D2D38)
+/** Fotogramas que se dan a la primera tarjeta para estar lista y aceptar el foco. */
+private const val INTENTOS_FOCO_RESULTADOS = 5
+
 private val FondoChipReciente = Color(0xFF191922)
 
 @Composable
@@ -125,7 +107,10 @@ fun PantallaBuscar(
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
-        onCambioConsulta = viewModel::actualizarConsulta,
+        onCambioConsulta = { texto ->
+            // Una reciente o «Limpiar» ya la cambiaron: repetirla reiniciaría la búsqueda.
+            if (texto != viewModel.consulta.value) viewModel.actualizarConsulta(texto)
+        },
         onBuscarAhora = viewModel::buscarAhora,
         onLimpiarConsulta = viewModel::limpiarConsulta,
         onSeleccionarReciente = viewModel::seleccionarReciente,
@@ -158,6 +143,38 @@ fun PantallaBuscar(
     val dimensiones = LocalDimensionesPantalla.current
     val focoPrimeraFila = remember { FocusRequester() }
     var focoEnPantalla by remember { mutableStateOf(false) }
+    val campo = remember { TextFieldState(consulta) }
+    var busquedaPedida by remember { mutableStateOf<BusquedaPedida?>(null) }
+
+    val alCambiarConsulta by rememberUpdatedState(onCambioConsulta)
+    LaunchedEffect(campo) {
+        snapshotFlow { campo.text.toString() }.collect { texto ->
+            if (texto != busquedaPedida?.consulta) busquedaPedida = null
+            alCambiarConsulta(texto)
+        }
+    }
+
+    LaunchedEffect(estado, busquedaPedida) {
+        val pedida = busquedaPedida
+        when (decidirFocoBusqueda(estado, pedida)) {
+            DestinoFocoBusqueda.ESPERAR ->
+                if (estado == EstadoBusqueda.Cargando) busquedaPedida = pedida?.copy(estadoPrevio = null)
+
+            DestinoFocoBusqueda.PRIMERA_FILA -> {
+                var intentos = 0
+                do {
+                    withFrameNanos { }
+                    // La persona se ha movido mientras tanto: el foco es suyo.
+                    if (busquedaPedida == null) return@LaunchedEffect
+                    intentos++
+                    val enfocado = runCatching { focoPrimeraFila.requestFocus() }.getOrDefault(false)
+                } while (!enfocado && intentos < INTENTOS_FOCO_RESULTADOS)
+                busquedaPedida = null
+            }
+
+            DestinoFocoBusqueda.NO_MOVER -> busquedaPedida = null
+        }
+    }
 
     val claveEstado = when (estado) {
         EstadoBusqueda.Inicial -> if (recientes.isEmpty()) "inicial_vacio" else "inicial_recientes"
@@ -242,13 +259,19 @@ fun PantallaBuscar(
             verticalArrangement = Arrangement.spacedBy(espaciadoCompacto),
         ) {
             BarraBusqueda(
+                campo = campo,
                 consulta = consulta,
                 focoCampo = focoInicial,
                 focoPrimeraFila = focoPrimeraFila,
                 tieneFilaInferior = tieneFilaInferior,
-                onCambioConsulta = onCambioConsulta,
-                onBuscarAhora = onBuscarAhora,
+                onBuscarAhora = {
+                    val texto = campo.text.toString()
+                    busquedaPedida = BusquedaPedida(consulta = texto, estadoPrevio = estado)
+                    onCambioConsulta(texto)
+                    onBuscarAhora()
+                },
                 onLimpiarConsulta = onLimpiarConsulta,
+                onDejarDeEsperar = { busquedaPedida = null },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -268,7 +291,9 @@ fun PantallaBuscar(
                         recientes = recientes,
                         focoPrimeraFila = focoPrimeraFila,
                         onSeleccionarReciente = { termino ->
+                            campo.setTextAndPlaceCursorAtEnd(termino)
                             runCatching { focoInicial.requestFocus() }
+                            busquedaPedida = BusquedaPedida(consulta = termino, estadoPrevio = estado)
                             onSeleccionarReciente(termino)
                         },
                     )
@@ -329,188 +354,6 @@ fun PantallaBuscar(
             }
         }
     }
-}
-
-@Composable
-private fun BarraBusqueda(
-    consulta: String,
-    focoCampo: FocusRequester,
-    focoPrimeraFila: FocusRequester,
-    tieneFilaInferior: Boolean,
-    onCambioConsulta: (String) -> Unit,
-    onBuscarAhora: () -> Unit,
-    onLimpiarConsulta: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    var campoEnfocado by remember { mutableStateOf(false) }
-    val restaurador = LocalRestauradorFoco.current
-    RegistrarFilaFoco(
-        fila = FILA_CAMPO_BUSQUEDA,
-        orden = 0,
-        claves = CLAVES_CAMPO_BUSQUEDA,
-        foco = { focoCampo },
-    )
-    var valorTexto by remember {
-        mutableStateOf(TextFieldValue(text = consulta, selection = TextRange(consulta.length)))
-    }
-
-    if (valorTexto.text != consulta) {
-        valorTexto = TextFieldValue(text = consulta, selection = TextRange(consulta.length))
-    }
-
-    val formaCampo = RoundedCornerShape(12.dp)
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicTextField(
-            value = valorTexto,
-            onValueChange = { nuevo ->
-                val acotado = nuevo.text.take(BuscarViewModel.LONGITUD_MAX_CONSULTA)
-                valorTexto = if (acotado.length == nuevo.text.length) {
-                    nuevo
-                } else {
-                    nuevo.copy(
-                        text = acotado,
-                        selection = TextRange(acotado.length),
-                    )
-                }
-                if (acotado != consulta) {
-                    onCambioConsulta(acotado)
-                }
-            },
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(focoCampo)
-                .onFocusChanged {
-                    campoEnfocado = it.isFocused
-                    if (it.isFocused) restaurador?.recordar(FILA_CAMPO_BUSQUEDA, CLAVE_CAMPO_BUSQUEDA, 0)
-                }
-                .onPreviewKeyEvent { evento ->
-                    if (evento.type != KeyEventType.KeyDown) {
-                        return@onPreviewKeyEvent false
-                    }
-                    when (evento.key) {
-                        Key.DirectionDown -> {
-                            if (tieneFilaInferior) {
-                                bajarAResultados(focoPrimeraFila) {
-                                    focusManager.moveFocus(FocusDirection.Down)
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-
-                        Key.DirectionLeft -> {
-                            if (valorTexto.selection.start == 0 && valorTexto.selection.end == 0) {
-                                focusManager.moveFocus(FocusDirection.Left)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-
-                        Key.DirectionRight -> {
-                            if (consulta.isNotEmpty() && valorTexto.selection.end == valorTexto.text.length) {
-                                focusManager.moveFocus(FocusDirection.Right)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-
-                        Key.DirectionCenter -> {
-                            keyboardController?.show()
-                            true
-                        }
-
-                        else -> false
-                    }
-                },
-            singleLine = true,
-            textStyle = TextStyle(
-                color = TextoClaro,
-                fontSize = (18f * dimensiones.escalaTitulos).sp,
-                lineHeight = (24f * dimensiones.escalaTitulos).sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            cursorBrush = SolidColor(AcentoPurpura),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    keyboardController?.hide()
-                    onBuscarAhora()
-                },
-            ),
-            decorationBox = { innerTextField ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SuperficieOscura, formaCampo)
-                        .border(
-                            width = if (campoEnfocado) 3.dp else 1.dp,
-                            color = if (campoEnfocado) AcentoPurpura else BordeCampoReposo,
-                            shape = formaCampo,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_nav_buscar),
-                        contentDescription = null,
-                        tint = if (campoEnfocado) AcentoPurpura else TextoSecundario,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (valorTexto.text.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.buscar_placeholder),
-                                color = TextoSecundario,
-                                fontSize = (18f * dimensiones.escalaTitulos).sp,
-                                lineHeight = (24f * dimensiones.escalaTitulos).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            },
-        )
-
-        if (consulta.isNotEmpty()) {
-            Button(
-                onClick = {
-                    onLimpiarConsulta()
-                    runCatching { focoCampo.requestFocus() }
-                },
-                modifier = Modifier.focusProperties { left = focoCampo },
-                colors = ButtonDefaults.colors(
-                    containerColor = SuperficieOscura,
-                    contentColor = TextoClaro,
-                    focusedContainerColor = AcentoPurpura,
-                    focusedContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Text(text = stringResource(R.string.buscar_limpiar))
-            }
-        }
-    }
-}
-
-/** Con la fila desplazada, la primera tarjeta ya no existe y no admite el foco: se baja a la que toque. */
-internal fun bajarAResultados(focoPrimeraFila: FocusRequester, moverAbajo: () -> Unit) {
-    if (!runCatching { focoPrimeraFila.requestFocus() }.getOrDefault(false)) moverAbajo()
 }
 
 @Composable

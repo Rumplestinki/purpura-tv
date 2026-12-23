@@ -2,6 +2,7 @@
 <resources>
     <string name="buscar_titulo">Buscar</string>
     <string name="buscar_placeholder">Buscar canales y categorías…</string>
+    <string name="buscar_ayuda_ok">Pulsa OK para buscar canales y categorías</string>
     <string name="buscar_limpiar">Limpiar</string>
     <string name="buscar_recientes">Búsquedas recientes</string>
     <string name="buscar_sugerencia_inicial">Escribe al menos 2 caracteres para buscar canales y categorías</string>

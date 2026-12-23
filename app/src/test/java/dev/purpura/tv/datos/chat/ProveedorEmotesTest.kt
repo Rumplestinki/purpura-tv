@@ -1,5 +1,7 @@
 package dev.purpura.tv.datos.chat
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -309,5 +311,47 @@ class ProveedorEmotesTest {
         )
         assertTrue(proveedor.cargarCanal("42").huboFalloPasajero)
         assertEquals(kekwInicial, proveedor.buscar("KEKW"))
+    }
+
+    @Test
+    fun lasGlobalesSePidenUnaVezPorFuenteYSoloSeRepiteLaQueFallo() = runTest {
+        configurarRutasCompletas(erroresPorRuta = mapOf("/7tv/emote-sets/global" to 500))
+        val proveedor = crearProveedor()
+
+        assertTrue(proveedor.cargarGlobales().huboFalloPasajero)
+        assertNull(proveedor.buscar("SoloGlobal7Tv"))
+        assertNotNull(proveedor.buscar("SoloGlobalBttv"))
+
+        configurarRutasCompletas()
+        assertFalse(proveedor.cargarGlobales().huboFalloPasajero)
+        assertNotNull(proveedor.buscar("SoloGlobal7Tv"))
+
+        // Con las tres cargadas ya no sale ninguna petición
+        assertFalse(proveedor.cargarGlobales().huboFalloPasajero)
+        val peticiones = List(servidor.requestCount) { servidor.takeRequest().url.encodedPath }
+        assertEquals(
+            mapOf("/7tv/emote-sets/global" to 2, "/bttv/emotes/global" to 1, "/ffz/set/global" to 1),
+            peticiones.groupingBy { it }.eachCount(),
+        )
+    }
+
+    @Test
+    fun dosCargasDeGlobalesALaVezNoRepitenPeticiones() = runTest {
+        configurarRutasCompletas()
+        val proveedor = crearProveedor()
+
+        List(2) { async { proveedor.cargarGlobales() } }.awaitAll()
+
+        assertEquals(3, servidor.requestCount)
+    }
+
+    @Test
+    fun unaListaGlobalQueNoExisteONoSeLeeNoPideReintento() = runTest {
+        configurarRutasCompletas(
+            erroresPorRuta = mapOf("/7tv/emote-sets/global" to 404),
+            cuerposPersonalizados = mapOf("/ffz/set/global" to "{json roto"),
+        )
+
+        assertFalse(crearProveedor().cargarGlobales().huboFalloPasajero)
     }
 }

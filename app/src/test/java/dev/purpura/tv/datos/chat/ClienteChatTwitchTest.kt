@@ -105,7 +105,7 @@ class ClienteChatTwitchTest {
     ) {
         private val emotesCanal = ConcurrentHashMap<String, Segmento.Emote>()
 
-        override suspend fun cargarGlobales() = Unit
+        override suspend fun cargarGlobales() = ResultadoCargaEmotes(huboFalloPasajero = false)
 
         override suspend fun cargarCanal(idCanal: String): ResultadoCargaEmotes {
             alCargarCanal(idCanal, emotesCanal)
@@ -1109,5 +1109,207 @@ class ClienteChatTwitchTest {
         } finally {
             servidorHelix.close()
         }
+    }
+
+    @Test
+    fun lasInsigniasQueFallanSeReintentanALos10sSinReconectar() = runTest(timeout = 10.seconds) {
+        val dispatcherPrueba = StandardTestDispatcher(testScheduler)
+        val intentosGlobales = AtomicInteger(0)
+        val intentosCanal = AtomicInteger(0)
+        val servidorHelix = MockWebServer()
+        servidorHelix.start()
+        try {
+            servidorHelix.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    // Falla al abrir el canal y también con el primer ROOMSTATE
+                    "/helix/chat/badges/global" -> if (intentosGlobales.incrementAndGet() <= 2) {
+                        MockResponse(code = 500, body = "error")
+                    } else {
+                        MockResponse(
+                            code = 200,
+                            body = """{"data":[{"set_id":"moderator","versions":[{"id":"1","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/mod/2"}]}]}""",
+                        )
+                    }
+                    else -> if (intentosCanal.incrementAndGet() <= 1) {
+                        MockResponse(code = 429, body = "error")
+                    } else {
+                        MockResponse(
+                            code = 200,
+                            body = """{"data":[{"set_id":"subscriber","versions":[{"id":"0","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/sub-777/2"}]}]}""",
+                        )
+                    }
+                }
+            }
+            val proveedorInsignias = ProveedorInsignias(
+                clienteHelix = dev.purpura.tv.datos.helix.ClienteHelix(
+                    cliente = clienteHttp,
+                    clientId = "cid",
+                    baseHelix = servidorHelix.url("/helix/"),
+                ),
+                estadoSesion = { dev.purpura.tv.datos.auth.EstadoSesion.Conectado("user", "1", true) },
+                tokenVigente = { "token-valido" },
+                dispatcherIo = dispatcherPrueba,
+            )
+            servidorIrc.enqueue(
+                MockResponse.Builder()
+                    .webSocketUpgrade(object : ListenerServidorBase() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text == "JOIN #canal") {
+                                webSocket.send("@room-id=777 :tmi.twitch.tv ROOMSTATE #canal\r\n")
+                            }
+                        }
+                    })
+                    .build(),
+            )
+            val cliente = ClienteChatTwitch(
+                cliente = clienteHttp,
+                credenciales = { null },
+                emotes = ProveedorEmotesControlado(dispatcherPrueba) { _, _ -> },
+                urlIrc = urlWsIrc(),
+                insignias = proveedorInsignias,
+                dispatcherIo = dispatcherPrueba,
+            )
+
+            val trabajo = launch { cliente.mensajes("canal").collect {} }
+            esperarHasta { intentosCanal.get() == 1 }
+            assertEquals(0L, currentTime)
+            assertTrue(proveedorInsignias.insignias.value.urls.isEmpty())
+
+            // Helix responde en un hilo real: el reloj virtual avanza a pasos hasta ver el reintento
+            esperarHasta {
+                advanceTimeBy(500L)
+                proveedorInsignias.insignias.value.urls.size == 2
+            }
+
+            assertTrue("Reintentó antes de 10 s: $currentTime", currentTime >= 10_000L)
+            assertEquals(3, intentosGlobales.get())
+            assertEquals(2, intentosCanal.get())
+            assertEquals(1, servidorIrc.requestCount)
+
+            trabajo.cancel()
+            trabajo.join()
+        } finally {
+            servidorHelix.close()
+        }
+    }
+
+    /** Globales de las tres fuentes; la de 7TV falla las primeras [fallos7Tv] veces. */
+    private fun servirGlobales(peticiones: ConcurrentHashMap<String, Int>, fallos7Tv: Int) {
+        servidorEmotes.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val ruta = request.url.encodedPath
+                val veces = peticiones.merge(ruta, 1, Int::plus) ?: 1
+                return when (ruta) {
+                    RUTA_GLOBAL_7TV -> if (veces <= fallos7Tv) {
+                        MockResponse(code = 500, body = "error")
+                    } else {
+                        MockResponse(code = 200, body = """{"emotes":[{"id":"g7","name":"Global7Tv"}]}""")
+                    }
+                    RUTA_GLOBAL_BTTV ->
+                        MockResponse(code = 200, body = """[{"id":"gb","code":"GlobalBttv"}]""")
+                    RUTA_GLOBAL_FFZ -> MockResponse(
+                        code = 200,
+                        body = """{"default_sets":[3],"sets":{"3":{"emoticons":[{"name":"GlobalFfz","urls":{"1":"https://cdn.frankerfacez.com/emote/1/1"}}]}}}""",
+                    )
+                    else -> MockResponse(code = 404, body = "")
+                }
+            }
+        }
+    }
+
+    private fun encolarSocketCallado(alEntrar: (WebSocket) -> Unit = {}) {
+        servidorIrc.enqueue(
+            MockResponse.Builder()
+                .webSocketUpgrade(object : ListenerServidorBase() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (text.startsWith("JOIN ")) alEntrar(webSocket)
+                    }
+                })
+                .build(),
+        )
+    }
+
+    private fun TestScope.proveedorConRelojVirtual() = ProveedorEmotes(
+        cliente = clienteHttp,
+        urlBase7Tv = servidorEmotes.url("/7tv").toString(),
+        urlBaseBttv = servidorEmotes.url("/bttv").toString(),
+        urlBaseFfz = servidorEmotes.url("/ffz").toString(),
+        dispatcherIo = StandardTestDispatcher(testScheduler),
+    )
+
+    @Test
+    fun losEmotesGlobalesReintentanSoloLaFuenteQueFaltaYNoSeRepitenEnOtroCanal() = runTest(timeout = 10.seconds) {
+        val peticiones = ConcurrentHashMap<String, Int>()
+        servirGlobales(peticiones, fallos7Tv = 1)
+        repeat(2) { encolarSocketCallado() }
+        val proveedor = proveedorConRelojVirtual()
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = { null },
+            emotes = proveedor,
+            urlIrc = urlWsIrc(),
+            dispatcherIo = StandardTestDispatcher(testScheduler),
+        )
+
+        val primero = launch { cliente.mensajes("uno").collect {} }
+        esperarHasta { peticiones.size == 3 }
+        assertEquals(null, proveedor.buscar("Global7Tv"))
+        assertEquals(OrigenEmote.BTTV, proveedor.buscar("GlobalBttv")?.origen)
+
+        advanceTimeBy(9_999L)
+        runCurrent()
+        assertEquals(1, peticiones[RUTA_GLOBAL_7TV])
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(OrigenEmote.SEVEN_TV, proveedor.buscar("Global7Tv")?.origen)
+        primero.cancel()
+        primero.join()
+
+        val eventos = mutableListOf<EventoChat>()
+        val segundo = launch { cliente.mensajes("dos").collect { eventos += it } }
+        esperarHasta { EventoChat.Conectado in eventos }
+        advanceTimeBy(120_000L)
+        runCurrent()
+
+        assertEquals(
+            mapOf(RUTA_GLOBAL_7TV to 2, RUTA_GLOBAL_BTTV to 1, RUTA_GLOBAL_FFZ to 1),
+            peticiones.toMap(),
+        )
+        segundo.cancel()
+        segundo.join()
+    }
+
+    @Test
+    fun alReconectarSePidenLosEmotesGlobalesQueFaltaban() = runTest(timeout = 10.seconds) {
+        val peticiones = ConcurrentHashMap<String, Int>()
+        servirGlobales(peticiones, fallos7Tv = 1)
+        encolarSocketCallado { it.send(":tmi.twitch.tv RECONNECT\r\n") }
+        encolarSocketCallado()
+        val proveedor = proveedorConRelojVirtual()
+        val cliente = ClienteChatTwitch(
+            cliente = clienteHttp,
+            credenciales = { null },
+            emotes = proveedor,
+            urlIrc = urlWsIrc(),
+            esperarReintento = {},
+            dispatcherIo = StandardTestDispatcher(testScheduler),
+        )
+
+        val trabajo = launch { cliente.mensajes("canal").collect {} }
+        esperarHasta { proveedor.buscar("Global7Tv") != null }
+
+        assertEquals("No debe depender del reintento de los 10 s", 0L, currentTime)
+        assertEquals(
+            mapOf(RUTA_GLOBAL_7TV to 2, RUTA_GLOBAL_BTTV to 1, RUTA_GLOBAL_FFZ to 1),
+            peticiones.toMap(),
+        )
+        trabajo.cancel()
+        trabajo.join()
+    }
+
+    private companion object {
+        const val RUTA_GLOBAL_7TV = "/7tv/emote-sets/global"
+        const val RUTA_GLOBAL_BTTV = "/bttv/emotes/global"
+        const val RUTA_GLOBAL_FFZ = "/ffz/set/global"
     }
 }

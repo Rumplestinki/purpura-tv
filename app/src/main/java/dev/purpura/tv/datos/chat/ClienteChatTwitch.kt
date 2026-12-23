@@ -21,10 +21,11 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 class ClienteChatTwitch(
-    private val cliente: OkHttpClient,
+    cliente: OkHttpClient,
     private val credenciales: suspend () -> CredencialesChat?,
     private val emotes: ProveedorEmotes,
     private val historial: HistorialChat? = null,
@@ -36,7 +37,16 @@ class ClienteChatTwitch(
     private val bits: ProveedorBits? = null,
     /** Login de la sesión, leído en cada mensaje por si cambia la cuenta. */
     private val miLogin: () -> String? = { null },
+    intervaloPingMs: Long = INTERVALO_PING_MS,
 ) {
+    /**
+     * Sin pings, una conexión que muere sin avisar deja el chat congelado: OkHttp no pone límite de
+     * lectura a un WebSocket. Si Twitch no contesta a un ping, falla y se reconecta.
+     */
+    private val clienteSocket = cliente.newBuilder()
+        .pingInterval(intervaloPingMs, TimeUnit.MILLISECONDS)
+        .build()
+
     private sealed interface EventoSocket {
         data object Abierto : EventoSocket
         data class Lineas(val lineas: List<String>) : EventoSocket
@@ -50,15 +60,17 @@ class ClienteChatTwitch(
         insignias?.limpiarCanal()
         bits?.limpiarCanal()
 
-        launch(dispatcherIo) {
-            try {
-                emotes.cargarGlobales()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // El chat sigue funcionando aunque fallen los emotes globales
+        var trabajoEmotesGlobales: Job? = null
+
+        // Solo baja las fuentes que falten; el chat sigue funcionando aunque fallen
+        fun iniciarCargaEmotesGlobales() {
+            trabajoEmotesGlobales?.cancel()
+            trabajoEmotesGlobales = launch(dispatcherIo) {
+                cargarConReintentos { emotes.cargarGlobales().huboFalloPasajero }
             }
         }
+
+        iniciarCargaEmotesGlobales()
 
         if (insignias != null) {
             launch(dispatcherIo) {
@@ -76,9 +88,18 @@ class ClienteChatTwitch(
         val primerIntentoBitsCanal = CompletableDeferred<Unit>()
         if (bits == null) primerIntentoBitsCanal.complete(Unit)
 
+        // Compartido con el historial: un grupo visto allí también vale para los regalos en vivo
+        val filtroRegalos = FiltroRegalosMultiples()
+
         if (historial != null) {
             launch(dispatcherIo) {
-                cargarHistorial(historial, canal, primerIntentoEmotesCanal, primerIntentoBitsCanal)
+                cargarHistorial(
+                    historial,
+                    canal,
+                    primerIntentoEmotesCanal,
+                    primerIntentoBitsCanal,
+                    filtroRegalos,
+                )
             }
         }
 
@@ -92,19 +113,16 @@ class ClienteChatTwitch(
         var roomIdEmotesEnCurso: String? = null
         var forzarAnonimo = false
         var yaSeConectoAntes = false
-        val filtroRegalos = FiltroRegalosMultiples()
 
         fun iniciarCargaInsigniasCanal(roomId: String) {
             val proveedor = insignias ?: return
             trabajoInsigniasCanal?.cancel()
             trabajoInsigniasCanal = launch(dispatcherIo) {
-                try {
-                    proveedor.cargarGlobales()
-                    proveedor.cargarCanal(roomId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Las insignias nunca retrasan ni cortan el chat
+                // Las insignias nunca retrasan ni cortan el chat
+                cargarConReintentos {
+                    val falloGlobales = proveedor.cargarGlobales()
+                    val falloCanal = proveedor.cargarCanal(roomId)
+                    falloGlobales || falloCanal
                 }
             }
         }
@@ -154,7 +172,7 @@ class ClienteChatTwitch(
                     return@launch
                 }
 
-                for (esperaMs in REINTENTOS_EMOTES_CANAL_MS) {
+                for (esperaMs in REINTENTOS_CARGA_MS) {
                     delay(esperaMs)
                     if (ultimoRoomIdCargado == roomId) return@launch
                     intentoActivoEmotes = trabajoActual
@@ -245,7 +263,7 @@ class ClienteChatTwitch(
                     }
                 }
 
-                val webSocket = cliente.newWebSocket(peticion, listener)
+                val webSocket = clienteSocket.newWebSocket(peticion, listener)
                 var solicitarCierreNormal = false
 
                 try {
@@ -262,6 +280,7 @@ class ClienteChatTwitch(
                                     )
                                 }
                                 if (yaSeConectoAntes) {
+                                    iniciarCargaEmotesGlobales()
                                     if (roomPendiente != null) {
                                         iniciarCargaInsigniasCanal(roomPendiente)
                                         iniciarCargaBitsCanal(roomPendiente)
@@ -371,6 +390,7 @@ class ClienteChatTwitch(
         canal: String,
         primerIntentoEmotesCanal: CompletableDeferred<Unit>,
         primerIntentoBitsCanal: CompletableDeferred<Unit>,
+        filtroRegalos: FiltroRegalosMultiples,
     ) {
         val lineas = try {
             historial.cargar(canal)
@@ -385,9 +405,18 @@ class ClienteChatTwitch(
             return
         }
 
+        // Se anotan ya los grupos: mientras se esperan los emotes siguen llegando regalos en vivo
+        HistorialChat.parsearLineas(lineas, filtroRegalos = filtroRegalos)
+
         esperarPrimerosIntentos(primerIntentoEmotesCanal, primerIntentoBitsCanal)
 
-        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits, miLogin())
+        val mensajes = HistorialChat.parsearLineas(
+            lineas,
+            emotes::buscar,
+            ::buscarBits,
+            miLogin(),
+            filtroRegalos,
+        )
         send(EventoChat.Historial(mensajes))
     }
 
@@ -395,14 +424,25 @@ class ClienteChatTwitch(
 
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
         withContext(dispatcherIo) {
-            try {
-                emotes.cargarCanal(roomId).huboFalloPasajero
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                true
-            }
+            huboFallo { emotes.cargarCanal(roomId).huboFalloPasajero }
         }
+
+    /** Repite [cargar] con las esperas de [REINTENTOS_CARGA_MS] mientras diga que hubo un fallo pasajero. */
+    private suspend fun cargarConReintentos(cargar: suspend () -> Boolean) {
+        if (!huboFallo(cargar)) return
+        for (esperaMs in REINTENTOS_CARGA_MS) {
+            delay(esperaMs)
+            if (!huboFallo(cargar)) return
+        }
+    }
+
+    private suspend fun huboFallo(cargar: suspend () -> Boolean): Boolean = try {
+        cargar()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        true
+    }
 
     private fun esFalloAutenticacion(notice: MensajeIrc.Notice): Boolean {
         if (notice.canal != null) return false
@@ -442,6 +482,7 @@ class ClienteChatTwitch(
         const val URL_IRC_TWITCH = "wss://irc-ws.chat.twitch.tv:443"
         private const val CAP_REQ = "CAP REQ :twitch.tv/tags twitch.tv/commands"
         private const val CODIGO_CIERRE_NORMAL = 1000
+        private const val INTERVALO_PING_MS = 30_000L
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
@@ -457,7 +498,8 @@ class ClienteChatTwitch(
                 bits.await()
             }
         }
-        internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
+        /** Esperas entre intentos de cargar emotes e insignias tras un fallo pasajero. */
+        internal val REINTENTOS_CARGA_MS = longArrayOf(
             10_000L,
             60_000L,
         )

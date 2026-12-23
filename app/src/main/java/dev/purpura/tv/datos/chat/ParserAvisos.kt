@@ -250,10 +250,11 @@ internal class FiltroRegalosMultiples(
 ) {
     private val idsAnunciados = LinkedHashSet<String>()
 
+    @Synchronized
     fun debeEmitir(aviso: MensajeIrc.UserNotice): Boolean {
         val idGrupo = aviso.idRegaloMultiple ?: return true
         if (aviso.esRegaloMultiple) {
-            if (idsAnunciados.size >= capacidad) {
+            if (idGrupo !in idsAnunciados && idsAnunciados.size >= capacidad) {
                 val iterador = idsAnunciados.iterator()
                 if (iterador.hasNext()) {
                     iterador.next()

@@ -231,4 +231,89 @@ class ViewModelChatHistorialTest {
         assertEquals(listOf("h2", "h1"), estado.tramos.anteriores.map { it.id })
         assertTrue(estado.tramos.hayDeAmbosTipos)
     }
+
+    private fun a(hora: Long, id: String, usuario: String = "usuario") = msg(id, usuario).copy(enviadoEnMs = hora)
+
+    private fun recuperados(vararg mensajes: MensajeChat, borrados: Set<String> = emptySet()) =
+        EventoChat.Recuperados(mensajes.map { it.copy(esHistorico = true) }, borrados)
+
+    private fun idsDe(e: Entorno) = mensajesDe(e.vm.estado.value).map { it.id }
+
+    @Test
+    fun trasUnCorteAnadeSoloLosDesconocidosEnSuSitioPorHora() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Historial(listOf(hist("h1").copy(enviadoEnMs = 10L))))
+        e.flujo.emit(EventoChat.Mensaje(a(20L, "m1")))
+        e.flujo.emit(EventoChat.Desconectado(1_000L))
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(a(50L, "m4")))
+        advanceUntilIdle()
+        val antes = mensajesDe(e.vm.estado.value)
+
+        // Llegan desordenados y con dos que ya se veían
+        e.flujo.emit(recuperados(a(40L, "m3"), a(10L, "h1"), a(20L, "m1"), a(30L, "m2"), a(15L, "h2")))
+        advanceUntilIdle()
+
+        val estado = e.vm.estado.value as EstadoChat.Conectado
+        assertEquals(listOf("h1", "h2", "m1", "m2", "m3", "m4"), estado.mensajes.map { it.id })
+        assertEquals("Los que se veían no cambian", antes, estado.mensajes.filter { it in antes })
+        assertEquals(listOf("m4", "m3", "m2", "m1"), estado.tramos.directos.map { it.id })
+        assertEquals(listOf("h2", "h1"), estado.tramos.anteriores.map { it.id })
+    }
+
+    @Test
+    fun recuperarConElChatLlenoRespetaElMaximo() = runTest(dispatcherPrueba) {
+        val e = entorno(max = 3)
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(a(10L, "m1")))
+        e.flujo.emit(EventoChat.Mensaje(a(20L, "m2")))
+        e.flujo.emit(EventoChat.Mensaje(a(40L, "m4")))
+        e.flujo.emit(recuperados(a(5L, "viejo"), a(30L, "m3")))
+        advanceUntilIdle()
+
+        assertEquals(listOf("m2", "m3", "m4"), idsDe(e))
+    }
+
+    @Test
+    fun loMarcadoComoBorradoSeQuitaYLoAusenteSeQueda() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(a(10L, "m1")))
+        e.flujo.emit(EventoChat.Mensaje(a(20L, "m2")))
+        e.flujo.emit(EventoChat.Mensaje(a(30L, "m3")))
+        e.flujo.emit(recuperados(a(10L, "m1"), borrados = setOf("m2")))
+        advanceUntilIdle()
+
+        assertEquals(listOf("m1", "m3"), idsDe(e))
+    }
+
+    @Test
+    fun loBorradoEnDirectoNoVuelveAlRecuperar() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Historial(emptyList()))
+        e.flujo.emit(EventoChat.Mensaje(a(10L, "m1", "ana")))
+        e.flujo.emit(EventoChat.Borrado(idMensaje = "b1", usuario = "ana"))
+        e.flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "troll", enviadoEnMs = 20L))
+        e.flujo.emit(recuperados(a(12L, "b1", "ana"), a(15L, "t1", "troll"), a(25L, "t2", "troll")))
+        advanceUntilIdle()
+
+        assertEquals("Lo que escribe después de su timeout sí vale", listOf("m1", "t2"), idsDe(e))
+    }
+
+    @Test
+    fun recuperarNadaNuevoNoPublicaNiSacaDeReconectando() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Mensaje(a(10L, "m1")))
+        e.flujo.emit(EventoChat.Desconectado(4_000L))
+        advanceUntilIdle()
+        val antes = e.vm.estado.value
+
+        e.flujo.emit(recuperados(a(10L, "m1"), msg("sin-hora")))
+        advanceUntilIdle()
+
+        assertTrue(antes === e.vm.estado.value)
+    }
 }

@@ -24,6 +24,7 @@ sealed interface MensajeIrc {
         val usuario: String?,
         val duracionSegundos: Long? = null,
         val idAviso: String = "",
+        val enviadoEnMs: Long? = null,
     ) : MensajeIrc {
         fun aMensajeAviso(): MensajeChat {
             val aviso = if (usuario != null) {
@@ -40,6 +41,7 @@ sealed interface MensajeIrc {
                 esAccion = false,
                 login = usuario?.lowercase(Locale.ROOT).orEmpty(),
                 aviso = aviso,
+                enviadoEnMs = enviadoEnMs,
             )
         }
     }
@@ -204,6 +206,9 @@ object ParserIrc {
         return (0xFF shl 24) or rgb
     }
 
+    internal fun parsearHora(tags: Map<String, String>): Long? =
+        tags["tmi-sent-ts"]?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+
     fun parsearInsignias(valor: String?): List<String> {
         if (valor.isNullOrBlank()) return emptyList()
         return valor.split(',').filter { it.isNotBlank() }
@@ -304,6 +309,7 @@ object ParserIrc {
                 texto = cuerpoLimpio,
                 loginRespondido = linea.tags["reply-parent-user-login"],
             ),
+            enviadoEnMs = parsearHora(linea.tags),
         )
         return MensajeIrc.PrivMsg(canal = canal, mensaje = mensaje)
     }

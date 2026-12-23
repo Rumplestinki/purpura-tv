@@ -38,6 +38,7 @@ class ClienteChatTwitch(
     /** Login de la sesión, leído en cada mensaje por si cambia la cuenta. */
     private val miLogin: () -> String? = { null },
     intervaloPingMs: Long = INTERVALO_PING_MS,
+    private val esperaTrasCorteMs: Long = ESPERA_TRAS_CORTE_MS,
 ) {
     /**
      * Sin pings, una conexión que muere sin avisar deja el chat congelado: OkHttp no pone límite de
@@ -91,8 +92,13 @@ class ClienteChatTwitch(
         // Compartido con el historial: un grupo visto allí también vale para los regalos en vivo
         val filtroRegalos = FiltroRegalosMultiples()
 
+        // Varios cortes seguidos se quedan en una sola petición
+        val reconexiones = Channel<Unit>(Channel.CONFLATED)
+
         if (historial != null) {
             launch(dispatcherIo) {
+                // Si el canal se acaba de pedir, llega la misma respuesta: hay que ponerla al día
+                val respuestaRepetida = historial.esperaParaPedir(canal) > 0L
                 cargarHistorial(
                     historial,
                     canal,
@@ -100,6 +106,10 @@ class ClienteChatTwitch(
                     primerIntentoBitsCanal,
                     filtroRegalos,
                 )
+                if (respuestaRepetida) reconexiones.trySend(Unit)
+                for (reconexion in reconexiones) {
+                    recuperarMensajes(historial, canal, filtroRegalos)
+                }
             }
         }
 
@@ -280,6 +290,7 @@ class ClienteChatTwitch(
                                     )
                                 }
                                 if (yaSeConectoAntes) {
+                                    reconexiones.trySend(Unit)
                                     iniciarCargaEmotesGlobales()
                                     if (roomPendiente != null) {
                                         iniciarCargaInsigniasCanal(roomPendiente)
@@ -322,6 +333,7 @@ class ClienteChatTwitch(
                                                 EventoChat.Borrado(
                                                     idMensaje = null,
                                                     usuario = mensaje.usuario,
+                                                    enviadoEnMs = mensaje.enviadoEnMs,
                                                 ),
                                             )
                                             send(EventoChat.Mensaje(mensaje.aMensajeAviso()))
@@ -420,6 +432,33 @@ class ClienteChatTwitch(
         send(EventoChat.Historial(mensajes))
     }
 
+    /** Pide lo que se dijo durante un corte. Si falla no se avisa: el chat sigue igual. */
+    private suspend fun ProducerScope<EventoChat>.recuperarMensajes(
+        historial: HistorialChat,
+        canal: String,
+        filtroRegalos: FiltroRegalosMultiples,
+    ) {
+        var esperaMs = maxOf(esperaTrasCorteMs, historial.esperaParaPedir(canal))
+        while (esperaMs > 0L) {
+            delay(esperaMs)
+            esperaMs = historial.esperaParaPedir(canal)
+        }
+        val lineas = historial.cargar(canal, trasUnCorte = true)
+        if (lineas.isEmpty()) return
+        send(
+            EventoChat.Recuperados(
+                mensajes = HistorialChat.parsearLineas(
+                    lineas,
+                    emotes::buscar,
+                    ::buscarBits,
+                    miLogin(),
+                    filtroRegalos,
+                ),
+                idsBorrados = HistorialChat.idsModerados(lineas),
+            ),
+        )
+    }
+
     private fun buscarBits(palabra: String): Segmento.Bits? = bits?.buscar(palabra)
 
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
@@ -485,6 +524,9 @@ class ClienteChatTwitch(
         private const val INTERVALO_PING_MS = 30_000L
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
+
+        /** Da tiempo a entrar en el canal y a que el servicio anote lo último que se dijo. */
+        private const val ESPERA_TRAS_CORTE_MS = 3_000L
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
         internal const val ESPERA_MAX_EMOTES_HISTORIAL_MS = 4_000L
 

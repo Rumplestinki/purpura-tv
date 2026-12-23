@@ -37,12 +37,14 @@ class HistorialChatTest {
     private fun historial(
         activado: () -> Boolean = { true },
         limiteMs: Long = HistorialChat.LIMITE_TOTAL_MS,
+        ahoraMs: () -> Long = { 0L },
     ) = HistorialChat(
         cliente = http,
         activado = activado,
         urlBase = servidor.url("/api/v2/recent-messages").toString(),
         limiteTotalMs = limiteMs,
         dispatcherIo = Dispatchers.IO,
+        ahoraMs = ahoraMs,
     )
 
     private fun recurso(): String =
@@ -130,17 +132,86 @@ class HistorialChatTest {
     }
 
     @Test
-    fun cancelarLaCorrutinaCancelaLaPeticion() = runBlocking {
+    fun salirAMediasNoEsperaYAlVolverSirveLaMismaPeticion() = runBlocking {
         servidor.enqueue(
-            MockResponse.Builder().code(200).body(recurso()).headersDelay(20, TimeUnit.SECONDS).build(),
+            MockResponse.Builder().code(200).body(recurso()).headersDelay(1, TimeUnit.SECONDS).build(),
         )
-        val trabajo = async(Dispatchers.Default) { historial().cargar("canalprueba") }
+        val historial = historial()
+        val trabajo = async(Dispatchers.Default) { historial.cargar("canalprueba") }
         servidor.takeRequest(5, TimeUnit.SECONDS)!!
 
         trabajo.cancel()
+        withTimeout(900) { runCatching { trabajo.await() } }
 
-        withTimeout(3_000) { runCatching { trabajo.await() } }
         assertTrue(trabajo.isCancelled)
+        assertEquals(3, historial.cargar("canalprueba").size)
+        assertEquals(1, servidor.requestCount)
+    }
+
+    @Test
+    fun pideComoMuchoUnaVezPorMinutoYCanal() = runBlocking {
+        repeat(3) { servidor.enqueue(MockResponse(code = 200, body = recurso())) }
+        var ahora = 1_000L
+        val historial = historial(ahoraMs = { ahora })
+
+        val primera = historial.cargar("uno")
+        ahora += 59_999L
+        assertEquals(primera, historial.cargar("uno"))
+        assertEquals(1L, historial.esperaParaPedir("uno"))
+        assertEquals(1, servidor.requestCount)
+
+        assertEquals("Otro canal no espera", 0L, historial.esperaParaPedir("dos"))
+        historial.cargar("dos")
+        assertEquals(2, servidor.requestCount)
+
+        ahora += 1L
+        assertEquals(0L, historial.esperaParaPedir("uno"))
+        historial.cargar("uno")
+        assertEquals(3, servidor.requestCount)
+    }
+
+    @Test
+    fun unFalloTambienGastaElMinuto() = runBlocking {
+        servidor.enqueue(MockResponse(code = 500, body = "fallo"))
+        val historial = historial()
+
+        assertTrue(historial.cargar("canalprueba").isEmpty())
+        assertTrue(historial.cargar("canalprueba").isEmpty())
+
+        assertEquals(1, servidor.requestCount)
+    }
+
+    @Test
+    fun alApagarElInterruptorNoSeEntregaNiLoYaPedido() = runBlocking {
+        servidor.enqueue(MockResponse(code = 200, body = recurso()))
+        var activado = true
+        val historial = historial(activado = { activado })
+        assertEquals(3, historial.cargar("canalprueba").size)
+
+        activado = false
+
+        assertTrue(historial.cargar("canalprueba").isEmpty())
+        assertEquals(1, servidor.requestCount)
+    }
+
+    @Test
+    fun trasUnCortePideLosModeradosPeroNoLosMuestra() = runBlocking {
+        val cuerpo = """
+            {"messages":[
+              "@id=m1;tmi-sent-ts=1 :ana!ana@ana.tmi.twitch.tv PRIVMSG #canalprueba :rm-deleted=1",
+              "@id=m2;rm-deleted=1;tmi-sent-ts=2 :troll!troll@troll.tmi.twitch.tv PRIVMSG #canalprueba :fuera"
+            ],"error":null}
+        """.trimIndent()
+        servidor.enqueue(MockResponse(code = 200, body = cuerpo))
+
+        val lineas = historial().cargar("canalprueba", trasUnCorte = true)
+
+        val peticion = servidor.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("150", peticion.url.queryParameter("limit"))
+        assertEquals("false", peticion.url.queryParameter("hide_moderated_messages"))
+        assertEquals("true", peticion.url.queryParameter("hide_moderation_messages"))
+        assertEquals(listOf("m1"), HistorialChat.parsearLineas(lineas).map { it.id })
+        assertEquals(setOf("m2"), HistorialChat.idsModerados(lineas))
     }
 
     @Test

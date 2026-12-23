@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,6 +70,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.chat.EsquinaChat
 import dev.purpura.tv.player.EstadoAvisoCanal
 import dev.purpura.tv.player.EstadoReproductor
 import dev.purpura.tv.player.OpcionCalidad
@@ -261,6 +263,9 @@ fun PantallaReproductor(
         almacenandoTrasRetraso = almacenandoTrasRetraso,
     )
     val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
+    val preferenciaEsquina = app?.preferenciaEsquinaChat
+    val esquinaChat = preferenciaEsquina?.esquina?.collectAsState()?.value
+        ?: EsquinaChat.PREDETERMINADA
     val ladoALado = mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO
 
     // Un solo BackHandler: el último registrado gana, así que el orden va dentro.
@@ -448,16 +453,22 @@ fun PantallaReproductor(
                                 }
 
                                 if (reconectando) {
-                                    val paddingFinSuperpuesto = if (
-                                        mostrarChat &&
-                                        vmChat != null &&
-                                        modoChat == ModoChat.SUPERPUESTO
-                                    ) {
-                                        anchoPanelChat
+                                    // Solo el superpuesto invade el video: en lado a lado ya lo recorta.
+                                    val reservaSuperpuesto = if (modoChat == ModoChat.SUPERPUESTO) {
+                                        calcularReservaLateralChat(
+                                            mostrarChat = mostrarChat,
+                                            tieneChat = vmChat != null,
+                                            modoChat = modoChat,
+                                            esquina = esquinaChat,
+                                            anchoPanelChat = anchoPanelChat,
+                                        )
                                     } else {
-                                        0.dp
+                                        ReservaLateralChat.NINGUNA
                                     }
-                                    CargaReconectando(paddingFinChat = paddingFinSuperpuesto)
+                                    CargaReconectando(
+                                        paddingInicioChat = reservaSuperpuesto.inicio,
+                                        paddingFinChat = reservaSuperpuesto.fin,
+                                    )
                                 } else if (pausaDirecto) {
                                     IndicadorPausaDirecto()
                                 } else {
@@ -515,6 +526,14 @@ fun PantallaReproductor(
                                 if (!panelAbierto) focoReproductor.requestFocus()
                             }
                         } else {
+                            val reservaControles = calcularReservaLateralChat(
+                                mostrarChat = mostrarChat,
+                                tieneChat = vmChat != null,
+                                modoChat = modoChat,
+                                esquina = esquinaChat,
+                                anchoPanelChat = anchoPanelChat,
+                                margenSuperpuesto = dimensiones.margenHorizontal,
+                            )
                             // Solo se colecta con la capa visible para no recomponer sobre el video.
                             val infoDirectoVisible = if (esDirecto) {
                                 resolverInfoDirectoVisible(
@@ -570,13 +589,13 @@ fun PantallaReproductor(
                                     onOcultarCapa()
                                     vmEscribir?.abrir()
                                 },
-                                anchoReservadoFin = calcularAnchoReservadoControles(
-                                    mostrarChat = mostrarChat,
-                                    tieneChat = vmChat != null,
-                                    modoChat = modoChat,
-                                    anchoPanelChat = anchoPanelChat,
-                                    margenDerechoSuperpuesto = dimensiones.margenHorizontal,
-                                ),
+                                esquinaChat = esquinaChat,
+                                onCiclarEsquinaChat = {
+                                    preferenciaEsquina?.ciclar()
+                                    onActividadTecla()
+                                },
+                                anchoReservadoInicio = reservaControles.inicio,
+                                anchoReservadoFin = reservaControles.fin,
                                 scrimAnchoCompleto = mostrarChat && vmChat != null &&
                                     modoChat == ModoChat.SUPERPUESTO,
                                 infoDirecto = infoDirectoVisible,
@@ -592,11 +611,21 @@ fun PantallaReproductor(
                                 modo = modoChat,
                                 ancho = anchoChat,
                                 letra = letraChat,
+                                esquina = esquinaChat,
                                 modifier = Modifier.align(Alignment.CenterEnd),
                             )
                         }
 
                         if (panelAbierto && vmEscribir != null && estadoEscribir != null) {
+                            val reservaEscribir = calcularReservaPanelEscribir(
+                                paddingFinVideo = paddingFinVideo,
+                                mostrarChat = mostrarChat,
+                                tieneChat = vmChat != null,
+                                modoChat = modoChat,
+                                esquina = esquinaChat,
+                                anchoPanelChat = anchoPanelChat,
+                                margenSuperpuesto = dimensiones.margenHorizontal,
+                            )
                             PanelEscribirChat(
                                 estado = estadoEscribir,
                                 onCambioTexto = vmEscribir::cambiarTexto,
@@ -607,7 +636,7 @@ fun PantallaReproductor(
                                 // y no comunica su alto, así que el panel no puede depender de insets.
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(end = paddingFinVideo)
+                                    .padding(start = reservaEscribir.inicio, end = reservaEscribir.fin)
                                     .padding(
                                         horizontal = dimensiones.margenHorizontal,
                                         vertical = dimensiones.margenVertical,
@@ -676,6 +705,7 @@ private fun PanelChatConectado(
     modo: ModoChat,
     ancho: AnchoChat,
     letra: LetraChat,
+    esquina: EsquinaChat,
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModelChat.estado.collectAsState()
@@ -684,6 +714,7 @@ private fun PanelChatConectado(
         modo = modo,
         ancho = ancho,
         letra = letra,
+        esquina = esquina,
         modifier = modifier,
     )
 }
@@ -707,6 +738,7 @@ internal enum class AccionAtras { OCULTAR_TECLADO, CERRAR_PANEL, INTENTAR_CAPA, 
 
 @Composable
 private fun CargaReconectando(
+    paddingInicioChat: Dp,
     paddingFinChat: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -717,7 +749,7 @@ private fun CargaReconectando(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.55f))
-            .padding(end = paddingFinChat)
+            .padding(start = paddingInicioChat, end = paddingFinChat)
             .clearAndSetSemantics {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = descripcion
@@ -756,6 +788,67 @@ internal fun calcularAnchoReservadoControles(
     modoChat == ModoChat.SUPERPUESTO ->
         anchoPanelChat.coerceAtLeast(0.dp) + margenDerechoSuperpuesto.coerceAtLeast(0.dp)
     else -> 0.dp
+}
+
+/** Ancho que el chat ocupa en cada lado de la pantalla (inicio = izquierda, fin = derecha). */
+@Immutable
+internal data class ReservaLateralChat(val inicio: Dp, val fin: Dp) {
+    companion object {
+        val NINGUNA = ReservaLateralChat(inicio = 0.dp, fin = 0.dp)
+    }
+}
+
+/**
+ * Reparte [calcularAnchoReservadoControles] según el lado donde queda el chat. Lado a lado va
+ * siempre a la derecha; el superpuesto va al lado de su [esquina], sea de arriba o de abajo
+ * (reservar de más es seguro: nada del chat queda sobre un botón o una lista).
+ */
+internal fun calcularReservaLateralChat(
+    mostrarChat: Boolean,
+    tieneChat: Boolean,
+    modoChat: ModoChat,
+    esquina: EsquinaChat,
+    anchoPanelChat: Dp,
+    margenSuperpuesto: Dp = 0.dp,
+): ReservaLateralChat {
+    val total = calcularAnchoReservadoControles(
+        mostrarChat = mostrarChat,
+        tieneChat = tieneChat,
+        modoChat = modoChat,
+        anchoPanelChat = anchoPanelChat,
+        margenDerechoSuperpuesto = margenSuperpuesto,
+    )
+    return if (modoChat == ModoChat.SUPERPUESTO && esquina.esIzquierda) {
+        ReservaLateralChat(inicio = total, fin = 0.dp)
+    } else {
+        ReservaLateralChat(inicio = 0.dp, fin = total)
+    }
+}
+
+/**
+ * Lados que deja libres el panel de escribir (anclado arriba). En lado a lado respeta el video
+ * ([paddingFinVideo]); con el chat superpuesto solo hace sitio si el chat está arriba, porque
+ * abajo el chat ocupa media pantalla y no llega al panel.
+ */
+internal fun calcularReservaPanelEscribir(
+    paddingFinVideo: Dp,
+    mostrarChat: Boolean,
+    tieneChat: Boolean,
+    modoChat: ModoChat,
+    esquina: EsquinaChat,
+    anchoPanelChat: Dp,
+    margenSuperpuesto: Dp = 0.dp,
+): ReservaLateralChat = when {
+    modoChat == ModoChat.SUPERPUESTO && esquina.esArriba -> calcularReservaLateralChat(
+        mostrarChat = mostrarChat,
+        tieneChat = tieneChat,
+        modoChat = modoChat,
+        esquina = esquina,
+        anchoPanelChat = anchoPanelChat,
+        margenSuperpuesto = margenSuperpuesto,
+    )
+
+    else -> ReservaLateralChat(inicio = 0.dp, fin = paddingFinVideo.coerceAtLeast(0.dp))
 }
 
 /** Orden de Atrás: teclado → panel → capa de controles → cerrar el reproductor. */

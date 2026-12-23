@@ -24,6 +24,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.chat.EsquinaChat
 import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.escalar
@@ -32,16 +33,18 @@ private val FondoPanelLista = Color(0xEB121212)
 
 internal enum class AjusteChat {
     MODO,
+    POSICION,
     ANCHO,
     LETRA,
 }
 
-internal fun construirAjustesChat(modoChat: ModoChat): List<AjusteChat> =
-    if (modoChat == ModoChat.OCULTO) {
-        listOf(AjusteChat.MODO)
-    } else {
-        listOf(AjusteChat.MODO, AjusteChat.ANCHO, AjusteChat.LETRA)
-    }
+/** «Posición» solo sale con el chat superpuesto: los demás modos no se pueden mover. */
+internal fun construirAjustesChat(modoChat: ModoChat): List<AjusteChat> = when (modoChat) {
+    ModoChat.OCULTO -> listOf(AjusteChat.MODO)
+    ModoChat.LADO_A_LADO -> listOf(AjusteChat.MODO, AjusteChat.ANCHO, AjusteChat.LETRA)
+    ModoChat.SUPERPUESTO ->
+        listOf(AjusteChat.MODO, AjusteChat.POSICION, AjusteChat.ANCHO, AjusteChat.LETRA)
+}
 
 @Composable
 internal fun ListaOpcionesCalidad(
@@ -131,6 +134,8 @@ internal fun ListaAjustesChat(
     onCiclarAnchoChat: () -> Unit,
     onCiclarLetraChat: () -> Unit,
     modifier: Modifier = Modifier,
+    esquinaChat: EsquinaChat = EsquinaChat.PREDETERMINADA,
+    onCiclarEsquinaChat: () -> Unit = {},
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val ajustes = construirAjustesChat(modoChat)
@@ -162,16 +167,19 @@ internal fun ListaAjustesChat(
             ajustes.forEachIndexed { indice, ajuste ->
                 val titulo = when (ajuste) {
                     AjusteChat.MODO -> stringResource(R.string.chat_ajuste_modo)
+                    AjusteChat.POSICION -> stringResource(R.string.chat_ajuste_posicion)
                     AjusteChat.ANCHO -> stringResource(R.string.chat_ajuste_ancho)
                     AjusteChat.LETRA -> stringResource(R.string.chat_ajuste_letra)
                 }
                 val valor = when (ajuste) {
                     AjusteChat.MODO -> etiquetaModoChat(modoChat)
+                    AjusteChat.POSICION -> etiquetaEsquinaChat(esquinaChat)
                     AjusteChat.ANCHO -> etiquetaAnchoChat(anchoChat)
                     AjusteChat.LETRA -> etiquetaLetraChat(letraChat)
                 }
                 val accion = when (ajuste) {
                     AjusteChat.MODO -> onCiclarModoChat
+                    AjusteChat.POSICION -> onCiclarEsquinaChat
                     AjusteChat.ANCHO -> onCiclarAnchoChat
                     AjusteChat.LETRA -> onCiclarLetraChat
                 }
@@ -230,6 +238,14 @@ private fun etiquetaModoChat(modo: ModoChat): String = when (modo) {
     ModoChat.LADO_A_LADO -> stringResource(R.string.chat_modo_lado_a_lado)
     ModoChat.SUPERPUESTO -> stringResource(R.string.chat_modo_superpuesto)
     ModoChat.OCULTO -> stringResource(R.string.chat_modo_oculto)
+}
+
+@Composable
+private fun etiquetaEsquinaChat(esquina: EsquinaChat): String = when (esquina) {
+    EsquinaChat.ABAJO_DERECHA -> stringResource(R.string.chat_esquina_abajo_derecha)
+    EsquinaChat.ABAJO_IZQUIERDA -> stringResource(R.string.chat_esquina_abajo_izquierda)
+    EsquinaChat.ARRIBA_IZQUIERDA -> stringResource(R.string.chat_esquina_arriba_izquierda)
+    EsquinaChat.ARRIBA_DERECHA -> stringResource(R.string.chat_esquina_arriba_derecha)
 }
 
 @Composable

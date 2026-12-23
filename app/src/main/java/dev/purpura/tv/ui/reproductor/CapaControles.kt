@@ -59,6 +59,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.chat.EsquinaChat
 import dev.purpura.tv.player.OpcionCalidad
 import dev.purpura.tv.player.VelocidadVideo
 import dev.purpura.tv.player.formatearTiempoReproductor
@@ -113,8 +114,9 @@ internal fun calcularAnchoDisponibleControles(
     anchoPantalla: Dp,
     anchoReservadoFin: Dp,
     margenHorizontal: Dp,
+    anchoReservadoInicio: Dp = 0.dp,
 ): Dp {
-    val reserva = anchoReservadoFin.coerceAtLeast(0.dp)
+    val reserva = anchoReservadoFin.coerceAtLeast(0.dp) + anchoReservadoInicio.coerceAtLeast(0.dp)
     val margenes = margenHorizontal.coerceAtLeast(0.dp) * 2
     return (anchoPantalla - reserva - margenes).coerceAtLeast(0.dp)
 }
@@ -137,10 +139,12 @@ internal fun decidirFilaCompacta(
     anchoPantalla: Dp,
     anchoReservadoFin: Dp,
     margenHorizontal: Dp,
+    anchoReservadoInicio: Dp = 0.dp,
 ): Boolean = calcularAnchoDisponibleControles(
     anchoPantalla = anchoPantalla,
     anchoReservadoFin = anchoReservadoFin,
     margenHorizontal = margenHorizontal,
+    anchoReservadoInicio = anchoReservadoInicio,
 ) < UMBRAL_FILA_COMPACTA_DP
 
 internal fun construirBotonesControl(
@@ -265,6 +269,9 @@ fun CapaControles(
     onEscribir: () -> Unit = {},
     velocidad: VelocidadVideo = VelocidadVideo.X1,
     onCiclarVelocidad: () -> Unit = {},
+    esquinaChat: EsquinaChat = EsquinaChat.PREDETERMINADA,
+    onCiclarEsquinaChat: () -> Unit = {},
+    anchoReservadoInicio: Dp = 0.dp,
     anchoReservadoFin: Dp = 0.dp,
     scrimAnchoCompleto: Boolean = false,
     infoDirecto: EstadoInfoDirecto? = null,
@@ -335,6 +342,7 @@ fun CapaControles(
     val dimensiones = LocalDimensionesPantalla.current
 
     val reservaFin = anchoReservadoFin.coerceAtLeast(0.dp)
+    val reservaInicio = anchoReservadoInicio.coerceAtLeast(0.dp)
     val anchoScrim = calcularAnchoScrimControles(
         anchoPantalla = dimensiones.anchoPantalla,
         anchoReservadoFin = anchoReservadoFin,
@@ -380,7 +388,7 @@ fun CapaControles(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(end = reservaFin)
+                    .padding(start = reservaInicio, end = reservaFin)
                     .padding(
                         horizontal = dimensiones.margenHorizontal,
                         vertical = dimensiones.margenVertical,
@@ -391,7 +399,7 @@ fun CapaControles(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(end = reservaFin)
+                .padding(start = reservaInicio, end = reservaFin)
                 .then(
                     if (permiteControlTiempo || mostrarBloqueInfoDirecto) {
                         Modifier.fillMaxWidth()
@@ -416,10 +424,12 @@ fun CapaControles(
 
                 ListaControlesAbierta.CHAT -> ListaAjustesChat(
                     modoChat = modoChat,
+                    esquinaChat = esquinaChat,
                     anchoChat = anchoChat,
                     letraChat = letraChat,
                     focoAjusteModo = focoAjusteChatModo,
                     onCiclarModoChat = onCiclarModoChat,
+                    onCiclarEsquinaChat = onCiclarEsquinaChat,
                     onCiclarAnchoChat = onCiclarAnchoChat,
                     onCiclarLetraChat = onCiclarLetraChat,
                 )
@@ -452,6 +462,7 @@ fun CapaControles(
                 anchoPantalla = dimensiones.anchoPantalla,
                 anchoReservadoFin = anchoReservadoFin,
                 margenHorizontal = dimensiones.margenHorizontal,
+                anchoReservadoInicio = anchoReservadoInicio,
             )
             val espaciadoBotones = if (filaCompacta) 8.dp else 12.dp
             val botonesVisibles = construirBotonesControl(

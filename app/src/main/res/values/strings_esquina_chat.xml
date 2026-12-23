@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_ajuste_posicion">Posición</string>
+    <string name="chat_esquina_abajo_derecha">Abajo a la derecha</string>
+    <string name="chat_esquina_abajo_izquierda">Abajo a la izquierda</string>
+    <string name="chat_esquina_arriba_izquierda">Arriba a la izquierda</string>
+    <string name="chat_esquina_arriba_derecha">Arriba a la derecha</string>
+</resources>

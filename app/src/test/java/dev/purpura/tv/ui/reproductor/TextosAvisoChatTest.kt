@@ -63,6 +63,8 @@ class TextosAvisoChatTest {
         override fun timeoutSinUsuario(duracion: String): String = "Timeout de $duracion"
         override fun ban(usuario: String): String = "Ban a $usuario"
         override fun banSinUsuario(): String = "Ban"
+        override fun timeoutGrupo(usuario: String, otros: Int): String = "Timeout a $usuario y $otros más"
+        override fun banGrupo(usuario: String, otros: Int): String = "Ban a $usuario y $otros más"
         override fun chatBorrado(): String = "Se borró el chat"
     }
 
@@ -253,5 +255,16 @@ class TextosAvisoChatTest {
         val encOtro = resolverEncabezadoAviso(mensajeBase(aviso = otro), otro, textos)
         assertNull(encOtro.autorNegrita)
         assertEquals("Ana compartió un hito", encOtro.texto)
+    }
+
+    @Test
+    fun lasSancionesJuntasNombranALaUltimaPersonaYCuentanElResto() {
+        fun texto(aviso: AvisoChat.Sancion, usuario: String = "troll") =
+            resolverEncabezadoAviso(mensajeBase(usuario = usuario, aviso = aviso), aviso, textos).texto
+
+        assertEquals("Ban a troll y 37 más", texto(AvisoChat.Sancion(segundos = null, otros = 37)))
+        assertEquals("Timeout a troll y 5 más", texto(AvisoChat.Sancion(segundos = 600L, otros = 5)))
+        assertEquals("Ban a troll", texto(AvisoChat.Sancion(segundos = null, otros = 0)))
+        assertEquals("Ban", texto(AvisoChat.Sancion(segundos = null, otros = 3), usuario = ""))
     }
 }

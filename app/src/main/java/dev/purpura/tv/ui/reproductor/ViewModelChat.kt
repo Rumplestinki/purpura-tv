@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.purpura.tv.datos.chat.AvisoChat
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.EventoChat
 import dev.purpura.tv.datos.chat.MensajeChat
@@ -297,6 +298,8 @@ class ViewModelChat(
         private var contadorIdLocal = 0L
         private var historialRecibido = false
         private val borrados = BorradosRecordados()
+        private var idFilaSanciones: String? = null
+        private val sancionados = HashSet<String>()
 
         fun procesarEvento(evento: EventoChat) {
             when (evento) {
@@ -334,12 +337,10 @@ class ViewModelChat(
                 is EventoChat.Mensaje -> {
                     if (maxMensajes <= 0) return
                     val mensajeNormalizado = normalizarId(evento.mensaje)
-                    if (!idsVisibles.add(mensajeNormalizado.id)) return
-                    if (bufferMensajes.size >= maxMensajes) {
-                        val descartado = bufferMensajes.removeFirst()
-                        idsVisibles.remove(descartado.id)
+                    if (mensajeNormalizado.id in idsVisibles) return
+                    if (!sumarASancionAnterior(mensajeNormalizado)) {
+                        agregarAlFinal(mensajeNormalizado)
                     }
-                    bufferMensajes.addLast(mensajeNormalizado)
 
                     if (!enVentanaDeTanda || intervaloTandaMs <= 0L) {
                         hayPendientes = false
@@ -398,6 +399,37 @@ class ViewModelChat(
                     )
                 }
             }
+        }
+
+        private fun agregarAlFinal(mensaje: MensajeChat) {
+            if (bufferMensajes.size >= maxMensajes) {
+                idsVisibles.remove(bufferMensajes.removeFirst().id)
+            }
+            bufferMensajes.addLast(mensaje)
+            idsVisibles.add(mensaje.id)
+        }
+
+        /**
+         * Si lo último del chat es otra sanción del mismo tipo, la junta en su fila. Conserva su id:
+         * la fila cambia de texto en su sitio en vez de salir y volver a entrar.
+         */
+        private fun sumarASancionAnterior(mensaje: MensajeChat): Boolean {
+            val sancion = mensaje.aviso as? AvisoChat.Sancion ?: return false
+            val fila = bufferMensajes.lastOrNull() ?: return false
+            val anterior = fila.aviso as? AvisoChat.Sancion ?: return false
+            if ((sancion.segundos == null) != (anterior.segundos == null)) return false
+
+            if (idFilaSanciones != fila.id) {
+                idFilaSanciones = fila.id
+                sancionados.clear()
+                sancionados.add(fila.loginParaBorrar())
+            }
+            sancionados.add(mensaje.loginParaBorrar())
+            bufferMensajes[bufferMensajes.lastIndex] = mensaje.copy(
+                id = fila.id,
+                aviso = sancion.copy(otros = sancionados.size - 1),
+            )
+            return true
         }
 
         fun alVencerVentana(token: Long) {
@@ -590,7 +622,9 @@ class ViewModelChat(
             val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
             if (usuarioObjetivo != null) {
                 return bufferMensajes.removeAll { mensaje ->
-                    val coincide = mensaje.loginParaBorrar() == usuarioObjetivo
+                    // Una fila que junta a varios no es solo de la última persona que nombra
+                    val juntaAVarios = ((mensaje.aviso as? AvisoChat.Sancion)?.otros ?: 0) > 0
+                    val coincide = !juntaAVarios && mensaje.loginParaBorrar() == usuarioObjetivo
                     if (coincide) {
                         idsVisibles.remove(mensaje.id)
                     }

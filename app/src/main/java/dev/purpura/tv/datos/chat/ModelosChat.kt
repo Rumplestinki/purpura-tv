@@ -39,7 +39,10 @@ sealed interface AvisoChat {
     data class Racha(val directos: Int) : AvisoChat
     data class Raid(val espectadores: Int) : AvisoChat
     data class Anuncio(val color: ColorAnuncio) : AvisoChat
-    data class Sancion(val segundos: Long?) : AvisoChat
+
+    /** Sin [segundos] es un ban. [otros]: cuántas personas más junta la fila, sin contar la que nombra. */
+    data class Sancion(val segundos: Long?, val otros: Int = 0) : AvisoChat
+
     data object ChatBorrado : AvisoChat
     data class Otro(val textoTwitch: String) : AvisoChat
 }

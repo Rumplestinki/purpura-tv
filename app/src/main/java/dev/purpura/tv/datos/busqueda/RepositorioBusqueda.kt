@@ -25,6 +25,7 @@ sealed interface ResultadoBusqueda {
 internal interface ProveedorSesionBusqueda {
     val estadoActual: EstadoSesion
     suspend fun tokenVigente(): String?
+    suspend fun renovarToken(tokenRechazado: String): String?
 }
 
 internal interface FuenteBusquedaHelix {
@@ -60,6 +61,9 @@ class RepositorioBusqueda internal constructor(
                 get() = gestorSesion.estado.value
 
             override suspend fun tokenVigente(): String? = gestorSesion.tokenVigente()
+
+            override suspend fun renovarToken(tokenRechazado: String): String? =
+                gestorSesion.renovarToken(tokenRechazado)
         },
         fuenteHelix = object : FuenteBusquedaHelix {
             override suspend fun buscarCanales(
@@ -96,7 +100,7 @@ class RepositorioBusqueda internal constructor(
         val consultaLimpia = consulta.trim()
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoBusqueda.SesionCaducada
+            return sinToken()
         }
 
         var resCanales: ResultadoHelix<PaginaCanalesBusqueda>
@@ -114,9 +118,9 @@ class RepositorioBusqueda internal constructor(
         }
 
         if (resCanales is ResultadoHelix.NoAutorizado || resCategorias is ResultadoHelix.NoAutorizado) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoBusqueda.SesionCaducada
+                return sinToken()
             }
             coroutineScope {
                 val canalesDeferred = if (resCanales is ResultadoHelix.NoAutorizado) {
@@ -170,6 +174,14 @@ class RepositorioBusqueda internal constructor(
         }
     }
 
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sinToken(): ResultadoBusqueda =
+        if (proveedorSesion.estadoActual is EstadoSesion.Conectado) {
+            ResultadoBusqueda.Error(mensajeError)
+        } else {
+            ResultadoBusqueda.SesionCaducada
+        }
+
     suspend fun buscarCanalesEnVivo(consulta: String): ResultadoBusqueda {
         if (proveedorSesion.estadoActual !is EstadoSesion.Conectado) {
             return ResultadoBusqueda.SinSesion
@@ -178,7 +190,7 @@ class RepositorioBusqueda internal constructor(
         val consultaLimpia = consulta.trim()
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoBusqueda.SesionCaducada
+            return sinToken()
         }
 
         var resCanales = fuenteHelix.buscarCanales(
@@ -188,9 +200,9 @@ class RepositorioBusqueda internal constructor(
         )
 
         if (resCanales is ResultadoHelix.NoAutorizado) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoBusqueda.SesionCaducada
+                return sinToken()
             }
             resCanales = fuenteHelix.buscarCanales(
                 accessToken = tokenRenovado,

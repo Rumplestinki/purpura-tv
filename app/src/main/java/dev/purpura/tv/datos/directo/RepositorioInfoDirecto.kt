@@ -70,7 +70,7 @@ class RepositorioInfoDirecto internal constructor(
 
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoInfoDirecto.SinSesion
+            return sinToken()
         }
 
         var resultado = fuenteHelix.obtenerInfoDirecto(
@@ -81,7 +81,7 @@ class RepositorioInfoDirecto internal constructor(
         if (resultado is ResultadoHelix.NoAutorizado) {
             val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoInfoDirecto.SinSesion
+                return sinToken()
             }
             resultado = fuenteHelix.obtenerInfoDirecto(
                 accessToken = tokenRenovado,
@@ -98,4 +98,12 @@ class RepositorioInfoDirecto internal constructor(
             -> ResultadoInfoDirecto.Error
         }
     }
+
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sinToken(): ResultadoInfoDirecto =
+        if (proveedorSesion.estadoActual is EstadoSesion.Conectado) {
+            ResultadoInfoDirecto.Error
+        } else {
+            ResultadoInfoDirecto.SinSesion
+        }
 }

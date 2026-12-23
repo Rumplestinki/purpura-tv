@@ -137,7 +137,7 @@ class EnviadorChat(
         val canal = canalLogin.trim().lowercase(Locale.ROOT)
         if (canal.isEmpty()) return ResultadoEnvio.Rechazado(textos.motivoGenerico)
 
-        val inicial = token()?.takeIf { it.isNotBlank() } ?: return ResultadoEnvio.SinSesion
+        val inicial = token()?.takeIf { it.isNotBlank() } ?: return sinToken()
         val credencial = Credencial(inicial)
 
         val idCanal = idsCanal[canal] ?: when (val paso = conRenovacion(credencial) { buscarIdCanal(it, canal) }) {
@@ -153,6 +153,10 @@ class EnviadorChat(
         }
     }
 
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sinToken(): ResultadoEnvio =
+        if (estado() is EstadoSesion.Conectado) ResultadoEnvio.Error(textos.errorRed) else ResultadoEnvio.SinSesion
+
     private fun normalizar(texto: String): String =
         texto.replace(SALTOS_DE_LINEA, " ").trim()
 
@@ -165,7 +169,7 @@ class EnviadorChat(
         if (credencial.renovado) return primero
         credencial.renovado = true
         val nuevo = renovarToken(credencial.token)?.takeIf { it.isNotBlank() }
-            ?: return Paso.NoAutorizado
+            ?: return Paso.Fin(sinToken())
         credencial.token = nuevo
         return bloque(nuevo)
     }

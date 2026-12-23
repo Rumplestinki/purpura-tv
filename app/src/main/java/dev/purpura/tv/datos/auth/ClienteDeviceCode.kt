@@ -14,6 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import kotlin.time.TimeSource
 
 class ClienteDeviceCode(
     private val cliente: OkHttpClient,
@@ -86,33 +87,27 @@ class ClienteDeviceCode(
         }
 
         var intervaloSeg = codigo.intervaloSeg.coerceAtLeast(1)
-        var transcurridoMs = 0L
+        var esperadoMs = 0L
         val limiteMs = codigo.expiraEnSeg.toLong() * 1_000L
+        val inicio = TimeSource.Monotonic.markNow()
 
         while (true) {
             currentCoroutineContext().ensureActive()
 
             when (val paso = consultarTokenDispositivo(codigo)) {
                 is PasoSondeo.Terminado -> return paso.resultado
-                PasoSondeo.Pendiente -> {
-                    val esperaMs = intervaloSeg.toLong() * 1_000L
-                    if (transcurridoMs + esperaMs > limiteMs) {
-                        return ResultadoAutorizacion.Expirado
-                    }
-                    esperar(esperaMs)
-                    transcurridoMs += esperaMs
-                }
-
-                PasoSondeo.ReducirVelocidad -> {
-                    intervaloSeg += INCREMENTO_SLOW_DOWN_SEG
-                    val esperaMs = intervaloSeg.toLong() * 1_000L
-                    if (transcurridoMs + esperaMs > limiteMs) {
-                        return ResultadoAutorizacion.Expirado
-                    }
-                    esperar(esperaMs)
-                    transcurridoMs += esperaMs
-                }
+                PasoSondeo.Pendiente -> Unit
+                PasoSondeo.ReducirVelocidad -> intervaloSeg += INCREMENTO_SLOW_DOWN_SEG
             }
+
+            // Sin red cada consulta también tarda: cuenta el tiempo real, no solo las esperas.
+            val transcurridoMs = maxOf(esperadoMs, inicio.elapsedNow().inWholeMilliseconds)
+            val esperaMs = intervaloSeg.toLong() * 1_000L
+            if (transcurridoMs + esperaMs > limiteMs) {
+                return ResultadoAutorizacion.Expirado
+            }
+            esperar(esperaMs)
+            esperadoMs += esperaMs
         }
     }
 
@@ -222,9 +217,8 @@ class ClienteDeviceCode(
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            return PasoSondeo.Terminado(
-                ResultadoAutorizacion.Error("Error de red al consultar autorización"),
-            )
+            // El código sigue siendo válido: un corte no obliga a pedir otro.
+            return PasoSondeo.Pendiente
         }
 
         if (respuesta.codigo in 200..299) {
@@ -240,11 +234,18 @@ class ClienteDeviceCode(
             }
 
             ERROR_ACCESS_DENIED -> PasoSondeo.Terminado(ResultadoAutorizacion.Denegado)
-            else -> PasoSondeo.Terminado(
-                ResultadoAutorizacion.Error("Error HTTP ${respuesta.codigo} en autorización"),
-            )
+            else -> if (esFalloPasajero(respuesta.codigo)) {
+                PasoSondeo.Pendiente
+            } else {
+                PasoSondeo.Terminado(
+                    ResultadoAutorizacion.Error("Error HTTP ${respuesta.codigo} en autorización"),
+                )
+            }
         }
     }
+
+    private fun esFalloPasajero(codigoHttp: Int): Boolean =
+        codigoHttp == HTTP_DEMASIADAS_PETICIONES || codigoHttp in 500..599
 
     private fun decodificarTokens(
         cuerpo: String,
@@ -331,6 +332,7 @@ class ClienteDeviceCode(
         const val GRANT_TYPE_REFRESH_TOKEN = "refresh_token"
 
         private const val INCREMENTO_SLOW_DOWN_SEG = 5
+        private const val HTTP_DEMASIADAS_PETICIONES = 429
         private const val ERROR_AUTHORIZATION_PENDING = "authorization_pending"
         private const val ERROR_SLOW_DOWN = "slow_down"
         private const val ERROR_EXPIRED_TOKEN = "expired_token"

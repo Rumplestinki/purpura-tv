@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 internal interface ProveedorSesionCanal {
     val estadoActual: EstadoSesion
     suspend fun tokenVigente(): String?
+    suspend fun renovarToken(tokenRechazado: String): String?
 }
 
 internal interface FuenteCanalHelix {
@@ -64,6 +65,9 @@ class RepositorioCanal internal constructor(
                 get() = gestorSesion.estado.value
 
             override suspend fun tokenVigente(): String? = gestorSesion.tokenVigente()
+
+            override suspend fun renovarToken(tokenRechazado: String): String? =
+                gestorSesion.renovarToken(tokenRechazado)
         },
         fuenteHelix = object : FuenteCanalHelix {
             override suspend fun obtenerCanal(
@@ -115,7 +119,7 @@ class RepositorioCanal internal constructor(
 
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoCanal.SesionCaducada
+            return sinToken()
         }
 
         var resPerfil: ResultadoHelix<PerfilCanal>
@@ -136,9 +140,9 @@ class RepositorioCanal internal constructor(
             resVods is ResultadoHelix.NoAutorizado ||
             resClips is ResultadoHelix.NoAutorizado
         ) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoCanal.SesionCaducada
+                return sinToken()
             }
 
             coroutineScope {
@@ -216,14 +220,14 @@ class RepositorioCanal internal constructor(
 
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoListaCanal.SesionCaducada
+            return sinTokenEnLista(mensajeError)
         }
 
         var resultado = peticion(tokenInicial)
         if (resultado is ResultadoHelix.NoAutorizado) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoListaCanal.SesionCaducada
+                return sinTokenEnLista(mensajeError)
             }
             resultado = peticion(tokenRenovado)
         }
@@ -235,6 +239,15 @@ class RepositorioCanal internal constructor(
             is ResultadoHelix.Error -> ResultadoListaCanal.Error(mensajeError)
         }
     }
+
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sigueConectado(): Boolean = proveedorSesion.estadoActual is EstadoSesion.Conectado
+
+    private fun sinToken(): ResultadoCanal =
+        if (sigueConectado()) ResultadoCanal.Error(mensajeErrorPerfil) else ResultadoCanal.SesionCaducada
+
+    private fun sinTokenEnLista(mensajeError: String): ResultadoListaCanal<Nothing> =
+        if (sigueConectado()) ResultadoListaCanal.Error(mensajeError) else ResultadoListaCanal.SesionCaducada
 
     private fun mapearListaVods(resultado: ResultadoHelix<PaginaVods>): ResultadoListaCanal<Vod> =
         when (resultado) {

@@ -147,8 +147,10 @@ class SiguiendoViewModel internal constructor(
             if (estadoSesion.value !is EstadoSesion.Conectado) {
                 return@launch
             }
+            // En silencio solo una lista sustituye a otra. Si la sesión se cierra de verdad,
+            // avisa `estadoSesion`; aquí «caducada» puede ser solo que no hay red.
             if (!mostrarCargando &&
-                resultado is EstadoSiguiendo.Error &&
+                resultado !is EstadoSiguiendo.Listo &&
                 _estado.value is EstadoSiguiendo.Listo
             ) {
                 return@launch

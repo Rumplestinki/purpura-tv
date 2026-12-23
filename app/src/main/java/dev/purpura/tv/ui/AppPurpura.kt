@@ -341,6 +341,7 @@ fun AppPurpura(
                                 PantallaSiguiendo(
                                     viewModel = siguiendoViewModel,
                                     focoInicial = focoContenidoInicial,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },

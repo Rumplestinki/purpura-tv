@@ -650,6 +650,7 @@ private fun construirContenidoMensaje(
                     anchoEmotePx = anchoEmotePx,
                     altoEmotePx = altoEmotePx,
                     inlineMap = inlineMap,
+                    conSombra = conSombra,
                 )
             }
         } else {
@@ -678,6 +679,7 @@ private fun construirContenidoMensaje(
                     anchoEmotePx = anchoEmotePx,
                     altoEmotePx = altoEmotePx,
                     inlineMap = inlineMap,
+                    conSombra = conSombra,
                 )
             }
         }

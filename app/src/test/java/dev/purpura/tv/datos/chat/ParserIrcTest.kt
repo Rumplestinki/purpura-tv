@@ -142,9 +142,9 @@ class ParserIrcTest {
         )
         val linea = "@id=mix-1;badges=moderator/1,subscriber/12;color=#9146FF;display-name=;emotes=25:11-15 :usuario_login!usuario_login@usuario_login.tmi.twitch.tv PRIVMSG #ibai :hola mundo Kappa muy bueno KEKW hasta luego"
 
-        val resultado = ParserIrc.parsear(linea) { palabra ->
+        val resultado = ParserIrc.parsear(linea, buscarEmote = { palabra ->
             if (palabra == "KEKW") emote7Tv else null
-        } as MensajeIrc.PrivMsg
+        }) as MensajeIrc.PrivMsg
 
         val msg = resultado.mensaje
         assertEquals("usuario_login", msg.usuario)

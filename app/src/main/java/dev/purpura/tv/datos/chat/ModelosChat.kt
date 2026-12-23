@@ -43,6 +43,8 @@ sealed interface AvisoChat {
 sealed interface Segmento {
     data class Texto(val texto: String) : Segmento
     data class Emote(val nombre: String, val url: String, val origen: OrigenEmote) : Segmento
+    /** Cheer de bits: la imagen de su nivel y la cantidad en negrita con [color] (ARGB). */
+    data class Bits(val cantidad: Int, val url: String, val color: Int) : Segmento
 }
 
 enum class OrigenEmote { TWITCH, SEVEN_TV, BTTV, FFZ }

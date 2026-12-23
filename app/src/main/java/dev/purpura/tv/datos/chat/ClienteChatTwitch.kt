@@ -2,6 +2,7 @@ package dev.purpura.tv.datos.chat
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +33,7 @@ class ClienteChatTwitch(
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
     private val generadorAnonimo: () -> Int = { Random.nextInt(MIN_ANONIMO, MAX_ANONIMO_EXCLUSIVO) },
     private val insignias: ProveedorInsignias? = null,
+    private val bits: ProveedorBits? = null,
 ) {
     private sealed interface EventoSocket {
         data object Abierto : EventoSocket
@@ -44,6 +46,7 @@ class ClienteChatTwitch(
         require(canal.isNotEmpty()) { "El canal de chat no puede estar vacío" }
 
         insignias?.limpiarCanal()
+        bits?.limpiarCanal()
 
         launch(dispatcherIo) {
             try {
@@ -68,10 +71,12 @@ class ClienteChatTwitch(
         }
 
         val primerIntentoEmotesCanal = CompletableDeferred<Unit>()
+        val primerIntentoBitsCanal = CompletableDeferred<Unit>()
+        if (bits == null) primerIntentoBitsCanal.complete(Unit)
 
         if (historial != null) {
             launch(dispatcherIo) {
-                cargarHistorial(historial, canal, primerIntentoEmotesCanal)
+                cargarHistorial(historial, canal, primerIntentoEmotesCanal, primerIntentoBitsCanal)
             }
         }
 
@@ -80,6 +85,7 @@ class ClienteChatTwitch(
         var ultimoRoomIdConocido: String? = null
         var trabajoEmotesCanal: Job? = null
         var trabajoInsigniasCanal: Job? = null
+        var trabajoBitsCanal: Job? = null
         var intentoActivoEmotes: Job? = null
         var roomIdEmotesEnCurso: String? = null
         var forzarAnonimo = false
@@ -97,6 +103,25 @@ class ClienteChatTwitch(
                     throw e
                 } catch (_: Exception) {
                     // Las insignias nunca retrasan ni cortan el chat
+                }
+            }
+        }
+
+        fun iniciarCargaBitsCanal(roomId: String) {
+            val proveedor = bits ?: run {
+                primerIntentoBitsCanal.complete(Unit)
+                return
+            }
+            trabajoBitsCanal?.cancel()
+            trabajoBitsCanal = launch(dispatcherIo) {
+                try {
+                    proveedor.cargarCanal(roomId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Los bits nunca retrasan ni cortan el chat; el texto queda como llegó
+                } finally {
+                    primerIntentoBitsCanal.complete(Unit)
                 }
             }
         }
@@ -237,6 +262,7 @@ class ClienteChatTwitch(
                                 if (yaSeConectoAntes) {
                                     if (roomPendiente != null) {
                                         iniciarCargaInsigniasCanal(roomPendiente)
+                                        iniciarCargaBitsCanal(roomPendiente)
                                     } else if (insignias != null) {
                                         launch(dispatcherIo) {
                                             try {
@@ -253,7 +279,7 @@ class ClienteChatTwitch(
                             }
                             is EventoSocket.Lineas -> {
                                 for (linea in evento.lineas) {
-                                    when (val mensaje = ParserIrc.parsear(linea, emotes::buscar)) {
+                                    when (val mensaje = ParserIrc.parsear(linea, emotes::buscar, ::buscarBits)) {
                                         is MensajeIrc.PrivMsg -> {
                                             send(EventoChat.Mensaje(mensaje.mensaje))
                                         }
@@ -284,6 +310,7 @@ class ClienteChatTwitch(
                                             if (!roomId.isNullOrBlank()) {
                                                 ultimoRoomIdConocido = roomId
                                                 iniciarCargaInsigniasCanal(roomId)
+                                                iniciarCargaBitsCanal(roomId)
                                                 iniciarCargaEmotesCanal(
                                                     roomId = roomId,
                                                     esperarHastaLimite = true,
@@ -341,6 +368,7 @@ class ClienteChatTwitch(
         historial: HistorialChat,
         canal: String,
         primerIntentoEmotesCanal: CompletableDeferred<Unit>,
+        primerIntentoBitsCanal: CompletableDeferred<Unit>,
     ) {
         val lineas = try {
             historial.cargar(canal)
@@ -355,13 +383,13 @@ class ClienteChatTwitch(
             return
         }
 
-        withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
-            primerIntentoEmotesCanal.await()
-        }
+        esperarPrimerosIntentos(primerIntentoEmotesCanal, primerIntentoBitsCanal)
 
-        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar)
+        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits)
         send(EventoChat.Historial(mensajes))
     }
+
+    private fun buscarBits(palabra: String): Segmento.Bits? = bits?.buscar(palabra)
 
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
         withContext(dispatcherIo) {
@@ -416,6 +444,17 @@ class ClienteChatTwitch(
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
         internal const val ESPERA_MAX_EMOTES_HISTORIAL_MS = 4_000L
+
+        /** Espera los dos primeros intentos con un único límite, para no sumar esperas. */
+        internal suspend fun esperarPrimerosIntentos(
+            emotes: Deferred<Unit>,
+            bits: Deferred<Unit>,
+        ) {
+            withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
+                emotes.await()
+                bits.await()
+            }
+        }
         internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
             10_000L,
             60_000L,

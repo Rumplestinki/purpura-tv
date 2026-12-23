@@ -302,3 +302,42 @@ internal data class VersionInsigniaHelixDto(
     @SerialName("id") val id: String? = null,
     @SerialName("image_url_2x") val imageUrl2x: String? = null,
 )
+
+/** Un nivel de un cheermote: desde [minBits] bits se usa esta imagen y este color (ARGB). */
+data class NivelCheermote(
+    val minBits: Int,
+    val url: String,
+    val color: Int,
+)
+
+/** Cheermotes de Helix: el prefijo en minúsculas con sus niveles ordenados por `minBits`. */
+typealias CheermotesHelix = Map<String, List<NivelCheermote>>
+
+@Serializable
+internal data class RespuestaCheermotesHelixDto(
+    @SerialName("data") val data: List<CheermoteHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class CheermoteHelixDto(
+    @SerialName("prefix") val prefix: String? = null,
+    @SerialName("tiers") val tiers: List<NivelCheermoteHelixDto> = emptyList(),
+)
+
+@Serializable
+internal data class NivelCheermoteHelixDto(
+    @SerialName("min_bits") val minBits: Int? = null,
+    @SerialName("color") val color: String? = null,
+    @SerialName("images") val images: ImagenesCheermoteHelixDto? = null,
+)
+
+@Serializable
+internal data class ImagenesCheermoteHelixDto(
+    @SerialName("dark") val dark: FondoImagenesCheermoteHelixDto? = null,
+)
+
+@Serializable
+internal data class FondoImagenesCheermoteHelixDto(
+    @SerialName("animated") val animated: Map<String, String> = emptyMap(),
+    @SerialName("static") val static: Map<String, String> = emptyMap(),
+)

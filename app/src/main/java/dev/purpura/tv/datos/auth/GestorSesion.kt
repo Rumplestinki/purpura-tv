@@ -432,7 +432,7 @@ class GestorSesion(
         }
         currentCoroutineContext().ensureActive()
         val nuevoEstado = when (inicio) {
-            null -> EstadoSesion.Error(MENSAJE_SIN_RESPUESTA_CODIGO)
+            null -> EstadoSesion.Error(ClienteDeviceCode.MENSAJE_SIN_RED)
             is ResultadoInicio.Error -> EstadoSesion.Error(inicio.mensaje)
             is CodigoDispositivo -> EstadoSesion.EsperandoAprobacion(
                 codigoUsuario = inicio.userCode,
@@ -647,7 +647,6 @@ class GestorSesion(
         val SCOPES_POR_DEFECTO: List<String> = listOf("user:read:follows", "chat:read", SCOPE_ESCRIBIR_CHAT)
         const val MENSAJE_SIN_CONEXION =
             "Sin conexión con Twitch. Revisa la red de la tele; lo seguimos intentando."
-        const val MENSAJE_SIN_RESPUESTA_CODIGO = "Error de red al iniciar el flujo de dispositivo"
         const val ESPERA_MAX_CODIGO_MS = 15_000L
         const val MENSAJE_FALTA_CLIENT_ID = "Falta configurar TWITCH_CLIENT_ID"
         const val MENSAJE_CODIGO_EXPIRADO = "El código ha caducado. Inténtalo de nuevo."

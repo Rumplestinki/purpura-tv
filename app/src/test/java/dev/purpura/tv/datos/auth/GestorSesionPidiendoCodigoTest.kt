@@ -17,6 +17,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -27,6 +28,9 @@ class GestorSesionPidiendoCodigoTest {
     private class Twitch {
         @Volatile var compuerta: CountDownLatch? = null
         val entrada = CountDownLatch(1)
+        var sinRed = false
+        var respuestaCodigo = 200 to recurso("auth/device_ok.json")
+        var respuestaToken = 400 to recurso("auth/error_bad_request_authorization_pending.json")
 
         fun interceptor() = Interceptor { cadena ->
             val solicitud = cadena.request()
@@ -35,9 +39,10 @@ class GestorSesionPidiendoCodigoTest {
                     entrada.countDown()
                     it.await(10, TimeUnit.SECONDS)
                 }
-                200 to recurso("auth/device_ok.json")
+                if (sinRed) throw IOException("sin red")
+                respuestaCodigo
             } else {
-                400 to recurso("auth/error_bad_request_authorization_pending.json")
+                respuestaToken
             }
             Response.Builder()
                 .request(solicitud)
@@ -95,7 +100,7 @@ class GestorSesionPidiendoCodigoTest {
 
         advanceTimeBy(1)
         runCurrent()
-        val error = EstadoSesion.Error(GestorSesion.MENSAJE_SIN_RESPUESTA_CODIGO)
+        val error = EstadoSesion.Error(ClienteDeviceCode.MENSAJE_SIN_RED)
         assertEquals(error, gestor.estado.value)
 
         twitch.compuerta!!.countDown()
@@ -121,7 +126,47 @@ class GestorSesionPidiendoCodigoTest {
         assertEquals(EstadoSesion.SinSesion(), gestor.estado.value)
     }
 
+    @Test
+    fun `sin red el mensaje habla de la conexion y no es tecnico`() = runTest {
+        assertEquals(
+            EstadoSesion.Error("No hay conexión con Twitch. Revisa la red e inténtalo de nuevo."),
+            estadoTrasIniciar(Twitch().apply { sinRed = true }),
+        )
+    }
+
+    @Test
+    fun `si twitch falla al dar el codigo el mensaje no es tecnico`() = runTest {
+        val falloTwitch = EstadoSesion.Error("Twitch no respondió bien. Inténtalo en unos minutos.")
+
+        listOf(500 to "", 400 to "{}", 200 to "no es json", 200 to CODIGO_INCOMPLETO).forEach { respuesta ->
+            assertEquals(falloTwitch, estadoTrasIniciar(Twitch().apply { respuestaCodigo = respuesta }))
+        }
+    }
+
+    @Test
+    fun `si twitch falla al aprobar el mensaje no es tecnico`() = runTest {
+        val falloTwitch = EstadoSesion.Error("Twitch no respondió bien. Inténtalo en unos minutos.")
+
+        listOf(404 to "", 200 to "no es json").forEach { respuesta ->
+            assertEquals(falloTwitch, estadoTrasIniciar(Twitch().apply { respuestaToken = respuesta }))
+        }
+    }
+
+    private fun TestScope.estadoTrasIniciar(twitch: Twitch): EstadoSesion {
+        val gestor = crear(twitch)
+        gestor.iniciarSesion()
+        repeat(MAX_ESPERAS) {
+            if (gestor.estado.value is EstadoSesion.Error) return gestor.estado.value
+            asentar()
+        }
+        return gestor.estado.value
+    }
+
     private companion object {
+        const val MAX_ESPERAS = 10
+        const val CODIGO_INCOMPLETO =
+            """{"device_code":"","user_code":"","verification_uri":"","expires_in":1800,"interval":5}"""
+
         fun recurso(ruta: String): String =
             requireNotNull(GestorSesionPidiendoCodigoTest::class.java.classLoader?.getResourceAsStream(ruta))
                 .bufferedReader().use { it.readText() }

@@ -47,6 +47,8 @@ sealed interface Segmento {
     data class Emote(val nombre: String, val url: String, val origen: OrigenEmote) : Segmento
     /** Cheer de bits: la imagen de su nivel y la cantidad en negrita con [color] (ARGB). */
     data class Bits(val cantidad: Int, val url: String, val color: Int) : Segmento
+    /** GIF de Giphy; [descripcion] es el texto que manda Twitch, sin los corchetes. */
+    data class Gif(val id: String, val descripcion: String) : Segmento
 }
 
 enum class OrigenEmote { TWITCH, SEVEN_TV, BTTV, FFZ }

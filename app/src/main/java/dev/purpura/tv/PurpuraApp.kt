@@ -8,6 +8,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.serviceLoaderEnabled
 import dev.purpura.tv.datos.actualizacion.AlmacenActualizacion
 import dev.purpura.tv.datos.actualizacion.BuscadorActualizaciones
 import dev.purpura.tv.datos.actualizacion.ClienteActualizaciones
@@ -28,6 +29,7 @@ import dev.purpura.tv.datos.chat.CredencialesChat
 import dev.purpura.tv.datos.chat.EnviadorChat
 import dev.purpura.tv.datos.chat.TextosEnvio
 import dev.purpura.tv.datos.chat.HistorialChat
+import dev.purpura.tv.datos.chat.PreferenciaGifChat
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
 import dev.purpura.tv.datos.chat.ProveedorBits
@@ -69,6 +71,9 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var preferenciaHistorialChat: PreferenciaHistorialChat
+        private set
+
+    lateinit var preferenciaGifChat: PreferenciaGifChat
         private set
 
     lateinit var preferenciaAvisosDirecto: PreferenciaAvisosDirecto
@@ -157,6 +162,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             renovarToken = gestorSesion::renovarToken,
         )
         preferenciaHistorialChat = PreferenciaHistorialChat(this)
+        preferenciaGifChat = PreferenciaGifChat(this)
         preferenciaAvisosDirecto = PreferenciaAvisosDirecto(this)
         vigilanteDirectos = VigilanteDirectos(
             estadoSesion = gestorSesion.estado,
@@ -237,6 +243,8 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { ClienteHttp.instancia }))
             }
+            // coil-gif se registra solo por esta vía y animaría también los emotes
+            .serviceLoaderEnabled(false)
             .crossfade(true)
             .build()
     }

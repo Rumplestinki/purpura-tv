@@ -58,6 +58,7 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.chat.MensajeChat
+import dev.purpura.tv.datos.chat.Segmento
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
@@ -385,6 +386,10 @@ private fun ListaMensajesChat(
     val insigniasUrls = recogerUrlsInsigniasChat(contexto)
     val recursosAviso = remember(contexto) { RecursosAvisoChat(contexto.resources) }
     val etiquetaBot = stringResource(R.string.chat_etiqueta_bot)
+    val animarGif = recogerAnimarGif(contexto)
+    val idsAnimados = remember(tramos, animarGif) {
+        if (animarGif) idsConGifAnimado(tramos) else emptySet()
+    }
     val medidas = remember(tamanoFuente, densidad) {
         val fuentePx = with(densidad) { tamanoFuente.toPx() }
         val (anchoEmote, altoEmote) = calcularTamanoEmotePx(fuentePx)
@@ -423,6 +428,7 @@ private fun ListaMensajesChat(
                 etiquetaBot = etiquetaBot,
                 medidas = medidas,
                 conSombra = conSombra,
+                animarGif = mensaje.id in idsAnimados,
             )
         }
         if (tramos.hayDeAmbosTipos) {
@@ -444,6 +450,7 @@ private fun ListaMensajesChat(
                 etiquetaBot = etiquetaBot,
                 medidas = medidas,
                 conSombra = conSombra,
+                animarGif = mensaje.id in idsAnimados,
             )
         }
     }
@@ -459,6 +466,7 @@ private fun ElementoListaChat(
     etiquetaBot: String,
     medidas: MedidasImagenesChat,
     conSombra: Boolean,
+    animarGif: Boolean,
 ) {
     val aviso = mensaje.aviso
     if (aviso != null) {
@@ -486,6 +494,7 @@ private fun ElementoListaChat(
             altoEmotePx = medidas.altoEmotePx,
             tamanoInsigniaPx = medidas.tamanoInsigniaPx,
             conSombra = conSombra,
+            animarGif = animarGif,
         )
     }
 }
@@ -521,7 +530,9 @@ private fun FilaMensajeChat(
     tamanoInsigniaPx: Int,
     modifier: Modifier = Modifier,
     conSombra: Boolean = false,
+    animarGif: Boolean = false,
 ) {
+    val gif = remember(mensaje) { gifDelMensaje(mensaje) }
     val insigniasResueltas = remember(mensaje.insignias, insigniasUrls) {
         resolverInsigniasFila(mensaje.insignias, insigniasUrls)
     }
@@ -538,6 +549,7 @@ private fun FilaMensajeChat(
     ) {
         construirContenidoMensaje(
             mensaje = mensaje,
+            segmentos = if (gif == null) mensaje.segmentos else mensaje.segmentos - gif,
             insigniasResueltas = insigniasResueltas,
             tamanoFuente = tamanoFuente,
             contexto = contexto,
@@ -578,7 +590,7 @@ private fun FilaMensajeChat(
         Modifier
     }
 
-    if (respondeA == null) {
+    if (respondeA == null && gif == null) {
         Text(
             text = contenido.texto,
             inlineContent = contenido.inlineContent,
@@ -593,14 +605,16 @@ private fun FilaMensajeChat(
             verticalArrangement = Arrangement.spacedBy(1.dp),
             modifier = modificadorFila,
         ) {
-            Text(
-                text = stringResource(R.string.chat_respuesta_a, respondeA),
-                style = estiloTexto,
-                fontSize = tamanoFuente * 0.82f,
-                lineHeight = tamanoFuente * 1.12f,
-                color = if (conSombra) ColorRespuestaSuperpuesto else ColorRespuestaChat,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (respondeA != null) {
+                Text(
+                    text = stringResource(R.string.chat_respuesta_a, respondeA),
+                    style = estiloTexto,
+                    fontSize = tamanoFuente * 0.82f,
+                    lineHeight = tamanoFuente * 1.12f,
+                    color = if (conSombra) ColorRespuestaSuperpuesto else ColorRespuestaChat,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Text(
                 text = contenido.texto,
                 inlineContent = contenido.inlineContent,
@@ -610,6 +624,16 @@ private fun FilaMensajeChat(
                 color = ColorMensajeTexto,
                 modifier = Modifier.fillMaxWidth().then(modificadorTexto),
             )
+            if (gif != null) {
+                GifChat(
+                    gif = gif,
+                    animar = animarGif,
+                    tamanoFuente = tamanoFuente,
+                    contexto = contexto,
+                    conSombra = conSombra,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
         }
     }
 }
@@ -626,6 +650,7 @@ private data class ContenidoMensajeRender(
 
 private fun construirContenidoMensaje(
     mensaje: MensajeChat,
+    segmentos: List<Segmento>,
     insigniasResueltas: List<InsigniaResuelta>,
     tamanoFuente: TextUnit,
     contexto: Context,
@@ -673,7 +698,7 @@ private fun construirContenidoMensaje(
                 ),
             ) {
                 agregarSegmentosAnotados(
-                    segmentos = mensaje.segmentos,
+                    segmentos = segmentos,
                     tamanoFuente = tamanoFuente,
                     contexto = contexto,
                     anchoEmotePx = anchoEmotePx,
@@ -702,7 +727,7 @@ private fun construirContenidoMensaje(
             withStyle(SpanStyle(color = ColorMensajeTexto)) {
                 append(": ")
                 agregarSegmentosAnotados(
-                    segmentos = mensaje.segmentos,
+                    segmentos = segmentos,
                     tamanoFuente = tamanoFuente,
                     contexto = contexto,
                     anchoEmotePx = anchoEmotePx,

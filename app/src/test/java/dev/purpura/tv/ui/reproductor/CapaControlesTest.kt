@@ -440,7 +440,7 @@ class CapaControlesTest {
             construirAjustesChat(ModoChat.LADO_A_LADO),
         )
         assertEquals(
-            listOf(AjusteChat.MODO, AjusteChat.ANCHO, AjusteChat.LETRA),
+            listOf(AjusteChat.MODO, AjusteChat.POSICION, AjusteChat.ANCHO, AjusteChat.LETRA),
             construirAjustesChat(ModoChat.SUPERPUESTO),
         )
     }

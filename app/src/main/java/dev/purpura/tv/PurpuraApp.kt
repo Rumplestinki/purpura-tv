@@ -29,6 +29,7 @@ import dev.purpura.tv.datos.chat.CredencialesChat
 import dev.purpura.tv.datos.chat.EnviadorChat
 import dev.purpura.tv.datos.chat.TextosEnvio
 import dev.purpura.tv.datos.chat.HistorialChat
+import dev.purpura.tv.datos.chat.PreferenciaEsquinaChat
 import dev.purpura.tv.datos.chat.PreferenciaGifChat
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
@@ -74,6 +75,9 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var preferenciaGifChat: PreferenciaGifChat
+        private set
+
+    lateinit var preferenciaEsquinaChat: PreferenciaEsquinaChat
         private set
 
     lateinit var preferenciaAvisosDirecto: PreferenciaAvisosDirecto
@@ -163,6 +167,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         )
         preferenciaHistorialChat = PreferenciaHistorialChat(this)
         preferenciaGifChat = PreferenciaGifChat(this)
+        preferenciaEsquinaChat = PreferenciaEsquinaChat(this)
         preferenciaAvisosDirecto = PreferenciaAvisosDirecto(this)
         vigilanteDirectos = VigilanteDirectos(
             estadoSesion = gestorSesion.estado,

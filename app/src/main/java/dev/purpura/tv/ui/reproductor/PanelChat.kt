@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -57,15 +58,18 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
+import dev.purpura.tv.datos.chat.EsquinaChat
 import dev.purpura.tv.datos.chat.MensajeChat
 import dev.purpura.tv.datos.chat.Segmento
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoTenue
+import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -108,6 +112,7 @@ fun PanelChat(
     ancho: AnchoChat = AnchoChat.MEDIANO,
     letra: LetraChat = LetraChat.MEDIANA,
     titulo: String? = null,
+    esquina: EsquinaChat = EsquinaChat.PREDETERMINADA,
 ) {
     if (modo == ModoChat.OCULTO) return
 
@@ -120,8 +125,9 @@ fun PanelChat(
             estado = estado,
             anchoPanel = anchoPanel,
             tamanoFuente = tamanoFuente,
-            margenDerecho = dimensiones.margenHorizontal,
-            margenInferior = dimensiones.margenVertical,
+            esquina = esquina,
+            margenHorizontal = dimensiones.margenHorizontal,
+            margenVertical = dimensiones.margenVertical,
             modifier = modifier,
         )
         return
@@ -243,8 +249,9 @@ private fun PanelChatSuperpuesto(
     estado: EstadoChat,
     anchoPanel: Dp,
     tamanoFuente: TextUnit,
-    margenDerecho: Dp,
-    margenInferior: Dp,
+    esquina: EsquinaChat,
+    margenHorizontal: Dp,
+    margenVertical: Dp,
     modifier: Modifier = Modifier,
 ) {
     val mensajes = when (estado) {
@@ -268,7 +275,8 @@ private fun PanelChatSuperpuesto(
         }
     }
 
-    // Caja de pantalla completa (sin pintar nada) para anclar el panel abajo a la derecha.
+    // Caja de pantalla completa (sin pintar nada) para anclar el panel en su esquina. El mensaje
+    // más nuevo queda siempre abajo de la caja, también en las esquinas de arriba.
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -277,8 +285,8 @@ private fun PanelChatSuperpuesto(
         Column(
             verticalArrangement = Arrangement.Bottom,
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = margenDerecho, bottom = margenInferior)
+                .align(alineacionEsquinaChat(esquina))
+                .padding(horizontal = margenHorizontal, vertical = margenVertical)
                 .width(anchoPanel)
                 .fillMaxHeight(FRACCION_ALTO_SUPERPUESTO)
                 .focusProperties { canFocus = false },
@@ -302,7 +310,7 @@ private fun PanelChatSuperpuesto(
                     fontSize = tamanoFuente * 0.85f,
                     lineHeight = tamanoFuente * 1.15f,
                     color = ColorEstadoChat,
-                    textAlign = TextAlign.End,
+                    textAlign = if (esquina.esIzquierda) TextAlign.Start else TextAlign.End,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -312,6 +320,13 @@ private fun PanelChatSuperpuesto(
             }
         }
     }
+}
+
+internal fun alineacionEsquinaChat(esquina: EsquinaChat): Alignment = when (esquina) {
+    EsquinaChat.ABAJO_DERECHA -> Alignment.BottomEnd
+    EsquinaChat.ABAJO_IZQUIERDA -> Alignment.BottomStart
+    EsquinaChat.ARRIBA_IZQUIERDA -> Alignment.TopStart
+    EsquinaChat.ARRIBA_DERECHA -> Alignment.TopEnd
 }
 
 /**
@@ -765,3 +780,86 @@ internal fun colorUsuarioLegible(colorArgb: Int?, nombreUsuario: String): Color 
         alpha = 1f,
     )
 }
+
+private fun mensajesEjemploEsquina(): List<MensajeChat> = listOf(
+    MensajeChat(
+        id = "e-1",
+        usuario = "Ana",
+        colorUsuario = 0xFFFF6B6B.toInt(),
+        insignias = emptyList(),
+        segmentos = listOf(Segmento.Texto("Qué buena jugada")),
+        esAccion = false,
+    ),
+    MensajeChat(
+        id = "e-2",
+        usuario = "Luis",
+        colorUsuario = 0xFF4ECDC4.toInt(),
+        insignias = emptyList(),
+        segmentos = listOf(Segmento.Texto("Saludos desde México, llevo todo el directo")),
+        esAccion = false,
+    ),
+    MensajeChat(
+        id = "e-3",
+        usuario = "Marta",
+        colorUsuario = 0xFFA78BFA.toInt(),
+        insignias = emptyList(),
+        segmentos = listOf(Segmento.Texto("El mensaje más nuevo queda siempre abajo")),
+        esAccion = false,
+    ),
+)
+
+@Composable
+private fun PreviewChatEsquina(esquina: EsquinaChat) {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            PanelChat(
+                estado = EstadoChat.Conectado(mensajes = mensajesEjemploEsquina()),
+                modo = ModoChat.SUPERPUESTO,
+                ancho = AnchoChat.MEDIANO,
+                letra = LetraChat.MEDIANA,
+                esquina = esquina,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Chat superpuesto · abajo a la derecha",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF1F2937,
+)
+@Composable
+private fun PreviewChatEsquinaAbajoDerecha() = PreviewChatEsquina(EsquinaChat.ABAJO_DERECHA)
+
+@Preview(
+    name = "Chat superpuesto · abajo a la izquierda",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF1F2937,
+)
+@Composable
+private fun PreviewChatEsquinaAbajoIzquierda() = PreviewChatEsquina(EsquinaChat.ABAJO_IZQUIERDA)
+
+@Preview(
+    name = "Chat superpuesto · arriba a la izquierda",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF1F2937,
+)
+@Composable
+private fun PreviewChatEsquinaArribaIzquierda() = PreviewChatEsquina(EsquinaChat.ARRIBA_IZQUIERDA)
+
+@Preview(
+    name = "Chat superpuesto · arriba a la derecha",
+    widthDp = 960,
+    heightDp = 540,
+    showBackground = true,
+    backgroundColor = 0xFF1F2937,
+)
+@Composable
+private fun PreviewChatEsquinaArribaDerecha() = PreviewChatEsquina(EsquinaChat.ARRIBA_DERECHA)

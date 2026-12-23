@@ -384,6 +384,14 @@ class MosaicoActivity : ComponentActivity() {
         players.aplicarCalidad(login)
     }
 
+    /** Misma calidad para todos los demás. No cierra el menú: eso lo decide la pantalla. */
+    @Suppress("unused") // La llamará el menú del mosaico cuando se rediseñe.
+    private fun seleccionarCalidadDemas(calidad: CalidadSecundario) {
+        val cambiados = gestor.seleccionarCalidadDemas(calidad)
+        players.aplicarCalidadesPendientes()
+        if (cambiados.isNotEmpty()) estabilidad.reiniciar()
+    }
+
     private fun liberarTodosLosPlayers() {
         trabajoInicioPlayers?.cancel()
         trabajoInicioPlayers = null

@@ -149,7 +149,8 @@ class GestorMosaico(
                 canal = canalLimpio,
                 esPrincipal = false,
                 tieneSonido = false,
-                calidadSecundario = calidadInicialRecomendada,
+                calidadSecundario = actual.calidadDemasElegida ?: calidadInicialRecomendada,
+                sigueCalidadDemas = actual.calidadDemasElegida != null,
             )
             actual.copy(
                 secundarios = actual.secundarios + nuevoSecundario,
@@ -313,7 +314,7 @@ class GestorMosaico(
             if (calidad !in secundario.calidadesDisponibles) return@update actual
 
             val actualizados = actual.secundarios.toMutableList().apply {
-                this[indice] = secundario.copy(calidadSecundario = calidad)
+                this[indice] = secundario.copy(calidadSecundario = calidad, sigueCalidadDemas = false)
             }
             aplicada = true
             calidadInicialAplicada = true
@@ -326,6 +327,35 @@ class GestorMosaico(
         return aplicada
     }
 
+    /**
+     * Pone [calidad] a todos los secundarios, o la más cercana a los que no la ofrecen, y la
+     * recuerda para los que lleguen después: añadidos, el principal cuando deje de serlo y los que
+     * aún no conocen sus pistas. No cierra ningún menú. Devuelve los que cambian de calidad.
+     */
+    fun seleccionarCalidadDemas(calidad: CalidadSecundario): List<String> {
+        var cambiados: List<String> = emptyList()
+        _estado.update { actual ->
+            cambiados = emptyList()
+            if (actual.secundarios.isEmpty()) return@update actual
+            calidadInicialAplicada = true
+            val secundarios = actual.secundarios.map { it.conCalidadDemas(calidad) }
+            cambiados = actual.secundarios.zip(secundarios)
+                .filter { (antes, despues) -> antes.calidadEfectiva != despues.calidadEfectiva }
+                .map { (antes, _) -> antes.login }
+            actual.copy(
+                principal = actual.principal?.conCalidadDemas(calidad),
+                secundarios = secundarios,
+                calidadDemasElegida = calidad,
+            )
+        }
+        return cambiados
+    }
+
+    private fun RecuadroMosaico.conCalidadDemas(calidad: CalidadSecundario): RecuadroMosaico = copy(
+        calidadSecundario = CalidadSecundario.masCercana(calidad, calidadesDisponibles),
+        sigueCalidadDemas = true,
+    )
+
     fun actualizarPistasDisponibles(
         login: String,
         pistas: List<PistaVideo>,
@@ -334,7 +364,10 @@ class GestorMosaico(
         val disponiblesPrincipal = CalidadPrincipal.disponiblesDesdePistas(pistas)
         _estado.update { actual ->
             actualizarRecuadro(actual, login) { recuadro ->
-                val calidadAjustada = if (recuadro.calidadSecundario in disponiblesSecundario) {
+                val elegidaParaTodos = actual.calidadDemasElegida?.takeIf { recuadro.sigueCalidadDemas }
+                val calidadAjustada = if (elegidaParaTodos != null) {
+                    CalidadSecundario.masCercana(elegidaParaTodos, disponiblesSecundario)
+                } else if (recuadro.calidadSecundario in disponiblesSecundario) {
                     recuadro.calidadSecundario
                 } else {
                     disponiblesSecundario
@@ -476,6 +509,8 @@ class GestorMosaico(
                     this[indice] = secundario.copy(
                         calidadSecundario = siguienteCalidad,
                         estado = nuevoEstado,
+                        // Que unas pistas nuevas no le devuelvan la calidad que no aguantó.
+                        sigueCalidadDemas = false,
                     )
                 }
                 resultado = ResultadoDegradacion.CalidadReducida(
@@ -542,9 +577,8 @@ class GestorMosaico(
             if (nuevasCalidades.isEmpty()) return@update actual
             actual.copy(
                 secundarios = actual.secundarios.map { secundario ->
-                    secundario.copy(
-                        calidadSecundario = nuevasCalidades[secundario.login] ?: secundario.calidadSecundario,
-                    )
+                    val nueva = nuevasCalidades[secundario.login] ?: return@map secundario
+                    secundario.copy(calidadSecundario = nueva, sigueCalidadDemas = false)
                 },
                 avisoDegradacion = mensajeAvisoBajadaDemas,
             )

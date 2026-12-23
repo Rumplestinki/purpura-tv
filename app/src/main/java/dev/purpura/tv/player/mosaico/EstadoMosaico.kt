@@ -71,6 +71,21 @@ enum class CalidadSecundario(val altoMaximo: Int?, val etiqueta: String) {
             }
         }
 
+        /** [pedida] o, si no está, la más alta por debajo; sin ninguna por debajo, la más baja. */
+        fun masCercana(
+            pedida: CalidadSecundario,
+            disponibles: List<CalidadSecundario>,
+        ): CalidadSecundario {
+            val altoPedido = pedida.altoMaximo ?: return AUTO
+            if (pedida in disponibles) return pedida
+            val conAltura = disponibles.filter { it.altoMaximo != null }
+            return conAltura
+                .filter { requireNotNull(it.altoMaximo) < altoPedido }
+                .maxByOrNull { requireNotNull(it.altoMaximo) }
+                ?: conAltura.minByOrNull { requireNotNull(it.altoMaximo) }
+                ?: AUTO
+        }
+
         fun siguienteEscalonInferior(
             actual: CalidadSecundario,
             disponibles: List<CalidadSecundario>,
@@ -145,6 +160,8 @@ data class RecuadroMosaico(
     val calidadesPrincipalDisponibles: List<CalidadPrincipal> = CalidadPrincipal.TODAS_POR_DEFECTO,
     val alturaRealVideo: Int? = null,
     val estado: EstadoRecuadro = EstadoRecuadro.Cargando,
+    /** Usa la calidad elegida para todos los demás; deja de hacerlo al cambiarla a mano o al bajarla sola. */
+    val sigueCalidadDemas: Boolean = false,
 ) {
     val login: String
         get() = canal.login
@@ -199,7 +216,30 @@ data class EstadoMosaico(
     val avisoDegradacion: String? = null,
     val chatVisible: Boolean = false,
     val posicionSecundariosConChat: PosicionSecundarios = POSICION_CON_CHAT_POR_DEFECTO,
+    /** Última calidad elegida para todos los demás a la vez; la toman también los que lleguen después. */
+    val calidadDemasElegida: CalidadSecundario? = null,
 ) {
+    /** Auto y toda resolución que tenga al menos un secundario; vacía si no hay secundarios. */
+    val opcionesCalidadDemas: List<CalidadSecundario>
+        get() = CalidadSecundario.TODAS_POR_DEFECTO.filter { calidad ->
+            secundarios.any { calidad in it.calidadesDisponibles }
+        }
+
+    /**
+     * Calidad que tienen ahora todos los secundarios, o `null` si van mezclados. El que no ofrece
+     * esa resolución y usa la más cercana cuenta como igual que los demás.
+     */
+    val calidadDemasComun: CalidadSecundario?
+        get() {
+            val enUso = secundarios.map { it.calidadEfectiva }.sortedByDescending { it.altoMaximo ?: 0 }
+            val candidatas = listOfNotNull(calidadDemasElegida?.takeIf { it in opcionesCalidadDemas }) + enUso
+            return candidatas.firstOrNull { calidad ->
+                secundarios.isNotEmpty() && secundarios.all {
+                    it.calidadEfectiva == CalidadSecundario.masCercana(calidad, it.calidadesDisponibles)
+                }
+            }
+        }
+
     /** Posición de los demás que se usa ahora: la propia del chat mientras este se ve. */
     val posicionEnUso: PosicionSecundarios
         get() = if (chatVisible) posicionSecundariosConChat else posicionSecundarios

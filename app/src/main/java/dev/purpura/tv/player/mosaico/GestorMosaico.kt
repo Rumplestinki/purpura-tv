@@ -268,13 +268,14 @@ class GestorMosaico(
         return intercambiado
     }
 
-    fun abrirSelectorCalidad(login: String): Boolean {
+    fun abrirSelectorCalidad(login: String, paraLosDemas: Boolean = false): Boolean {
         var abierto = false
         _estado.update { actual ->
             if (actual.buscarPorLogin(login) == null) return@update actual
             abierto = true
             actual.copy(
                 selectorCalidadLogin = login,
+                selectorParaLosDemas = paraLosDemas,
             )
         }
         return abierto
@@ -295,7 +296,6 @@ class GestorMosaico(
             aplicada = true
             actual.copy(
                 calidadPrincipal = calidad,
-                menuOpcionesLogin = null,
                 selectorCalidadLogin = null,
             )
         }
@@ -320,7 +320,6 @@ class GestorMosaico(
             calidadInicialAplicada = true
             actual.copy(
                 secundarios = actualizados,
-                menuOpcionesLogin = null,
                 selectorCalidadLogin = null,
             )
         }

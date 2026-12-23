@@ -71,6 +71,8 @@ internal fun AyudaSecundario(
  * Nombre, insignias, resolución y borde de foco. Es el único sitio que lee la
  * visibilidad: al cambiar solo se redibuja esta capa (alfa diferido), no el video.
  * Un recuadro que no está reproduciendo mantiene su nombre a la vista.
+ *
+ * Con el menú abierto solo se marcan los recuadros a los que afecta el botón enfocado.
  */
 @Composable
 internal fun CapaEtiquetasRecuadro(
@@ -79,8 +81,14 @@ internal fun CapaEtiquetasRecuadro(
     mosaicoSilenciado: Boolean,
     enfocado: State<Boolean>,
     etiquetasVisibles: () -> Boolean,
+    menuAbierto: Boolean,
+    recuadrosMarcados: () -> List<String>,
     forma: RoundedCornerShape,
 ) {
+    if (menuAbierto) {
+        MarcaMenuRecuadro(recuadro, textoResolucion, recuadrosMarcados, forma)
+        return
+    }
     val mantenerNombre = recuadro.estado != EstadoRecuadro.Reproduciendo
     val alfa by animateFloatAsState(
         targetValue = if (etiquetasVisibles()) 1f else 0f,
@@ -114,6 +122,58 @@ internal fun CapaEtiquetasRecuadro(
                 textoResolucion = textoResolucion,
                 mosaicoSilenciado = mosaicoSilenciado,
                 modifier = Modifier.align(Alignment.BottomStart),
+            )
+        }
+    }
+}
+
+/** Borde de acento y resolución; el nombre solo hace falta cuando se marca uno. */
+@Composable
+private fun MarcaMenuRecuadro(
+    recuadro: RecuadroMosaico,
+    textoResolucion: String,
+    recuadrosMarcados: () -> List<String>,
+    forma: RoundedCornerShape,
+) {
+    val marcados = recuadrosMarcados()
+    val marcado = recuadro.login in marcados
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .border(
+                width = if (marcado) 3.dp else 1.dp,
+                color = if (marcado) AcentoPurpura else BordeInactivo,
+                shape = forma,
+            ),
+    ) {
+        if (!marcado) return@Box
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .background(AcentoPurpura, RoundedCornerShape(6.dp))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (marcados.size == 1) {
+                Text(
+                    text = recuadro.nombreVisible,
+                    color = TextoSobreAcento,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Text(
+                text = textoResolucion,
+                color = TextoSobreAcento,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }

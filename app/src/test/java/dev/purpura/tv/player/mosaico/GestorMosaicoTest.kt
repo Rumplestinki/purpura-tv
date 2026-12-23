@@ -635,13 +635,20 @@ class GestorMosaicoTest {
     }
 
     @Test
-    fun elegirCalidadCierraMenuYListaYAlturaRealSeLimpiaSinSenal() {
+    fun elegirCalidadCierraLaTiraPeroNoElMenuYAlturaRealSeLimpiaSinSenal() {
         val gestor = GestorMosaico(canales(2))
         gestor.actualizarPistasDisponibles("canal_1", pistasCompletas())
         gestor.abrirMenuOpciones("canal_1")
         gestor.abrirSelectorCalidad("canal_1")
         assertTrue(gestor.seleccionarCalidadPrincipal(CalidadPrincipal.P720))
-        assertFalse(gestor.estado.value.hayMenuAbierto)
+        assertNull(gestor.estado.value.selectorCalidadLogin)
+        assertEquals("canal_1", gestor.estado.value.menuOpcionesLogin)
+
+        gestor.abrirMenuOpciones("canal_2")
+        gestor.abrirSelectorCalidad("canal_2")
+        assertTrue(gestor.seleccionarCalidadSecundario("canal_2", CalidadSecundario.P360))
+        assertNull(gestor.estado.value.selectorCalidadLogin)
+        assertEquals("canal_2", gestor.estado.value.menuOpcionesLogin)
 
         gestor.actualizarAlturaRealVideo("canal_1", 720)
         assertEquals(720, gestor.estado.value.principal?.alturaRealVideo)

@@ -212,6 +212,8 @@ data class EstadoMosaico(
     val loginConSonido: String? = principal?.login,
     val menuOpcionesLogin: String? = null,
     val selectorCalidadLogin: String? = null,
+    /** Con el selector abierto: si elige para todos los demás o solo para ese directo. */
+    val selectorParaLosDemas: Boolean = false,
     val panelAgregarAbierto: Boolean = false,
     val avisoDegradacion: String? = null,
     val chatVisible: Boolean = false,

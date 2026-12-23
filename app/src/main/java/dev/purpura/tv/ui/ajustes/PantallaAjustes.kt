@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.ajustes
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
@@ -49,6 +50,7 @@ import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.avisos.PreferenciaAvisosDirecto
+import dev.purpura.tv.datos.chat.PreferenciaGifChat
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
@@ -76,6 +78,8 @@ fun PantallaAjustes(
         app?.preferenciaHistorialChat ?: PreferenciaHistorialChat(contexto)
     }
     var historialActivado by remember { mutableStateOf(preferenciaHistorial.activado()) }
+    val preferenciaGif = remember(contexto) { app?.preferenciaGifChat ?: PreferenciaGifChat(contexto) }
+    val gifAnimados by preferenciaGif.animados.collectAsState()
     val preferenciaAvisos = remember(contexto) {
         app?.preferenciaAvisosDirecto ?: PreferenciaAvisosDirecto(contexto)
     }
@@ -103,6 +107,8 @@ fun PantallaAjustes(
             preferenciaHistorial.guardar(nuevo)
             historialActivado = nuevo
         },
+        gifAnimados = valorInterruptorGif(gifAnimados, Build.VERSION.SDK_INT),
+        onCambiarGifAnimados = preferenciaGif::guardar,
         avisosActivados = avisosActivados,
         onCambiarAvisos = { nuevo ->
             preferenciaAvisos.guardar(nuevo)
@@ -134,6 +140,8 @@ fun ContenidoAjustes(
     onCambiarFondoOled: (Boolean) -> Unit = {},
     historialActivado: Boolean = true,
     onCambiarHistorial: (Boolean) -> Unit = {},
+    gifAnimados: Boolean? = false,
+    onCambiarGifAnimados: (Boolean) -> Unit = {},
     avisosActivados: Boolean = true,
     onCambiarAvisos: (Boolean) -> Unit = {},
     menosRetraso: Boolean = true,
@@ -158,6 +166,7 @@ fun ContenidoAjustes(
     val focoTamanoElegido = focosTamanos.getValue(apariencia.tamanoInterfaz)
     val focoInterruptorOled = remember { FocusRequester() }
     val focoInterruptorHistorial = remember { FocusRequester() }
+    val focoInterruptorGif = remember { FocusRequester() }
     val focoInterruptorMenosRetraso = remember { FocusRequester() }
     val focoInterruptorAvisos = remember { FocusRequester() }
     val focosAcercaDe = remember { FocosAcercaDe() }
@@ -308,6 +317,7 @@ fun ContenidoAjustes(
                             FocoAjustes.TAMANO_ELEGIDO -> focoTamanoElegidoActual
                             FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
                             FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
+                            FocoAjustes.INTERRUPTOR_GIF -> focoInterruptorGif
                             FocoAjustes.INTERRUPTOR_MENOS_RETRASO -> focoInterruptorMenosRetraso
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
                             FocoAjustes.BOTON_ACTUALIZAR -> focosAcercaDe.boton
@@ -407,11 +417,15 @@ fun ContenidoAjustes(
 
                     SeccionChat(
                         historialActivado = historialActivado,
+                        gifAnimados = gifAnimados,
                         focoInterruptor = focoInterruptorHistorial,
+                        focoInterruptorGif = focoInterruptorGif,
                         focoArriba = focoInterruptorOled,
                         focoAbajo = focoInterruptorMenosRetraso,
                         onCambiarHistorial = onCambiarHistorial,
+                        onCambiarGifAnimados = onCambiarGifAnimados,
                         onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
+                        onEnfocadoGif = { ultimoFoco = FocoAjustes.INTERRUPTOR_GIF },
                     )
 
                     Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
@@ -419,7 +433,7 @@ fun ContenidoAjustes(
                     SeccionReproductor(
                         menosRetraso = menosRetraso,
                         focoInterruptor = focoInterruptorMenosRetraso,
-                        focoArriba = focoInterruptorHistorial,
+                        focoArriba = if (gifAnimados != null) focoInterruptorGif else focoInterruptorHistorial,
                         focoAbajo = focoInterruptorAvisos,
                         onCambiarMenosRetraso = onCambiarMenosRetraso,
                         onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_MENOS_RETRASO },
@@ -490,6 +504,7 @@ private enum class FocoAjustes {
     TAMANO_ELEGIDO,
     INTERRUPTOR_OLED,
     INTERRUPTOR_HISTORIAL,
+    INTERRUPTOR_GIF,
     INTERRUPTOR_MENOS_RETRASO,
     INTERRUPTOR_AVISOS,
     BOTON_ACTUALIZAR,

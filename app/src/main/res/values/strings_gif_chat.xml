@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_gif_lector">GIF: %1$s</string>
+    <string name="chat_gif_animados_titulo">GIF animados</string>
+    <string name="chat_gif_animados_descripcion">Los GIF del chat se mueven. Gastan más memoria; apágalo si la tele va lenta.</string>
 </resources>

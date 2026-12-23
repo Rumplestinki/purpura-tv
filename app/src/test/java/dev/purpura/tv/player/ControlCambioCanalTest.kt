@@ -386,6 +386,7 @@ class ControlCambioCanalTest {
             Triple(reproduciendo, false, false),
             Triple(reproduciendo, true, false),
             Triple(reproduciendo, true, true),
+            Triple(EstadoReproductor.Desconectado, false, false),
             Triple(error, false, false),
         )
         val teclas = listOf(
@@ -428,7 +429,15 @@ class ControlCambioCanalTest {
             )
         }
 
-        // En directo: Arriba y Abajo solo cambian cargando o reproduciendo con controles ocultos
+        // En directo: Arriba y Abajo cambian cargando, desconectado o reproduciendo con controles ocultos
+        assertEquals(
+            DecisionTeclaCanal.Cambiar(DireccionCanal.SIGUIENTE),
+            decidirTeclaCanal(TeclaCambioCanal.DPAD_ARRIBA, true, false, 0, directo, EstadoReproductor.Desconectado, false, false),
+        )
+        assertEquals(
+            DecisionTeclaCanal.Cambiar(DireccionCanal.ANTERIOR),
+            decidirTeclaCanal(TeclaCambioCanal.DPAD_ABAJO, true, false, 0, directo, EstadoReproductor.Desconectado, false, false),
+        )
         assertEquals(
             DecisionTeclaCanal.Cambiar(DireccionCanal.SIGUIENTE),
             decidirTeclaCanal(TeclaCambioCanal.DPAD_ARRIBA, true, false, 0, directo, EstadoReproductor.Cargando, false, false),

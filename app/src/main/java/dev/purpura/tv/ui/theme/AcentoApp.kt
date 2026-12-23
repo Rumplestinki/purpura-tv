@@ -45,7 +45,6 @@ private val SuperficieOscuraSuave = Color(0xFF191922)
 
 private const val FRACCION_MEZCLA_CLARO = 0.35f
 private const val FRACCION_MEZCLA_TENUE = 0.24f
-private const val CONTRASTE_MINIMO_BLANCO = 3.0
 
 val PaletaPorDefecto: PaletaApariencia = calcularPaletaApariencia(
     acento = AcentoApp.VIOLETA,
@@ -77,8 +76,9 @@ fun calcularPaletaApariencia(
     )
 }
 
+/** Blanco o negro, el que más contraste: siempre hay uno que llega a 4,5. */
 fun elegirTextoSobreAcento(colorAcento: Color): Color =
-    if (contrasteWcag(Color.White, colorAcento) >= CONTRASTE_MINIMO_BLANCO) {
+    if (contrasteWcag(Color.White, colorAcento) >= contrasteWcag(Color.Black, colorAcento)) {
         Color.White
     } else {
         Color.Black

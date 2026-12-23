@@ -188,8 +188,10 @@ class GestorMosaico(
 
     /**
      * Quita un directo a mano (no es un fallo del aparato: sin aviso de degradación).
-     * Si era el principal lo reemplaza el secundario con sonido o, si ninguno lo tiene, el
-     * primero. Si tenía el sonido, pasa al (nuevo) principal; en silencio sigue en silencio.
+     * Si era el principal lo reemplaza el secundario con sonido o, si no hay o está caído, el
+     * primero en marcha; con todos caídos, el del sonido o el primero. El nuevo principal se
+     * queda el sonido, y si se quita un secundario que lo tenía pasa al principal; en silencio
+     * sigue en silencio.
      * Cierra los menús. Si era el último, el mosaico queda vacío.
      */
     fun quitar(login: String): Boolean {
@@ -198,14 +200,16 @@ class GestorMosaico(
             if (actual.buscarPorLogin(login) == null) return@update actual
             quitado = true
             val principalActual = actual.principal
+            val eraPrincipal = principalActual?.login == login
             val teniaSonido = actual.loginConSonido == login
             val restantes = actual.secundarios.filterNot { it.login == login }
 
             val nuevoPrincipal: RecuadroMosaico?
             val nuevosSecundarios: List<RecuadroMosaico>
-            if (principalActual?.login == login) {
-                val reemplazo = restantes.firstOrNull { it.login == actual.loginConSonido }
-                    ?: restantes.firstOrNull()
+            if (eraPrincipal) {
+                val candidatos = restantes.filterNot { it.estaCaido }.ifEmpty { restantes }
+                val reemplazo = candidatos.firstOrNull { it.login == actual.loginConSonido }
+                    ?: candidatos.firstOrNull()
                 nuevoPrincipal = reemplazo?.copy(esPrincipal = true)
                 nuevosSecundarios = restantes.filterNot { it.login == reemplazo?.login }
             } else {
@@ -213,7 +217,8 @@ class GestorMosaico(
                 nuevosSecundarios = restantes
             }
 
-            val nuevoLoginConSonido = if (teniaSonido) nuevoPrincipal?.login else actual.loginConSonido
+            val pasaElSonido = teniaSonido || (eraPrincipal && !actual.silenciado)
+            val nuevoLoginConSonido = if (pasaElSonido) nuevoPrincipal?.login else actual.loginConSonido
             sincronizarSonido(
                 actual = actual.copy(
                     principal = nuevoPrincipal,

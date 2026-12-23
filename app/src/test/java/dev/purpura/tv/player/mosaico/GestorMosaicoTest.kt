@@ -155,6 +155,35 @@ class GestorMosaicoTest {
     }
 
     @Test
+    fun quitarPrincipalPrefiereUnDirectoEnMarchaYLeDaElSonido() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.marcarDesconectado("canal_2")
+        assertTrue(gestor.quitar("canal_1"))
+        assertEquals("canal_3", gestor.estado.value.principal?.login)
+        assertEquals("canal_3", gestor.estado.value.loginConSonido)
+
+        // Aunque el caído fuera el que tenía el sonido
+        val conSonidoCaido = GestorMosaico(canales(3))
+        conSonidoCaido.darSonido("canal_2")
+        conSonidoCaido.actualizarEstadoRecuadro("canal_2", EstadoRecuadro.Error)
+        assertTrue(conSonidoCaido.quitar("canal_1"))
+        assertEquals("canal_3", conSonidoCaido.estado.value.principal?.login)
+        assertEquals("canal_3", conSonidoCaido.estado.value.loginConSonido)
+    }
+
+    @Test
+    fun quitarPrincipalConTodosLosDemasCaidosAsciendeAlPrimero() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.marcarDesconectado("canal_2")
+        gestor.marcarDesconectado("canal_3")
+
+        assertTrue(gestor.quitar("canal_1"))
+
+        assertEquals("canal_2", gestor.estado.value.principal?.login)
+        assertEquals("canal_2", gestor.estado.value.loginConSonido)
+    }
+
+    @Test
     fun quitarPrincipalConTodoEnSilencioPromueveAlPrimeroYSigueEnSilencio() {
         val gestor = GestorMosaico(canales(3))
         gestor.alternarSonido("canal_1")

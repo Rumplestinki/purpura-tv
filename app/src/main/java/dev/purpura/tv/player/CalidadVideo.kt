@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import dev.purpura.tv.player.stream.VarianteStream
+import kotlin.math.abs
 
 @Immutable
 data class PistaVideo(
@@ -97,13 +98,23 @@ fun opcionesCalidadDesdeVariantes(variantes: List<VarianteStream>): List<OpcionC
                 .thenByDescending { it.fps },
         )
 
-/** La opción de [opciones] que corresponde a la [elegida] cuando cambian las pistas del video. */
+/**
+ * La opción de [opciones] que corresponde a la [elegida] cuando cambian las pistas del video: la
+ * misma o, si ya no existe, la más cercana (a igual distancia, la más baja, que pide menos red).
+ * Null mientras no haya ninguna pista de video.
+ */
 internal fun calidadEquivalente(
     elegida: OpcionCalidad.Fija,
     opciones: List<OpcionCalidad>,
-): OpcionCalidad.Fija? = opciones
-    .filterIsInstance<OpcionCalidad.Fija>()
-    .firstOrNull { it.etiqueta == elegida.etiqueta }
+): OpcionCalidad.Fija? {
+    val fijas = opciones.filterIsInstance<OpcionCalidad.Fija>()
+    return fijas.firstOrNull { it.etiqueta == elegida.etiqueta }
+        ?: fijas.minWithOrNull(
+            compareBy<OpcionCalidad.Fija> { abs(it.pista.alto - elegida.pista.alto) }
+                .thenBy { it.pista.alto }
+                .thenBy { abs(it.pista.fps - elegida.pista.fps) },
+        )
+}
 
 fun extraerPistasVideo(tracks: Tracks): List<PistaVideo> {
     val pistas = mutableListOf<PistaVideo>()

@@ -641,20 +641,16 @@ class ReproductorActivity : ComponentActivity() {
             opcionesDeCalidad = nuevasOpciones
         }
         val actual = calidadSeleccionada
-        if (actual is OpcionCalidad.Fija) {
-            val equivalente = calidadEquivalente(actual, nuevasOpciones)
-            if (equivalente != null) {
-                if (equivalente != actual) {
-                    calidadSeleccionada = equivalente
-                }
-                if (pendienteReaplicarCalidad) {
-                    reproductorActivo?.let { aplicarOpcionCalidad(it, equivalente) }
-                    pendienteReaplicarCalidad = false
-                }
-            }
-        } else {
+        if (actual !is OpcionCalidad.Fija) {
             pendienteReaplicarCalidad = false
+            return
         }
+        val equivalente = calidadEquivalente(actual, nuevasOpciones) ?: return
+        if (equivalente == actual && !pendienteReaplicarCalidad) return
+        // Lo elegido apuntaba a las pistas de antes: sin aplicarlo de nuevo se vería en Auto.
+        calidadSeleccionada = equivalente
+        reproductorActivo?.let { aplicarOpcionCalidad(it, equivalente) }
+        pendienteReaplicarCalidad = false
     }
 
     private fun aplicarRecuperacionMismaUrl(origen: OrigenStream, volverAlDirecto: Boolean) {

@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.explorar
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,7 @@ import dev.purpura.tv.datos.explorar.ResultadoExplorar
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
+import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +22,7 @@ class ExplorarViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
     private val cargarCategorias: suspend (cursor: String?) -> ResultadoExplorar<PaginaCategorias>,
     private val cargarDirectosCategoria: suspend (idCategoria: String, cursor: String?) -> ResultadoExplorar<PaginaDirectos>,
+    private val ahoraMs: () -> Long,
     private val reintentarConexion: () -> Unit = {},
 ) : ViewModel() {
 
@@ -30,6 +33,8 @@ class ExplorarViewModel internal constructor(
         estadoSesion = gestorSesion.estado,
         cargarCategorias = repositorio::categoriasTop,
         cargarDirectosCategoria = repositorio::directosPorCategoria,
+        // Cuenta también el tiempo con la tele en reposo.
+        ahoraMs = SystemClock::elapsedRealtime,
         reintentarConexion = gestorSesion::reintentarConexion,
     )
 
@@ -45,10 +50,15 @@ class ExplorarViewModel internal constructor(
     private val _idCategoriaParaRestaurarFoco = MutableStateFlow<String?>(null)
     val idCategoriaParaRestaurarFoco: StateFlow<String?> = _idCategoriaParaRestaurarFoco.asStateFlow()
 
+    // Los de paginación llevan «cargar más» y la actualización en silencio: nunca van a la vez.
     private var trabajoCategorias: Job? = null
     private var trabajoPaginacionCategorias: Job? = null
     private var trabajoCategoriaDirectos: Job? = null
     private var trabajoPaginacionDirectos: Job? = null
+    private var cargaCategoriasMs = 0L
+    private var cargaDirectosMs = 0L
+    private var idCategoriaEnfocada: String? = null
+    private var loginEnfocado: String? = null
     private var userIdCargado: String? = null
     private var cursorCategorias: String? = null
     private var cursorDirectos: String? = null
@@ -62,11 +72,26 @@ class ExplorarViewModel internal constructor(
         }
     }
 
+    fun alEnfocarCategoria(categoria: Categoria) {
+        idCategoriaEnfocada = categoria.id
+    }
+
+    fun alEnfocarDirecto(directo: Directo) {
+        loginEnfocado = directo.login
+    }
+
+    /** Al volver con una categoría abierta. */
+    fun alAbrirCategoria() {
+        if (estadoSesion.value is EstadoSesion.Conectado) actualizarDirectosSiToca()
+    }
+
     fun alAbrirPantalla() {
         val sesion = estadoSesion.value
         if (sesion is EstadoSesion.Conectado) {
             val yaCargado = userIdCargado == sesion.userId && _estado.value is EstadoExplorar.Listo
-            if (!yaCargado && trabajoCategorias?.isActive != true) {
+            if (yaCargado) {
+                actualizarCategoriasSiToca()
+            } else if (trabajoCategorias?.isActive != true) {
                 solicitarPrimeraPaginaCategorias(userId = sesion.userId)
             }
         }
@@ -86,11 +111,11 @@ class ExplorarViewModel internal constructor(
     fun cargarMasCategorias() {
         val actual = _estado.value as? EstadoExplorar.Listo ?: return
         val cursorActual = cursorCategorias ?: return
-        if (actual.cargandoMas || trabajoCategorias?.isActive == true || trabajoPaginacionCategorias?.isActive == true) {
-            return
-        }
+        if (actual.cargandoMas || trabajoCategorias?.isActive == true) return
         if (estadoSesion.value !is EstadoSesion.Conectado) return
 
+        // Lo que pide la persona va antes que una actualización en silencio.
+        trabajoPaginacionCategorias?.cancel()
         _estado.value = actual.copy(cargandoMas = true)
         trabajoPaginacionCategorias = viewModelScope.launch {
             val resultado = cargarCategorias(cursorActual)
@@ -181,14 +206,10 @@ class ExplorarViewModel internal constructor(
         val categoria = _categoriaSeleccionada.value ?: return
         val actual = _estadoCategoria.value as? EstadoCategoriaDirectos.Listo ?: return
         val cursorActual = cursorDirectos ?: return
-        if (actual.cargandoMas ||
-            trabajoCategoriaDirectos?.isActive == true ||
-            trabajoPaginacionDirectos?.isActive == true
-        ) {
-            return
-        }
+        if (actual.cargandoMas || trabajoCategoriaDirectos?.isActive == true) return
         if (estadoSesion.value !is EstadoSesion.Conectado) return
 
+        trabajoPaginacionDirectos?.cancel()
         _estadoCategoria.value = actual.copy(cargandoMas = true)
         trabajoPaginacionDirectos = viewModelScope.launch {
             val resultado = cargarDirectosCategoria(categoria.id, cursorActual)
@@ -244,14 +265,17 @@ class ExplorarViewModel internal constructor(
             is EstadoSesion.Conectado -> {
                 val cambioCuenta = userIdCargado != sesion.userId
                 val necesitaCargar = cambioCuenta || _estado.value !is EstadoExplorar.Listo
+                // Si ya hay lista, puede que al volver no hubiera red todavía: se mira ahora.
                 if (necesitaCargar) {
                     solicitarPrimeraPaginaCategorias(userId = sesion.userId)
+                } else {
+                    actualizarCategoriasSiToca()
                 }
-                val categoriaActiva = _categoriaSeleccionada.value
-                if (categoriaActiva != null &&
-                    (cambioCuenta || _estadoCategoria.value !is EstadoCategoriaDirectos.Listo)
-                ) {
+                val categoriaActiva = _categoriaSeleccionada.value ?: return
+                if (cambioCuenta || _estadoCategoria.value !is EstadoCategoriaDirectos.Listo) {
                     solicitarPrimeraPaginaDirectos(categoriaActiva.id)
+                } else {
+                    actualizarDirectosSiToca()
                 }
             }
 
@@ -313,6 +337,7 @@ class ExplorarViewModel internal constructor(
             when (resultado) {
                 is ResultadoExplorar.Ok -> {
                     userIdCargado = userId
+                    cargaCategoriasMs = ahoraMs()
                     val pagina = resultado.datos
                     val categoriasUnicas = pagina.categorias.distinctBy { it.id }
                     cursorCategorias = pagina.cursorSiguiente
@@ -330,6 +355,65 @@ class ExplorarViewModel internal constructor(
         }
     }
 
+    private fun actualizarCategoriasSiToca() {
+        val actual = _estado.value as? EstadoExplorar.Listo ?: return
+        if (ahoraMs() - cargaCategoriasMs < ANTIGUEDAD_MAXIMA_MS) return
+        if (trabajoCategorias?.isActive == true || trabajoPaginacionCategorias?.isActive == true) return
+        trabajoPaginacionCategorias = viewModelScope.launch {
+            val recarga = recargarPaginas(actual.categorias.size, Categoria::id) { cursor ->
+                val resultado = cargarCategorias(cursor)
+                if (resultado is ResultadoExplorar.Ok) {
+                    PaginaRecargada(resultado.datos.categorias, resultado.datos.cursorSiguiente)
+                } else {
+                    null
+                }
+            } ?: return@launch
+            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
+            cargaCategoriasMs = ahoraMs()
+            cursorCategorias = recarga.cursorSiguiente
+            _estado.value = EstadoExplorar.Listo(
+                categorias = conservarEnfocado(
+                    anteriores = actual.categorias,
+                    nuevos = recarga.elementos,
+                    claveEnfocada = idCategoriaEnfocada,
+                    clave = Categoria::id,
+                ),
+                hayMasPaginas = recarga.cursorSiguiente != null,
+            )
+        }
+    }
+
+    private fun actualizarDirectosSiToca() {
+        val categoria = _categoriaSeleccionada.value ?: return
+        val actual = _estadoCategoria.value as? EstadoCategoriaDirectos.Listo ?: return
+        if (ahoraMs() - cargaDirectosMs < ANTIGUEDAD_MAXIMA_MS) return
+        if (trabajoCategoriaDirectos?.isActive == true || trabajoPaginacionDirectos?.isActive == true) return
+        trabajoPaginacionDirectos = viewModelScope.launch {
+            val recarga = recargarPaginas(actual.directos.size, ::claveDirecto) { cursor ->
+                val resultado = cargarDirectosCategoria(categoria.id, cursor)
+                if (resultado is ResultadoExplorar.Ok) {
+                    PaginaRecargada(resultado.datos.directos, resultado.datos.cursorSiguiente)
+                } else {
+                    null
+                }
+            } ?: return@launch
+            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
+            cargaDirectosMs = ahoraMs()
+            cursorDirectos = recarga.cursorSiguiente
+            _estadoCategoria.value = EstadoCategoriaDirectos.Listo(
+                directos = conservarEnfocado(
+                    anteriores = actual.directos,
+                    nuevos = recarga.elementos,
+                    claveEnfocada = loginEnfocado?.lowercase(),
+                    clave = ::claveDirecto,
+                ),
+                hayMasPaginas = recarga.cursorSiguiente != null,
+            )
+        }
+    }
+
+    private fun claveDirecto(directo: Directo): String = directo.login.lowercase()
+
     private fun solicitarPrimeraPaginaDirectos(idCategoria: String) {
         trabajoCategoriaDirectos?.cancel()
         trabajoPaginacionDirectos?.cancel()
@@ -343,6 +427,7 @@ class ExplorarViewModel internal constructor(
             when (resultado) {
                 is ResultadoExplorar.Ok -> {
                     val pagina = resultado.datos
+                    cargaDirectosMs = ahoraMs()
                     val directosUnicos = pagina.directos.distinctBy { it.login.lowercase() }
                     cursorDirectos = pagina.cursorSiguiente
                     _estadoCategoria.value = EstadoCategoriaDirectos.Listo(
@@ -368,6 +453,9 @@ class ExplorarViewModel internal constructor(
     }
 
     companion object {
+        /** Al volver a Explorar con una lista más vieja que esto, se actualiza en silencio. */
+        const val ANTIGUEDAD_MAXIMA_MS: Long = 15L * 60L * 1_000L
+
         fun factory(
             gestorSesion: GestorSesion,
             repositorio: RepositorioExplorar,

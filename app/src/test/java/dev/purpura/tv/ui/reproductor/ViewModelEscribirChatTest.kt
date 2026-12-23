@@ -249,6 +249,98 @@ class ViewModelEscribirChatTest {
     }
 
     @Test
+    fun unRechazoQueLlegaConElPanelCerradoSeVeAlAbrirloUnaSolaVez() {
+        val liberar = CompletableDeferred<ResultadoEnvio>()
+        respuesta = { liberar.await() }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+        vm.enviar()
+        vm.cerrar()
+        liberar.complete(ResultadoEnvio.Rechazado("modo lento"))
+
+        vm.abrir()
+
+        assertEquals(AvisoEscribirChat.Motivo("modo lento"), vm.estado.value.aviso)
+        assertEquals("hola", vm.estado.value.texto)
+
+        vm.cerrar()
+        vm.abrir()
+        assertNull(vm.estado.value.aviso)
+    }
+
+    @Test
+    fun unAvisoYaVistoNoVuelveAlReabrirElPanel() {
+        respuesta = { ResultadoEnvio.Rechazado("duplicado") }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+        vm.enviar()
+
+        vm.cerrar()
+        vm.abrir()
+
+        assertNull(vm.estado.value.aviso)
+    }
+
+    @Test
+    fun enviarEnOtroCanalConElEnvioAnteriorEnMarchaAvisaHastaQueTermina() {
+        val liberar = CompletableDeferred<ResultadoEnvio>()
+        respuesta = { liberar.await() }
+        val vm = crear("uno")
+        vm.abrir()
+        vm.cambiarTexto("hola")
+        vm.enviar()
+        vm.alCambiarCanal("dos")
+        vm.abrir()
+        vm.cambiarTexto("nuevo")
+
+        vm.enviar()
+
+        assertEquals(AvisoEscribirChat.EnvioAnteriorEnCurso, vm.estado.value.aviso)
+        assertFalse(vm.estado.value.enviando)
+        assertEquals("nuevo", vm.estado.value.texto)
+        assertEquals(1, llamadas.size)
+
+        liberar.complete(ResultadoEnvio.Enviado)
+        assertNull(vm.estado.value.aviso)
+
+        respuesta = { ResultadoEnvio.Enviado }
+        vm.enviar()
+        assertEquals("dos" to "nuevo", llamadas.last())
+        assertFalse(vm.estado.value.abierto)
+    }
+
+    @Test
+    fun pulsarEnviarDosVecesEnElMismoCanalNoEnsenaElAvisoDeEnvioAnterior() {
+        val liberar = CompletableDeferred<ResultadoEnvio>()
+        respuesta = { liberar.await() }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+
+        vm.enviar()
+        vm.enviar()
+
+        assertNull(vm.estado.value.aviso)
+        liberar.complete(ResultadoEnvio.Enviado)
+    }
+
+    @Test
+    fun siElEnviadorEstaOcupadoLoDiceYConservaElTexto() {
+        respuesta = { ResultadoEnvio.EnCurso }
+        val vm = crear()
+        vm.abrir()
+        vm.cambiarTexto("hola")
+
+        vm.enviar()
+
+        assertEquals(AvisoEscribirChat.EnvioAnteriorEnCurso, vm.estado.value.aviso)
+        assertFalse(vm.estado.value.enviando)
+        assertEquals("hola", vm.estado.value.texto)
+    }
+
+    @Test
     fun unaExcepcionInesperadaDejaUnAvisoPropioYElTexto() {
         respuesta = { throw IllegalStateException("fallo") }
         val vm = crear()

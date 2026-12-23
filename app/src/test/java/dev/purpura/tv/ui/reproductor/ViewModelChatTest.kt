@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import dev.purpura.tv.datos.chat.AvisoChat
 import dev.purpura.tv.datos.chat.EventoChat
 import dev.purpura.tv.datos.chat.MensajeChat
 import dev.purpura.tv.datos.chat.Segmento
@@ -579,6 +580,55 @@ class ViewModelChatTest {
         runCurrent()
         val trasBorradoUsuario = viewModel.estado.value as EstadoChat.Conectado
         assertEquals(listOf("m1", "m3", "m5"), trasBorradoUsuario.mensajes.map { it.id })
+    }
+
+    @Test
+    fun borradoPorUsuarioComparaElLoginYNoElNombreVisible() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+        viewModel.conectar("canal")
+        runCurrent()
+
+        flujo.emit(EventoChat.Conectado)
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "1", usuario = "花子").copy(login = "hanako")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "2", usuario = "Hanako").copy(login = "otra")))
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "3", usuario = "Hanako")))
+        advanceUntilIdle()
+
+        flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "hanako"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("2"), (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { it.id })
+    }
+
+    @Test
+    fun unaOleadaDeExpulsionesSinMensajesQueBorrarPublicaPorTandas() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 16)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+        runCurrent()
+
+        var publicaciones = -1 // la primera lectura es el estado ya publicado
+        val observador = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.estado.collect { publicaciones++ }
+        }
+        repeat(100) { i ->
+            flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "bot$i"))
+            flujo.emit(
+                EventoChat.Mensaje(
+                    mensajePrueba(id = "s$i", usuario = "bot$i")
+                        .copy(login = "bot$i", aviso = AvisoChat.Sancion(segundos = null)),
+                ),
+            )
+            advanceTimeBy(10L)
+        }
+        advanceUntilIdle()
+        observador.cancel()
+
+        assertTrue("Publicó $publicaciones veces", publicaciones in 1..8)
+        assertEquals(100, (viewModel.estado.value as EstadoChat.Conectado).mensajes.size)
     }
 
     @Test

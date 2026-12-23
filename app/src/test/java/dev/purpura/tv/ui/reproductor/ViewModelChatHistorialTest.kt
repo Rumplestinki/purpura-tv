@@ -113,6 +113,21 @@ class ViewModelChatHistorialTest {
     }
 
     @Test
+    fun noReapareceUnUsuarioBorradoPorLoginAunqueSuNombreVisibleSeaOtro() = runTest(dispatcherPrueba) {
+        val e = entorno()
+        e.flujo.emit(EventoChat.Conectado)
+        e.flujo.emit(EventoChat.Borrado(idMensaje = null, usuario = "hanako"))
+        e.flujo.emit(
+            EventoChat.Historial(
+                listOf(hist("a", "花子").copy(login = "hanako"), hist("b", "hanako").copy(login = "otra")),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("b"), mensajesDe(e.vm.estado.value).map { it.id })
+    }
+
+    @Test
     fun noReapareceUnUsuarioBorradoAntesDelHistorial() = runTest(dispatcherPrueba) {
         val e = entorno()
         e.flujo.emit(EventoChat.Conectado)

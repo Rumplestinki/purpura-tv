@@ -25,6 +25,8 @@ sealed interface AvisoEscribirChat {
     data object SinSesion : AvisoEscribirChat
     data object DemasiadosMensajes : AvisoEscribirChat
     data object ErrorInesperado : AvisoEscribirChat
+    /** Todavía sale un mensaje anterior (de otro canal o de otra pantalla). */
+    data object EnvioAnteriorEnCurso : AvisoEscribirChat
 }
 
 data class EstadoPanelEscribir(
@@ -61,7 +63,12 @@ class ViewModelEscribirChat(
         val enviando: Boolean = false,
         val aviso: AvisoEscribirChat? = null,
         val permisoForzado: Boolean = false,
-    )
+        /** El aviso llegó con el panel cerrado: [abrir] lo enseña en vez de borrarlo. */
+        val avisoSinVer: Boolean = false,
+    ) {
+        fun conResultado(aviso: AvisoEscribirChat?): Interno =
+            copy(enviando = false, aviso = aviso, avisoSinVer = aviso != null && !abierto)
+    }
 
     private val interno = MutableStateFlow(Interno())
     private val envioEnCurso = AtomicBoolean(false)
@@ -104,7 +111,9 @@ class ViewModelEscribirChat(
 
     fun abrir() {
         val sesion = estadoSesion.value as? EstadoSesion.Conectado ?: return
-        interno.update { it.copy(abierto = true, aviso = null) }
+        interno.update {
+            it.copy(abierto = true, aviso = if (it.avisoSinVer) it.aviso else null, avisoSinVer = false)
+        }
         if (!sesion.puedeEscribir) ampliarPermisos()
     }
 
@@ -128,7 +137,13 @@ class ViewModelEscribirChat(
         val actual = interno.value
         if (!actual.abierto || actual.canal.isBlank() || actual.texto.isBlank()) return
         if (longitud(actual.texto) > MAX_CARACTERES) return
-        if (!envioEnCurso.compareAndSet(false, true)) return
+        if (!envioEnCurso.compareAndSet(false, true)) {
+            // Si es este mismo mensaje el que está saliendo, el botón ya dice «Enviando…».
+            if (!actual.enviando) {
+                interno.update { it.copy(aviso = AvisoEscribirChat.EnvioAnteriorEnCurso) }
+            }
+            return
+        }
 
         val generacion = generacionCanal
         interno.update { it.copy(enviando = true, aviso = null) }
@@ -142,19 +157,25 @@ class ViewModelEscribirChat(
             } finally {
                 envioEnCurso.set(false)
             }
-            if (generacion == generacionCanal) aplicar(resultado)
+            if (generacion == generacionCanal) aplicar(resultado) else quitarAvisoDeEnvioAnterior()
+        }
+    }
+
+    private fun quitarAvisoDeEnvioAnterior() {
+        interno.update {
+            if (it.aviso == AvisoEscribirChat.EnvioAnteriorEnCurso) it.copy(aviso = null) else it
         }
     }
 
     private fun aplicar(resultado: ResultadoEnvio?) {
         when (resultado) {
-            null -> interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.ErrorInesperado) }
+            null -> interno.update { it.conResultado(AvisoEscribirChat.ErrorInesperado) }
 
             ResultadoEnvio.Enviado ->
                 interno.update { it.copy(abierto = false, texto = "", enviando = false, aviso = null) }
 
             is ResultadoEnvio.Rechazado ->
-                interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.Motivo(resultado.motivo)) }
+                interno.update { it.conResultado(AvisoEscribirChat.Motivo(resultado.motivo)) }
 
             is ResultadoEnvio.Error -> {
                 val aviso = if (resultado.mensaje.isBlank()) {
@@ -162,21 +183,22 @@ class ViewModelEscribirChat(
                 } else {
                     AvisoEscribirChat.Motivo(resultado.mensaje)
                 }
-                interno.update { it.copy(enviando = false, aviso = aviso) }
+                interno.update { it.conResultado(aviso) }
             }
 
             ResultadoEnvio.DemasiadosMensajes ->
-                interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.DemasiadosMensajes) }
+                interno.update { it.conResultado(AvisoEscribirChat.DemasiadosMensajes) }
 
             ResultadoEnvio.SinSesion ->
-                interno.update { it.copy(enviando = false, aviso = AvisoEscribirChat.SinSesion) }
+                interno.update { it.conResultado(AvisoEscribirChat.SinSesion) }
 
             ResultadoEnvio.SinPermiso -> {
                 interno.update { it.copy(enviando = false, aviso = null, permisoForzado = true) }
                 ampliarPermisos()
             }
 
-            ResultadoEnvio.EnCurso -> interno.update { it.copy(enviando = false) }
+            ResultadoEnvio.EnCurso ->
+                interno.update { it.conResultado(AvisoEscribirChat.EnvioAnteriorEnCurso) }
         }
     }
 

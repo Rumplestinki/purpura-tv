@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,10 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -79,7 +78,6 @@ import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.theme.AcentoPurpura
-import kotlinx.coroutines.awaitCancellation
 
 private const val RELACION_VIDEO_16_9 = 16f / 9f
 
@@ -203,6 +201,19 @@ fun PantallaReproductor(
     LaunchedEffect(panelAbierto) { onPanelEscribirAbierto(panelAbierto) }
     DisposableEffect(Unit) { onDispose { onPanelEscribirAbierto(false) } }
 
+    val modoChat = if (mostrarChat) {
+        vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
+    } else {
+        ModoChat.OCULTO
+    }
+    // Sin ser clave del efecto: cambiar de modo no debe cortar la conexión.
+    val chatNecesario = rememberUpdatedState(
+        esChatNecesario(
+            modoChat = modoChat,
+            panelEscribirAbierto = panelAbierto,
+            enviandoMensaje = estadoEscribir?.enviando == true,
+        ),
+    )
     val debeConectarChat = mostrarChat && canal.isNotBlank() &&
         (estado is EstadoReproductor.Cargando || estado is EstadoReproductor.Reproduciendo)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -213,6 +224,7 @@ fun PantallaReproductor(
             viewModelChat = vmChat,
             canal = canal,
             debeConectar = debeConectarChat,
+            chatNecesario = snapshotFlow { chatNecesario.value },
         )
     }
 
@@ -248,11 +260,6 @@ fun PantallaReproductor(
         sonandoEstable = sonandoEstable,
         almacenandoTrasRetraso = almacenandoTrasRetraso,
     )
-    val modoChat = if (mostrarChat) {
-        vmChat?.modo?.collectAsState()?.value ?: ModoChat.OCULTO
-    } else {
-        ModoChat.OCULTO
-    }
     val anchoChat = vmChat?.ancho?.collectAsState()?.value ?: AnchoChat.MEDIANO
     val ladoALado = mostrarChat && vmChat != null && modoChat == ModoChat.LADO_A_LADO
 
@@ -293,7 +300,6 @@ fun PantallaReproductor(
                 is EstadoReproductor.Reproduciendo -> {
                     val focoReproductor = remember { FocusRequester() }
                     val soloAudio = calidadSeleccionada == OpcionCalidad.SoloAudio
-                    val estadoChat = vmChat?.estado?.collectAsState()?.value ?: EstadoChat.Conectando
                     val letraChat = vmChat?.letra?.collectAsState()?.value ?: LetraChat.MEDIANA
                     val anchoPanelChat = calcularAnchoPanelChat(dimensiones.anchoPantalla, anchoChat)
 
@@ -581,8 +587,8 @@ fun PantallaReproductor(
                         // ancho) quedan por debajo de las letras del chat. El panel de escribir va
                         // el último, por encima del chat.
                         if (mostrarChat && vmChat != null && modoChat != ModoChat.OCULTO) {
-                            PanelChat(
-                                estado = estadoChat,
+                            PanelChatConectado(
+                                viewModelChat = vmChat,
                                 modo = modoChat,
                                 ancho = anchoChat,
                                 letra = letraChat,
@@ -661,6 +667,25 @@ fun PantallaReproductor(
             )
         }
     }
+}
+
+/** Lee aquí el estado del chat para que cada tanda de mensajes recomponga solo el panel. */
+@Composable
+private fun PanelChatConectado(
+    viewModelChat: ViewModelChat,
+    modo: ModoChat,
+    ancho: AnchoChat,
+    letra: LetraChat,
+    modifier: Modifier = Modifier,
+) {
+    val estado by viewModelChat.estado.collectAsState()
+    PanelChat(
+        estado = estado,
+        modo = modo,
+        ancho = ancho,
+        letra = letra,
+        modifier = modifier,
+    )
 }
 
 internal fun resolverInfoDirectoVisible(
@@ -743,24 +768,4 @@ internal fun decidirAtras(
     panelAbierto -> AccionAtras.CERRAR_PANEL
     reproduciendo -> AccionAtras.INTENTAR_CAPA
     else -> AccionAtras.CERRAR_REPRODUCTOR
-}
-
-internal suspend fun mantenerChatMientrasIniciado(
-    lifecycle: Lifecycle,
-    viewModelChat: ViewModelChat,
-    canal: String,
-    debeConectar: Boolean,
-) {
-    if (!debeConectar) {
-        viewModelChat.desconectar()
-        return
-    }
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-        try {
-            viewModelChat.conectar(canal)
-            awaitCancellation()
-        } finally {
-            viewModelChat.desconectar()
-        }
-    }
 }

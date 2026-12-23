@@ -14,6 +14,8 @@ data class MensajeChat(
     val aviso: AvisoChat? = null,
     /** Decidido una sola vez al llegar el mensaje: lo menciona la cuenta conectada o responde a ella. */
     val teMenciona: Boolean = false,
+    /** Hora de Twitch (`tmi-sent-ts`), la misma en directo y en el historial. */
+    val enviadoEnMs: Long? = null,
 )
 
 enum class PlanSuscripcion { PRIME, NIVEL_1, NIVEL_2, NIVEL_3 }
@@ -37,7 +39,10 @@ sealed interface AvisoChat {
     data class Racha(val directos: Int) : AvisoChat
     data class Raid(val espectadores: Int) : AvisoChat
     data class Anuncio(val color: ColorAnuncio) : AvisoChat
-    data class Sancion(val segundos: Long?) : AvisoChat
+
+    /** Sin [segundos] es un ban. [otros]: cuántas personas más junta la fila, sin contar la que nombra. */
+    data class Sancion(val segundos: Long?, val otros: Int = 0) : AvisoChat
+
     data object ChatBorrado : AvisoChat
     data class Otro(val textoTwitch: String) : AvisoChat
 }
@@ -58,7 +63,22 @@ sealed interface EventoChat {
     data object Conectado : EventoChat
     data class Mensaje(val mensaje: MensajeChat) : EventoChat
     data class Historial(val mensajes: List<MensajeChat>) : EventoChat
-    data class Borrado(val idMensaje: String?, val usuario: String?) : EventoChat
+
+    /**
+     * Lo que dice el historial tras una reconexión. [idsBorrados] son los mensajes que el servicio
+     * marca como retirados por la moderación.
+     */
+    data class Recuperados(
+        val mensajes: List<MensajeChat>,
+        val idsBorrados: Set<String> = emptySet(),
+    ) : EventoChat
+
+    data class Borrado(
+        val idMensaje: String?,
+        val usuario: String?,
+        val enviadoEnMs: Long? = null,
+    ) : EventoChat
+
     data class Desconectado(val reintentoEnMs: Long) : EventoChat
 }
 

@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
@@ -71,7 +72,10 @@ class ClienteChatTwitchHistorialTest {
         )
     }
 
-    private fun cliente(activado: () -> Boolean = { true }) = ClienteChatTwitch(
+    private fun cliente(
+        activado: () -> Boolean = { true },
+        ahoraMs: () -> Long = { 0L },
+    ) = ClienteChatTwitch(
         cliente = http,
         credenciales = { null },
         emotes = ProveedorEmotes(
@@ -84,8 +88,10 @@ class ClienteChatTwitchHistorialTest {
             cliente = http,
             activado = activado,
             urlBase = servidorHistorial.url("/api/v2/recent-messages").toString(),
+            ahoraMs = ahoraMs,
         ),
         urlIrc = servidorIrc.url("/").toString().replaceFirst("http://", "ws://"),
+        esperaTrasCorteMs = 0L,
     )
 
     private fun cuerpoHistorial(): String =
@@ -285,5 +291,58 @@ class ClienteChatTwitchHistorialTest {
             .first()
 
         assertTrue("Los regalos siguieron saliendo hasta que llegó el historial", suprimidoAntesDelHistorial)
+    }
+
+    private fun linea(id: String, hora: Long, extra: String = "") =
+        "@id=$id;display-name=Ana;${extra}tmi-sent-ts=$hora :ana!ana@ana.tmi.twitch.tv PRIVMSG #canalprueba :texto $id"
+
+    private fun cuerpo(vararg lineas: String) =
+        lineas.joinToString(prefix = """{"messages":[""", postfix = """],"error":null}""") { "\"$it\"" }
+
+    @Test
+    fun alReconectarRecuperaLoQueSeDijoDuranteElCorte() = runTest(timeout = 20.seconds) {
+        val reloj = AtomicLong(0L)
+        servidorHistorial.enqueue(MockResponse(code = 200, body = cuerpo()))
+        servidorHistorial.enqueue(
+            MockResponse(code = 200, body = cuerpo(linea("m1", 1L), linea("m2", 2L), linea("m3", 3L, "rm-deleted=1;"))),
+        )
+        val primerSocket = AtomicReference<WebSocket>()
+        encolarSocket { primerSocket.set(it); it.send(roomState); it.send(linea("m1", 1L)) }
+        encolarSocket { it.send(roomState) }
+
+        var historialVisto = false
+        var mensajeVisto = false
+        val eventos = cliente(ahoraMs = reloj::get).mensajes("canalprueba")
+            .transformWhile {
+                emit(it)
+                if (it is EventoChat.Historial) historialVisto = true
+                if (it is EventoChat.Mensaje) mensajeVisto = true
+                if (historialVisto && mensajeVisto) {
+                    reloj.set(HistorialChat.INTERVALO_MINIMO_MS)
+                    primerSocket.get().close(1000, "corte")
+                }
+                it !is EventoChat.Recuperados
+            }
+            .toList()
+
+        val recuperados = eventos.last() as EventoChat.Recuperados
+        assertEquals(listOf("m1", "m2"), recuperados.mensajes.map { it.id })
+        assertEquals(setOf("m3"), recuperados.idsBorrados)
+        assertEquals(2, servidorHistorial.requestCount)
+        assertEquals(1, eventos.count { it is EventoChat.Historial })
+    }
+
+    @Test
+    fun conElInterruptorApagadoTampocoPideAlReconectar() = runTest(timeout = 20.seconds) {
+        encolarSocket { it.send(roomState); it.close(1000, "fin") }
+        encolarSocket { it.send(roomState); it.send(lineaViva) }
+
+        val eventos = cliente(activado = { false }).mensajes("canalprueba")
+            .transformWhile { emit(it); it !is EventoChat.Mensaje }
+            .toList()
+
+        assertEquals(2, eventos.count { it == EventoChat.Conectado })
+        assertTrue(eventos.none { it is EventoChat.Recuperados })
+        assertEquals(0, servidorHistorial.requestCount)
     }
 }

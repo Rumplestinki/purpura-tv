@@ -67,6 +67,8 @@ internal interface ProveedorTextosAviso {
     fun timeoutSinUsuario(duracion: String): String
     fun ban(usuario: String): String
     fun banSinUsuario(): String
+    fun timeoutGrupo(usuario: String, otros: Int): String
+    fun banGrupo(usuario: String, otros: Int): String
     fun chatBorrado(): String
 }
 
@@ -130,6 +132,12 @@ internal class RecursosAvisoChat(
 
     override fun banSinUsuario(): String =
         resources.getString(R.string.chat_aviso_ban_sin_usuario)
+
+    override fun timeoutGrupo(usuario: String, otros: Int): String =
+        resources.getQuantityString(R.plurals.chat_aviso_timeout_grupo, otros, usuario, otros)
+
+    override fun banGrupo(usuario: String, otros: Int): String =
+        resources.getQuantityString(R.plurals.chat_aviso_ban_grupo, otros, usuario, otros)
 
     override fun chatBorrado(): String =
         resources.getString(R.string.chat_aviso_chat_borrado)
@@ -212,7 +220,12 @@ internal fun resolverEncabezadoAviso(
     is AvisoChat.Sancion -> {
         val objetivo = mensaje.usuario.trim().ifEmpty { mensaje.login.trim() }
         val segundos = aviso.segundos?.takeIf { it > 0L }
-        val texto = if (segundos != null) {
+        val esGrupo = aviso.otros > 0 && objetivo.isNotEmpty()
+        val texto = if (esGrupo && segundos != null) {
+            textos.timeoutGrupo(objetivo, aviso.otros)
+        } else if (esGrupo) {
+            textos.banGrupo(objetivo, aviso.otros)
+        } else if (segundos != null) {
             val duracionTexto = textos.duracion(calcularDuracionSancion(segundos))
             if (objetivo.isNotEmpty()) {
                 textos.timeout(duracionTexto, objetivo)

@@ -271,4 +271,25 @@ class ParserIrcTest {
         assertFalse(tagsVacios.mensaje.esBot)
         assertNull(tagsVacios.mensaje.respondeA)
     }
+
+    @Test
+    fun leeLaHoraDeTwitchEnMensajesAvisosYSanciones() {
+        val mensaje = ParserIrc.parsear(
+            "@id=m1;tmi-sent-ts=1700000000001 :ana!ana@ana.tmi.twitch.tv PRIVMSG #canal :hola",
+        ) as MensajeIrc.PrivMsg
+        val aviso = ParserIrc.parsear(
+            "@id=a1;login=ana;msg-id=announcement;tmi-sent-ts=1700000000002 :tmi.twitch.tv USERNOTICE #canal :hola",
+        ) as MensajeIrc.UserNotice
+        val sancion = ParserIrc.parsear(
+            "@tmi-sent-ts=1700000000003 :tmi.twitch.tv CLEARCHAT #canal :troll",
+        ) as MensajeIrc.ClearChat
+        val sinHora = ParserIrc.parsear(
+            "@id=m2;tmi-sent-ts=raro :ana!ana@ana.tmi.twitch.tv PRIVMSG #canal :hola",
+        ) as MensajeIrc.PrivMsg
+
+        assertEquals(1_700_000_000_001L, mensaje.mensaje.enviadoEnMs)
+        assertEquals(1_700_000_000_002L, aviso.mensaje.enviadoEnMs)
+        assertEquals(1_700_000_000_003L, sancion.aMensajeAviso().enviadoEnMs)
+        assertEquals(null, sinHora.mensaje.enviadoEnMs)
+    }
 }

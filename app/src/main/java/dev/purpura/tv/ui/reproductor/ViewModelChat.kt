@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.purpura.tv.datos.chat.AvisoChat
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.EventoChat
 import dev.purpura.tv.datos.chat.MensajeChat
@@ -82,6 +83,46 @@ private class InstantaneaChat(
 /** Twitch borra por login; el nombre visible puede ser otro (p. ej. en japonés) y solo sirve de reserva. */
 private fun MensajeChat.loginParaBorrar(): String =
     login.trim().ifEmpty { usuario.trim() }.lowercase()
+
+/**
+ * Lo que la moderación borró en directo, para que el historial no lo devuelva. Un borrado sin hora
+ * vale para siempre; con hora, no toca lo que esa persona escriba después.
+ */
+private class BorradosRecordados {
+    private val ids = LinkedHashSet<String>()
+    private val usuarios = LinkedHashMap<String, Long>()
+    private var vaciadoHastaMs: Long? = null
+
+    fun anotar(borrado: EventoChat.Borrado) {
+        val id = borrado.idMensaje?.takeIf { it.isNotBlank() }
+        val usuario = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+        val hastaMs = borrado.enviadoEnMs ?: Long.MAX_VALUE
+        when {
+            id != null -> {
+                ids.add(id)
+                if (ids.size > MAX_RECORDADOS) ids.remove(ids.first())
+            }
+            usuario != null -> {
+                val anteriorMs = usuarios.remove(usuario) ?: Long.MIN_VALUE
+                usuarios[usuario] = maxOf(anteriorMs, hastaMs)
+                if (usuarios.size > MAX_RECORDADOS) usuarios.remove(usuarios.keys.first())
+            }
+            else -> vaciadoHastaMs = maxOf(vaciadoHastaMs ?: Long.MIN_VALUE, hastaMs)
+        }
+    }
+
+    fun incluye(mensaje: MensajeChat): Boolean =
+        mensaje.id in ids ||
+            esAnterior(mensaje, usuarios[mensaje.loginParaBorrar()]) ||
+            esAnterior(mensaje, vaciadoHastaMs)
+
+    private fun esAnterior(mensaje: MensajeChat, hastaMs: Long?): Boolean =
+        hastaMs != null && (mensaje.enviadoEnMs ?: Long.MIN_VALUE) <= hastaMs
+
+    private companion object {
+        const val MAX_RECORDADOS = 500
+    }
+}
 
 class ViewModelChat(
     private val fuenteEventos: (String) -> Flow<EventoChat>,
@@ -256,9 +297,9 @@ class ViewModelChat(
         private var trabajoVentana: Job? = null
         private var contadorIdLocal = 0L
         private var historialRecibido = false
-        private var chatVaciadoAntesDelHistorial = false
-        private val idsBorradosAntesDelHistorial = HashSet<String>()
-        private val usuariosBorradosAntesDelHistorial = HashSet<String>()
+        private val borrados = BorradosRecordados()
+        private var idFilaSanciones: String? = null
+        private val sancionados = HashSet<String>()
 
         fun procesarEvento(evento: EventoChat) {
             when (evento) {
@@ -296,12 +337,10 @@ class ViewModelChat(
                 is EventoChat.Mensaje -> {
                     if (maxMensajes <= 0) return
                     val mensajeNormalizado = normalizarId(evento.mensaje)
-                    if (!idsVisibles.add(mensajeNormalizado.id)) return
-                    if (bufferMensajes.size >= maxMensajes) {
-                        val descartado = bufferMensajes.removeFirst()
-                        idsVisibles.remove(descartado.id)
+                    if (mensajeNormalizado.id in idsVisibles) return
+                    if (!sumarASancionAnterior(mensajeNormalizado)) {
+                        agregarAlFinal(mensajeNormalizado)
                     }
-                    bufferMensajes.addLast(mensajeNormalizado)
 
                     if (!enVentanaDeTanda || intervaloTandaMs <= 0L) {
                         hayPendientes = false
@@ -322,8 +361,10 @@ class ViewModelChat(
 
                 is EventoChat.Historial -> aplicarHistorial(evento.mensajes)
 
+                is EventoChat.Recuperados -> aplicarRecuperados(evento)
+
                 is EventoChat.Borrado -> {
-                    recordarBorradoSiFaltaHistorial(evento)
+                    borrados.anotar(evento)
                     // Si no borra nada, los pendientes esperan a su tanda: una oleada de expulsiones
                     // no debe publicar una vez por expulsión.
                     if (!aplicarBorrado(evento)) return
@@ -358,6 +399,37 @@ class ViewModelChat(
                     )
                 }
             }
+        }
+
+        private fun agregarAlFinal(mensaje: MensajeChat) {
+            if (bufferMensajes.size >= maxMensajes) {
+                idsVisibles.remove(bufferMensajes.removeFirst().id)
+            }
+            bufferMensajes.addLast(mensaje)
+            idsVisibles.add(mensaje.id)
+        }
+
+        /**
+         * Si lo último del chat es otra sanción del mismo tipo, la junta en su fila. Conserva su id:
+         * la fila cambia de texto en su sitio en vez de salir y volver a entrar.
+         */
+        private fun sumarASancionAnterior(mensaje: MensajeChat): Boolean {
+            val sancion = mensaje.aviso as? AvisoChat.Sancion ?: return false
+            val fila = bufferMensajes.lastOrNull() ?: return false
+            val anterior = fila.aviso as? AvisoChat.Sancion ?: return false
+            if ((sancion.segundos == null) != (anterior.segundos == null)) return false
+
+            if (idFilaSanciones != fila.id) {
+                idFilaSanciones = fila.id
+                sancionados.clear()
+                sancionados.add(fila.loginParaBorrar())
+            }
+            sancionados.add(mensaje.loginParaBorrar())
+            bufferMensajes[bufferMensajes.lastIndex] = mensaje.copy(
+                id = fila.id,
+                aviso = sancion.copy(otros = sancionados.size - 1),
+            )
+            return true
         }
 
         fun alVencerVentana(token: Long) {
@@ -456,39 +528,17 @@ class ViewModelChat(
             )
         }
 
-        private fun recordarBorradoSiFaltaHistorial(borrado: EventoChat.Borrado) {
-            if (historialRecibido) return
-            val id = borrado.idMensaje?.takeIf { it.isNotBlank() }
-            val usuario = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }
-            when {
-                id != null -> idsBorradosAntesDelHistorial.add(id)
-                usuario != null -> usuariosBorradosAntesDelHistorial.add(usuario.lowercase())
-                else -> chatVaciadoAntesDelHistorial = true
-            }
-        }
-
         private fun aplicarHistorial(historial: List<MensajeChat>) {
-            val habiaPendientes = hayPendientes
-            hayPendientes = false
-
             var historialAgrego = false
             if (!historialRecibido) {
                 historialRecibido = true
-                val vaciado = chatVaciadoAntesDelHistorial
                 val idsHistorialVistos = HashSet<String>(historial.size)
-                val previos = if (vaciado) {
-                    emptyList()
-                } else {
-                    historial.filter { mensaje ->
-                        mensaje.id.isNotBlank() &&
-                            mensaje.id !in idsBorradosAntesDelHistorial &&
-                            mensaje.loginParaBorrar() !in usuariosBorradosAntesDelHistorial &&
-                            mensaje.id !in idsVisibles &&
-                            idsHistorialVistos.add(mensaje.id)
-                    }
+                val previos = historial.filter { mensaje ->
+                    mensaje.id.isNotBlank() &&
+                        !borrados.incluye(mensaje) &&
+                        mensaje.id !in idsVisibles &&
+                        idsHistorialVistos.add(mensaje.id)
                 }
-                idsBorradosAntesDelHistorial.clear()
-                usuariosBorradosAntesDelHistorial.clear()
 
                 val espacioLibre = (maxMensajes - bufferMensajes.size).coerceAtLeast(0)
                 if (espacioLibre > 0 && previos.isNotEmpty()) {
@@ -501,8 +551,41 @@ class ViewModelChat(
                     historialAgrego = true
                 }
             }
+            publicarTrasHistorial(historialAgrego)
+        }
 
-            if (habiaPendientes) {
+        /** Rellena el hueco de un corte sin mover ni repetir lo que ya se veía. */
+        private fun aplicarRecuperados(evento: EventoChat.Recuperados) {
+            var cambio = bufferMensajes.removeAll { it.id in evento.idsBorrados }
+            idsVisibles.removeAll(evento.idsBorrados)
+
+            evento.mensajes
+                .filter { it.id.isNotBlank() && it.id !in evento.idsBorrados && !borrados.incluye(it) }
+                .sortedBy { it.enviadoEnMs }
+                .forEach { if (insertarPorHora(it)) cambio = true }
+            publicarTrasHistorial(cambio)
+        }
+
+        /** Sin hora no se sabe dónde va, y se deja fuera. */
+        private fun insertarPorHora(mensaje: MensajeChat): Boolean {
+            val horaMs = mensaje.enviadoEnMs ?: return false
+            if (mensaje.id in idsVisibles) return false
+            val indice = bufferMensajes.indexOfLast { (it.enviadoEnMs ?: Long.MAX_VALUE) <= horaMs } + 1
+            val estaLleno = bufferMensajes.size >= maxMensajes
+            if (indice == 0 && estaLleno) return false
+
+            // El separador «Mensajes nuevos» parte la lista en dos: tras un mensaje en directo ya no
+            // puede ir uno marcado como histórico
+            val hayDirectoAntes = (0 until indice).any { !bufferMensajes[it].esHistorico }
+            bufferMensajes.add(indice, mensaje.copy(esHistorico = !hayDirectoAntes))
+            idsVisibles.add(mensaje.id)
+            if (estaLleno) idsVisibles.remove(bufferMensajes.removeFirst().id)
+            return true
+        }
+
+        private fun publicarTrasHistorial(cambio: Boolean) {
+            if (hayPendientes) {
+                hayPendientes = false
                 val instantanea = tomarInstantanea()
                 publicar(
                     EstadoChat.Conectado(
@@ -513,7 +596,7 @@ class ViewModelChat(
                 if (intervaloTandaMs > 0L) {
                     programarVentana()
                 }
-            } else if (historialAgrego) {
+            } else if (cambio) {
                 publicarMensajesSinCambiarConexion()
             }
         }
@@ -539,7 +622,9 @@ class ViewModelChat(
             val usuarioObjetivo = borrado.usuario?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
             if (usuarioObjetivo != null) {
                 return bufferMensajes.removeAll { mensaje ->
-                    val coincide = mensaje.loginParaBorrar() == usuarioObjetivo
+                    // Una fila que junta a varios no es solo de la última persona que nombra
+                    val juntaAVarios = ((mensaje.aviso as? AvisoChat.Sancion)?.otros ?: 0) > 0
+                    val coincide = !juntaAVarios && mensaje.loginParaBorrar() == usuarioObjetivo
                     if (coincide) {
                         idsVisibles.remove(mensaje.id)
                     }

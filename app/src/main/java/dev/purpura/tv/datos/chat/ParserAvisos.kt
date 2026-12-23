@@ -56,6 +56,7 @@ internal object ParserAvisos {
             esBot = BotsConocidos.esBot(login = login, insignias = insignias),
             respondeA = tags["reply-parent-display-name"]?.takeIf { it.isNotBlank() },
             aviso = aviso,
+            enviadoEnMs = ParserIrc.parsearHora(tags),
         )
 
         return MensajeIrc.UserNotice(
@@ -85,6 +86,7 @@ internal object ParserAvisos {
             usuario = usuario,
             duracionSegundos = duracionSegundos,
             idAviso = idAviso,
+            enviadoEnMs = ParserIrc.parsearHora(linea.tags),
         )
     }
 

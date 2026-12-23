@@ -628,7 +628,85 @@ class ViewModelChatTest {
         observador.cancel()
 
         assertTrue("Publicó $publicaciones veces", publicaciones in 1..8)
-        assertEquals(100, (viewModel.estado.value as EstadoChat.Conectado).mensajes.size)
+        val fila = (viewModel.estado.value as EstadoChat.Conectado).mensajes.single()
+        assertEquals("La fila crece sin cambiar de id", "s0", fila.id)
+        assertEquals("bot99", fila.usuario)
+        assertEquals(AvisoChat.Sancion(segundos = null, otros = 99), fila.aviso)
+    }
+
+    private fun sancion(usuario: String, segundos: Long? = null) =
+        mensajePrueba(id = "s-$usuario-$segundos", usuario = usuario)
+            .copy(login = usuario, segmentos = emptyList(), aviso = AvisoChat.Sancion(segundos))
+
+    /** Como Twitch: primero se borran sus mensajes y luego llega el aviso. */
+    private suspend fun MutableSharedFlow<EventoChat>.sancionar(usuario: String, segundos: Long? = null) {
+        emit(EventoChat.Borrado(idMensaje = null, usuario = usuario))
+        emit(EventoChat.Mensaje(sancion(usuario, segundos)))
+    }
+
+    private fun filas(viewModel: ViewModelChat): List<String> =
+        (viewModel.estado.value as EstadoChat.Conectado).mensajes.map { mensaje ->
+            when (val aviso = mensaje.aviso) {
+                is AvisoChat.Sancion -> {
+                    val tipo = if (aviso.segundos == null) "ban" else "timeout"
+                    "$tipo ${mensaje.usuario} +${aviso.otros}"
+                }
+                else -> mensaje.id
+            }
+        }
+
+    @Test
+    fun bansYTimeoutsSeguidosSeJuntanSinMezclarse() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 64)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+
+        flujo.sancionar("a")
+        flujo.sancionar("b")
+        flujo.sancionar("c", segundos = 60L)
+        flujo.sancionar("d", segundos = 600L)
+        flujo.sancionar("e", segundos = 600L)
+        flujo.sancionar("f")
+        advanceUntilIdle()
+
+        assertEquals(listOf("ban b +1", "timeout e +2", "ban f +0"), filas(viewModel))
+    }
+
+    @Test
+    fun unMensajeEnMedioEmpiezaOtraFilaDeSanciones() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 64)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+
+        flujo.sancionar("a")
+        flujo.sancionar("b")
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", usuario = "ana")))
+        flujo.sancionar("c")
+        flujo.sancionar("d")
+        advanceUntilIdle()
+
+        assertEquals(listOf("ban b +1", "m1", "ban d +1"), filas(viewModel))
+    }
+
+    @Test
+    fun repetirLaSancionNoCuentaDosVecesNiBorraLaFilaDelGrupo() = runTest(dispatcherPrueba) {
+        val flujo = MutableSharedFlow<EventoChat>(extraBufferCapacity = 64)
+        val viewModel = ViewModelChat(fuenteEventos = { flujo })
+        viewModel.conectar("canal")
+        runCurrent()
+        flujo.emit(EventoChat.Conectado)
+
+        flujo.emit(EventoChat.Mensaje(mensajePrueba(id = "m1", usuario = "b")))
+        flujo.sancionar("a", segundos = 60L)
+        flujo.sancionar("b", segundos = 60L)
+        flujo.sancionar("b", segundos = 600L)
+        advanceUntilIdle()
+
+        assertEquals("Los mensajes de b se borran como siempre", listOf("timeout b +1"), filas(viewModel))
     }
 
     @Test

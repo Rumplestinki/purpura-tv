@@ -1006,17 +1006,17 @@ class ClienteChatTwitchTest {
             msgSuelto.aviso,
         )
 
-        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "troll"), eventos[4])
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "troll", enviadoEnMs = 1700000002000L), eventos[4])
         val avisoTimeout = (eventos[5] as EventoChat.Mensaje).mensaje
         assertEquals("troll", avisoTimeout.usuario)
         assertEquals(AvisoChat.Sancion(segundos = 300L), avisoTimeout.aviso)
 
-        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "baneado"), eventos[6])
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = "baneado", enviadoEnMs = 1700000003000L), eventos[6])
         val avisoBan = (eventos[7] as EventoChat.Mensaje).mensaje
         assertEquals("baneado", avisoBan.usuario)
         assertEquals(AvisoChat.Sancion(segundos = null), avisoBan.aviso)
 
-        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = null), eventos[8])
+        assertEquals(EventoChat.Borrado(idMensaje = null, usuario = null, enviadoEnMs = 1700000004000L), eventos[8])
         val avisoChatBorrado = (eventos[9] as EventoChat.Mensaje).mensaje
         assertEquals("", avisoChatBorrado.usuario)
         assertEquals(AvisoChat.ChatBorrado, avisoChatBorrado.aviso)

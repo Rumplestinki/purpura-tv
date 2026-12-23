@@ -50,11 +50,26 @@ class MenuMosaicoTest {
     }
 
     @Test
-    fun sinSecundariosNoSaleLaCalidadDeLosDemas() {
+    fun conUnSoloDirectoNoSalenPosicionNiLaCalidadDeLosDemas() {
         assertEquals(
-            listOf(SONIDO, CALIDAD, QUITAR, POSICION, CHAT, AGREGAR),
+            listOf(SONIDO, CALIDAD, QUITAR, CHAT, AGREGAR),
             gestorCon("p").estado.value.botonesMenu("p"),
         )
+    }
+
+    @Test
+    fun siAlQuitarUnDirectoDesapareceElBotonEnfocadoElFocoVaACalidad() {
+        val gestor = gestorCon("p", "a")
+        listOf(POSICION, CALIDAD_DEMAS, CHAT).forEach {
+            assertEquals(it, gestor.estado.value.botonConFoco("p", it))
+        }
+
+        gestor.quitar("a")
+
+        listOf(POSICION, CALIDAD_DEMAS).forEach {
+            assertEquals(CALIDAD, gestor.estado.value.botonConFoco("p", it))
+        }
+        assertEquals(CHAT, gestor.estado.value.botonConFoco("p", CHAT))
     }
 
     @Test

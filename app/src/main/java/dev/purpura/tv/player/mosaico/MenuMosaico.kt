@@ -23,10 +23,11 @@ fun EstadoMosaico.botonesMenu(login: String): List<BotonMenuMosaico> {
             BotonMenuMosaico.REINTENTAR -> recuadro.estaCaido
             BotonMenuMosaico.HACER_PRINCIPAL -> !recuadro.esPrincipal
             BotonMenuMosaico.CALIDAD_DEMAS -> recuadro.esPrincipal && secundarios.isNotEmpty()
+            // Con un solo directo no hay nada que colocar.
+            BotonMenuMosaico.POSICION -> secundarios.isNotEmpty()
             BotonMenuMosaico.SONIDO,
             BotonMenuMosaico.CALIDAD,
             BotonMenuMosaico.QUITAR,
-            BotonMenuMosaico.POSICION,
             BotonMenuMosaico.CHAT,
             BotonMenuMosaico.AGREGAR,
             -> true
@@ -36,6 +37,10 @@ fun EstadoMosaico.botonesMenu(login: String): List<BotonMenuMosaico> {
 
 fun EstadoMosaico.botonInicialMenu(login: String): BotonMenuMosaico =
     if (buscarPorLogin(login)?.estaCaido == true) BotonMenuMosaico.REINTENTAR else BotonMenuMosaico.CALIDAD
+
+/** El mismo [boton] mientras siga en el menú de [login]; si desaparece, el foco va a Calidad. */
+fun EstadoMosaico.botonConFoco(login: String, boton: BotonMenuMosaico): BotonMenuMosaico =
+    if (boton in botonesMenu(login)) boton else BotonMenuMosaico.CALIDAD
 
 /** Recuadros a los que afecta [boton] con el menú de [login] abierto: son los que se marcan. */
 fun EstadoMosaico.recuadrosMarcados(login: String, boton: BotonMenuMosaico): List<String> = when (boton) {

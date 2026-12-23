@@ -31,7 +31,7 @@ class BarraMenuMosaicoTest {
                 val alto = (altoPx - margen * 2).roundToInt()
                 TamanoInterfaz.entries.forEach { tamano ->
                     val densidad = densidadReal * tamano.factor
-                    (6..8).forEach { botones ->
+                    (5..8).forEach { botones ->
                         val medidas = calcularMedidasBarraMenu((zona / densidad).dp, botones)
                         val barraPx = (anchoTotal(medidas, botones) * densidad).toInt()
                         val caso = "$anchoPx $chat $tamano $botones botones"

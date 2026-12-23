@@ -71,6 +71,7 @@ import dev.purpura.tv.player.mosaico.EstadoMosaico
 import dev.purpura.tv.player.mosaico.EstadoRecuadro
 import dev.purpura.tv.player.mosaico.GestorMosaico
 import dev.purpura.tv.player.mosaico.MAX_DIRECTOS_MOSAICO
+import dev.purpura.tv.player.mosaico.botonConFoco
 import dev.purpura.tv.player.mosaico.botonConTiraAbierta
 import dev.purpura.tv.player.mosaico.botonInicialMenu
 import dev.purpura.tv.player.mosaico.botonesMenu
@@ -199,7 +200,7 @@ internal fun BarraMenuMosaico(
             if (botonTira !in botones) acciones.onCerrarTira()
             return@LaunchedEffect
         }
-        if (botonEnfocado.value !in botones) botonEnfocado.value = BotonMenuMosaico.CALIDAD
+        botonEnfocado.value = estado.botonConFoco(login, botonEnfocado.value)
         withFrameNanos { }
         runCatching { focos.getValue(botonEnfocado.value).requestFocus() }
     }

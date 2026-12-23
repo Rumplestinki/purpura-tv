@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.purpura.tv.ui.explorar.PeticionFoco
+import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -97,11 +99,7 @@ internal class EstadoFocoInicio(
             DestinoFocoInicio.EstadoVacio,
             DestinoFocoInicio.IndicadorCarga,
             -> {
-                withFrameNanos { }
-                if (runCatching { focoInicial.requestFocus() }.isFailure) {
-                    withFrameNanos { }
-                    runCatching { focoInicial.requestFocus() }
-                }
+                aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoInicial)
             }
 
             is DestinoFocoInicio.Tarjeta -> {
@@ -129,7 +127,7 @@ internal class EstadoFocoInicio(
                 }
                 val focoObjetivo = focosFila[idObjetivo]
                     ?: if (indiceFila == 0 && indiceTarjeta == 0) focoInicial else null
-                if (focoObjetivo != null && runCatching { focoObjetivo.requestFocus() }.isFailure) {
+                if (focoObjetivo != null && !runCatching { focoObjetivo.requestFocus() }.getOrDefault(false)) {
                     withFrameNanos { }
                     runCatching { focoObjetivo.requestFocus() }
                 }

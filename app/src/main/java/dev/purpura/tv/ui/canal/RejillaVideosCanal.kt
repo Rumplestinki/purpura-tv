@@ -10,7 +10,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -20,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Clip
 import dev.purpura.tv.datos.helix.Vod
+import dev.purpura.tv.ui.explorar.PeticionFoco
+import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
 import kotlin.math.floor
 
 internal fun LazyGridScope.elementosVideosCanal(
@@ -89,11 +90,7 @@ internal fun LazyGridScope.elementosVideosCanal(
                     solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem
                 LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
                     if (debeRestaurarFoco) {
-                        withFrameNanos { }
-                        if (runCatching { focoTarjeta.requestFocus() }.isFailure) {
-                            withFrameNanos { }
-                            runCatching { focoTarjeta.requestFocus() }
-                        }
+                        aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoTarjeta)
                         claveTarjetaRetorno = null
                     }
                 }
@@ -216,11 +213,7 @@ internal fun LazyGridScope.elementosClipsCanal(
                     solicitudRetornoFoco > 0 && claveTarjetaRetorno == claveItem
                 LaunchedEffect(solicitudRetornoFoco, debeRestaurarFoco) {
                     if (debeRestaurarFoco) {
-                        withFrameNanos { }
-                        if (runCatching { focoTarjeta.requestFocus() }.isFailure) {
-                            withFrameNanos { }
-                            runCatching { focoTarjeta.requestFocus() }
-                        }
+                        aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoTarjeta)
                         claveTarjetaRetorno = null
                     }
                 }

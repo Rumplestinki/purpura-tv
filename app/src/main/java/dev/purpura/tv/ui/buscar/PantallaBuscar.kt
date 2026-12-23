@@ -398,11 +398,7 @@ private fun BarraBusqueda(
                     when (evento.key) {
                         Key.DirectionDown -> {
                             if (tieneFilaInferior) {
-                                val movido = runCatching {
-                                    focoPrimeraFila.requestFocus()
-                                    true
-                                }.getOrDefault(false)
-                                if (!movido) {
+                                bajarAResultados(focoPrimeraFila) {
                                     focusManager.moveFocus(FocusDirection.Down)
                                 }
                                 true
@@ -498,12 +494,7 @@ private fun BarraBusqueda(
                     onLimpiarConsulta()
                     runCatching { focoCampo.requestFocus() }
                 },
-                modifier = Modifier.focusProperties {
-                    left = focoCampo
-                    if (tieneFilaInferior) {
-                        down = focoPrimeraFila
-                    }
-                },
+                modifier = Modifier.focusProperties { left = focoCampo },
                 colors = ButtonDefaults.colors(
                     containerColor = SuperficieOscura,
                     contentColor = TextoClaro,
@@ -515,6 +506,11 @@ private fun BarraBusqueda(
             }
         }
     }
+}
+
+/** Con la fila desplazada, la primera tarjeta ya no existe y no admite el foco: se baja a la que toque. */
+internal fun bajarAResultados(focoPrimeraFila: FocusRequester, moverAbajo: () -> Unit) {
+    if (!runCatching { focoPrimeraFila.requestFocus() }.getOrDefault(false)) moverAbajo()
 }
 
 @Composable

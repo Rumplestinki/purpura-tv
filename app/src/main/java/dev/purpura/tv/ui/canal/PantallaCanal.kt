@@ -37,6 +37,8 @@ import dev.purpura.tv.datos.helix.PerfilCanal
 import dev.purpura.tv.datos.helix.Vod
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.explorar.PeticionFoco
+import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
 import dev.purpura.tv.ui.theme.FondoOled
 
 @Composable
@@ -98,11 +100,7 @@ fun PantallaCanal(
 
     LaunchedEffect(estado.idCanal, ventanaEnfocada) {
         if (!ventanaEnfocada || focoInicialAplicado) return@LaunchedEffect
-        withFrameNanos { }
-        if (runCatching { focoInicial.requestFocus() }.isFailure) {
-            withFrameNanos { }
-            runCatching { focoInicial.requestFocus() }
-        }
+        aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoInicial)
         focoInicialAplicado = true
     }
 
@@ -113,7 +111,7 @@ fun PantallaCanal(
         if (previa != null && previa != claveEstadoPerfil && claveEstadoPerfil != "cargando") {
             withFrameNanos { }
             if (!focoEnPantalla) {
-                if (runCatching { focoInicial.requestFocus() }.isFailure) {
+                if (!runCatching { focoInicial.requestFocus() }.getOrDefault(false)) {
                     withFrameNanos { }
                     runCatching { focoInicial.requestFocus() }
                 }

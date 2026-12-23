@@ -69,6 +69,8 @@ class MosaicoActivity : ComponentActivity() {
     private val calidadAplicadaPorLogin = mutableMapOf<String, String>()
     private val trabajosResolucion = mutableMapOf<String, Job>()
     private val trabajosBuffering = mutableMapOf<String, Job>()
+    // Principales que ya gastaron su único reintento automático por fallo del decodificador.
+    private val principalesReintentados = mutableSetOf<String>()
     private var trabajoInicioPlayers: Job? = null
     private var trabajoAvisoDegradacion: Job? = null
     private var trabajoEstabilidad: Job? = null
@@ -99,6 +101,7 @@ class MosaicoActivity : ComponentActivity() {
                     onOkCorto = ::alPulsarOk,
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
                     onQuitar = ::quitarDirecto,
+                    onReintentar = ::reintentarRecuadro,
                     onAbrirMenuOpciones = ::abrirMenuOpciones,
                     onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
                     onAbrirPanelAgregar = ::abrirPanelAgregar,
@@ -201,6 +204,7 @@ class MosaicoActivity : ComponentActivity() {
             crearAvisoBajadaCalidad = { nombre ->
                 getString(R.string.mosaico_aviso_bajada_calidad, nombre)
             },
+            mensajeAvisoBajadaDemas = getString(R.string.mosaico_aviso_bajada_calidad_demas),
         )
     }
 
@@ -383,9 +387,7 @@ class MosaicoActivity : ComponentActivity() {
             when (clasificarErrorPlayback(error.errorCode)) {
                 CategoriaErrorReproduccion.Decodificador -> {
                     if (recuadro.esPrincipal) {
-                        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
-                        actualizarPantallaEncendida()
-                        evaluarInicioTemporizadorEstabilidad()
+                        manejarFalloDecodificadorPrincipal(login)
                     } else {
                         ejecutarDegradacionSecundario(login, CausaDegradacion.Decodificador)
                     }
@@ -544,6 +546,49 @@ class MosaicoActivity : ComponentActivity() {
         reiniciarTemporizadorEstabilidad()
     }
 
+    /** «Reintentar» del menú: pide la URL otra vez y vuelve a dar todas las oportunidades. */
+    private fun reintentarRecuadro(login: String) {
+        gestor.cerrarMenuOpciones()
+        val player = playersPorLogin[login] ?: return
+        detectorDobleOk.reiniciar()
+        principalesReintentados.remove(login)
+        trabajosResolucion.remove(login)?.cancel()
+        player.stop()
+        reintentosRed.reintentarAhora(login)
+    }
+
+    /**
+     * El dispositivo no pudo con el video del principal: baja un escalón a los secundarios y lo
+     * prepara otra vez, una sola vez. Si vuelve a fallar queda en error, sin quitar a nadie.
+     */
+    private fun manejarFalloDecodificadorPrincipal(login: String) {
+        val url = urlsPorLogin[login]
+        if (url == null || !principalesReintentados.add(login)) {
+            gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
+            actualizarPantallaEncendida()
+            evaluarInicioTemporizadorEstabilidad()
+            return
+        }
+        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Cargando)
+        val bajados = gestor.bajarSecundariosUnEscalon(alturasActualesPorLogin())
+        val estado = gestor.estado.value
+        bajados.forEach { bajado ->
+            val player = playersPorLogin[bajado] ?: return@forEach
+            val recuadro = estado.buscarPorLogin(bajado) ?: return@forEach
+            aplicarCalidadAlPuesto(bajado, player, recuadro, estado)
+        }
+        detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        if (bajados.isNotEmpty()) programarOcultadoAvisoDegradacion()
+        reiniciarTemporizadorEstabilidad()
+
+        trabajosResolucion.remove(login)?.cancel()
+        trabajosResolucion[login] = lifecycleScope.launch {
+            // Los secundarios acaban primero lo que tenían en el búfer con la calidad anterior.
+            delay(if (bajados.isEmpty()) ESPERA_REINTENTO_DECODIFICADOR_MS else BUFFER_MAX_MS.toLong())
+            playersPorLogin[login]?.let { prepararUrlEnPlayer(it, url) }
+        }
+    }
+
     /** Tras cambiar quién es principal: volúmenes, calidad del puesto y vigilancia de buffering. */
     private fun reaplicarPuestos() {
         val estadoActual = gestor.estado.value
@@ -654,6 +699,11 @@ class MosaicoActivity : ComponentActivity() {
         return player.videoSize.height.takeIf { it > 0 }
     }
 
+    private fun alturasActualesPorLogin(): Map<String, Int> =
+        playersPorLogin.mapNotNull { (login, player) ->
+            alturaActualVideo(player)?.let { login to it }
+        }.toMap()
+
     private fun ejecutarDegradacionSecundario(
         login: String,
         causa: CausaDegradacion,
@@ -667,10 +717,7 @@ class MosaicoActivity : ComponentActivity() {
 
     private fun ejecutarDegradacionPorTirones() {
         val cantidadAntes = gestor.estado.value.todosLosRecuadros.size
-        val alturas = playersPorLogin.mapNotNull { (login, player) ->
-            alturaActualVideo(player)?.let { login to it }
-        }.toMap()
-        val resultado = gestor.degradarPorTirones(alturas)
+        val resultado = gestor.degradarPorTirones(alturasActualesPorLogin())
         Log.i(TAG_TIRONES, "Acción de degradación por tirones: $resultado")
         aplicarResultadoDegradacion(resultado, cantidadAntes, CausaDegradacion.Tirones)
     }
@@ -809,6 +856,7 @@ class MosaicoActivity : ComponentActivity() {
             reintentosRed.cancelar(login)
         }
         urlsPorLogin.remove(login)
+        principalesReintentados.remove(login)
         calidadAplicadaPorLogin.remove(login)
         detectorTirones.eliminarPlayer(login)
         val listener = listenersPorLogin.remove(login)
@@ -875,6 +923,7 @@ class MosaicoActivity : ComponentActivity() {
         // Menor que BUFFER_MAX_MS para que el adaptativo pueda subir de calidad con el búfer del mosaico.
         internal const val MIN_BUFFER_SUBIR_CALIDAD_MS = 4_000
         private const val DURACION_AVISO_DEGRADACION_MS = 5_000L
+        private const val ESPERA_REINTENTO_DECODIFICADOR_MS = 1_000L
 
         fun intent(
             context: Context,

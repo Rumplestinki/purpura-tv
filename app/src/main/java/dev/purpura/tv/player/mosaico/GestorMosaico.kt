@@ -16,6 +16,7 @@ class GestorMosaico(
     private val crearAvisoBajadaCalidad: (String) -> String = { nombre ->
         String.format(FORMATO_AVISO_BAJADA_CALIDAD, nombre)
     },
+    private val mensajeAvisoBajadaDemas: String = MENSAJE_AVISO_BAJADA_DEMAS,
 ) {
     private var calidadInicialAplicada: Boolean =
         calidadInicialSecundarios != CalidadSecundario.POR_DEFECTO
@@ -391,10 +392,7 @@ class GestorMosaico(
         alturasActualesPorLogin: Map<String, Int> = emptyMap(),
     ): ResultadoDegradacion {
         val estadoActual = _estado.value
-        val candidatosActivos = estadoActual.secundarios.filter { recuadro ->
-            recuadro.estado != EstadoRecuadro.Desconectado &&
-                recuadro.estado != EstadoRecuadro.Error
-        }
+        val candidatosActivos = estadoActual.secundarios.filterNot { it.estaCaido }
         if (candidatosActivos.isEmpty()) return ResultadoDegradacion.Ignorado
 
         val reducibles = candidatosActivos.filter { recuadro ->
@@ -514,6 +512,39 @@ class GestorMosaico(
             }
         }
         return resultado
+    }
+
+    /**
+     * Baja un escalón a cada secundario en marcha para dejarle sitio al principal, sin quitar
+     * ninguno. Devuelve los que cambiaron; los que ya van en lo más bajo se quedan igual.
+     */
+    fun bajarSecundariosUnEscalon(
+        alturasActualesPorLogin: Map<String, Int> = emptyMap(),
+    ): List<String> {
+        var bajados: List<String> = emptyList()
+        _estado.update { actual ->
+            val nuevasCalidades = actual.secundarios
+                .filterNot { it.estaCaido }
+                .mapNotNull { secundario ->
+                    CalidadSecundario.siguienteEscalonInferior(
+                        actual = secundario.calidadEfectiva,
+                        disponibles = secundario.calidadesDisponibles,
+                        alturaActualVideo = alturasActualesPorLogin[secundario.login],
+                    )?.let { secundario.login to it }
+                }
+                .toMap()
+            bajados = nuevasCalidades.keys.toList()
+            if (nuevasCalidades.isEmpty()) return@update actual
+            actual.copy(
+                secundarios = actual.secundarios.map { secundario ->
+                    secundario.copy(
+                        calidadSecundario = nuevasCalidades[secundario.login] ?: secundario.calidadSecundario,
+                    )
+                },
+                avisoDegradacion = mensajeAvisoBajadaDemas,
+            )
+        }
+        return bajados
     }
 
     fun limpiarAvisoDegradacion() {

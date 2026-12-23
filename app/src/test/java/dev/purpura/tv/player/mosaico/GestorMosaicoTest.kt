@@ -830,6 +830,42 @@ class GestorMosaicoTest {
     }
 
     @Test
+    fun bajarSecundariosUnEscalonNoQuitaANadieNiTocaAlPrincipalNiALosCaidos() {
+        val gestor = GestorMosaico(canales(4))
+        gestor.seleccionarCalidadSecundario("canal_2", CalidadSecundario.P720)
+        gestor.marcarDesconectado("canal_4")
+        val principalAntes = gestor.estado.value.principal
+
+        assertEquals(listOf("canal_2", "canal_3"), gestor.bajarSecundariosUnEscalon())
+
+        val estado = gestor.estado.value
+        assertEquals(principalAntes, estado.principal)
+        assertEquals(
+            listOf(CalidadSecundario.P480, CalidadSecundario.P360, CalidadSecundario.P480),
+            estado.secundarios.map { it.calidadSecundario },
+        )
+        assertEquals(MENSAJE_AVISO_BAJADA_DEMAS, estado.avisoDegradacion)
+
+        // Cuando todos van en lo más bajo no cambia nada ni sale otro aviso
+        assertEquals(listOf("canal_2"), gestor.bajarSecundariosUnEscalon())
+        gestor.limpiarAvisoDegradacion()
+        assertEquals(emptyList<String>(), gestor.bajarSecundariosUnEscalon())
+        assertEquals(3, gestor.estado.value.secundarios.size)
+        assertNull(gestor.estado.value.avisoDegradacion)
+    }
+
+    @Test
+    fun soloSePuedeReintentarUnRecuadroDesconectadoOEnError() {
+        val base = requireNotNull(GestorMosaico(canales(2)).estado.value.principal)
+
+        assertTrue(base.copy(estado = EstadoRecuadro.Desconectado).estaCaido)
+        assertTrue(base.copy(estado = EstadoRecuadro.Error).estaCaido)
+        for (estado in listOf(EstadoRecuadro.Cargando, EstadoRecuadro.Buffering, EstadoRecuadro.Reproduciendo)) {
+            assertFalse(base.copy(estado = estado).estaCaido)
+        }
+    }
+
+    @Test
     fun degradarPorTironesNuncaDegradaNiQuitaAlPrincipal() {
         val gestor = GestorMosaico(canales(2), calidadInicialSecundarios = CalidadSecundario.P360)
         gestor.actualizarEstadoRecuadro("canal_1", EstadoRecuadro.Reproduciendo)

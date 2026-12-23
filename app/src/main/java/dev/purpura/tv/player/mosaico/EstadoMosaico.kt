@@ -12,6 +12,8 @@ const val MENSAJE_AVISO_DEGRADACION =
     "Este dispositivo no puede reproducir tantos directos; quitamos uno"
 const val FORMATO_AVISO_BAJADA_CALIDAD =
     "Bajamos la calidad de %s para que no se trabe"
+const val MENSAJE_AVISO_BAJADA_DEMAS =
+    "Bajamos la calidad de los demás para que no se trabe"
 
 /** Con el chat abierto, los demás van abajo para no dejar al principal muy chico. */
 val POSICION_CON_CHAT_POR_DEFECTO = PosicionSecundarios.Abajo
@@ -149,6 +151,10 @@ data class RecuadroMosaico(
 
     val nombreVisible: String
         get() = canal.nombreVisible
+
+    /** Sin video ni reintentos en marcha: solo vuelve si alguien lo reintenta. */
+    val estaCaido: Boolean
+        get() = estado == EstadoRecuadro.Desconectado || estado == EstadoRecuadro.Error
 
     val volumen: Float
         get() = if (tieneSonido) 1f else 0f

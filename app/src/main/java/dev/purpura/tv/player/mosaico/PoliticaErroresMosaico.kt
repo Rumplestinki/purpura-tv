@@ -1,14 +1,19 @@
 package dev.purpura.tv.player.mosaico
 
+import dev.purpura.tv.player.RETRASOS_RECUPERACION_RED_MS
+import dev.purpura.tv.player.TIEMPO_ESTABILIDAD_RECUPERACION_MS
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-val RETRASOS_REINTENTO_RED_MS: List<Long> = listOf(5_000L, 15_000L, 30_000L)
+/** Separación entre recuadros para que, si caen todos a la vez, no pidan todos en el mismo instante. */
+const val DESFASE_REINTENTO_POR_RECUADRO_MS: Long = 400L
 
 enum class CategoriaErrorReproduccion {
     Decodificador,
@@ -36,7 +41,7 @@ fun debeAprenderLimitePorFallo(causa: CausaDegradacion): Boolean = when (causa) 
 }
 
 class ControladorReintentosRed(
-    private val retrasosMs: List<Long> = RETRASOS_REINTENTO_RED_MS,
+    private val retrasosMs: List<Long> = RETRASOS_RECUPERACION_RED_MS,
 ) {
     private val intentosPorLogin = mutableMapOf<String, Int>()
 
@@ -62,17 +67,25 @@ class ControladorReintentosRed(
     }
 }
 
+/**
+ * Reintentos de red de cada recuadro, con las mismas esperas que el reproductor normal. El
+ * contador solo vuelve a cero tras un rato listo, para no insistir cada segundo en un directo
+ * que arranca y se cae.
+ */
 class EjecutorReintentosRed(
     private val scope: CoroutineScope,
     private val resolvedor: StreamResolver,
     private val gestor: GestorMosaico,
     private val onUrlDisponible: (login: String, urlMaestra: String) -> Unit,
     private val onEvento: (String) -> Unit = {},
-    private val retrasosMs: List<Long> = RETRASOS_REINTENTO_RED_MS,
+    retrasosMs: List<Long> = RETRASOS_RECUPERACION_RED_MS,
+    private val desfasePorRecuadroMs: Long = DESFASE_REINTENTO_POR_RECUADRO_MS,
+    private val ahoraMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val esperar: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val controlador = ControladorReintentosRed(retrasosMs)
     private val trabajosPorLogin = mutableMapOf<String, Job>()
+    private val listoDesdeMsPorLogin = mutableMapOf<String, Long>()
 
     fun intentosRealizados(login: String): Int = controlador.intentosRealizados(login)
 
@@ -80,6 +93,7 @@ class EjecutorReintentosRed(
 
     fun programarReintento(login: String): Boolean {
         if (trabajosPorLogin[login]?.isActive == true) return true
+        reiniciarContadorSiFueEstable(login)
         val retrasoMs = controlador.siguienteRetrasoMs(login)
         if (retrasoMs == null) {
             controlador.cancelar(login)
@@ -89,50 +103,84 @@ class EjecutorReintentosRed(
         }
 
         val intento = controlador.intentosRealizados(login)
-        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Cargando)
         onEvento("Reintento de red #$intento para $login en ${retrasoMs / 1_000}s")
-
-        trabajosPorLogin[login] = scope.launch {
-            esperar(retrasoMs)
-            trabajosPorLogin.remove(login)
-            if (gestor.estado.value.buscarPorLogin(login) == null) {
-                controlador.cancelar(login)
-                return@launch
-            }
-            when (val resultado = resolvedor.resolver(OrigenStream.Directo(login))) {
-                is ResultadoStream.Disponible -> {
-                    onUrlDisponible(login, resultado.urlMaestra)
-                }
-
-                ResultadoStream.Desconectado,
-                ResultadoStream.NoEncontrado,
-                -> {
-                    controlador.cancelar(login)
-                    gestor.marcarDesconectado(login)
-                    onEvento("Reintento de $login indicó Desconectado sin quitar recuadro")
-                }
-
-                ResultadoStream.Restringido -> {
-                    controlador.cancelar(login)
-                    gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
-                    onEvento("Reintento de $login restringido; estado final Error")
-                }
-
-                is ResultadoStream.Error -> {
-                    programarReintento(login)
-                }
-            }
-        }
+        lanzarReintento(login, retrasoMs + desfaseDe(login))
         return true
     }
 
+    /** Reintento pedido por la persona: sin espera y con los intentos a cero. */
+    fun reintentarAhora(login: String) {
+        cancelar(login)
+        onEvento("Reintento manual de $login")
+        lanzarReintento(login, esperaMs = 0L)
+    }
+
+    /** El directo volvió a estar listo: anula lo pendiente y empieza a contar su estabilidad. */
     fun registrarRecuperacion(login: String) {
         trabajosPorLogin.remove(login)?.cancel()
-        controlador.registrarRecuperacion(login)
+        listoDesdeMsPorLogin.getOrPut(login, ahoraMs)
+    }
+
+    private fun reiniciarContadorSiFueEstable(login: String) {
+        val listoDesdeMs = listoDesdeMsPorLogin.remove(login) ?: return
+        if (ahoraMs() - listoDesdeMs >= TIEMPO_ESTABILIDAD_RECUPERACION_MS) {
+            controlador.registrarRecuperacion(login)
+        }
+    }
+
+    private fun desfaseDe(login: String): Long {
+        val posicion = gestor.estado.value.todosLosRecuadros.indexOfFirst { it.login == login }
+        return posicion.coerceAtLeast(0) * desfasePorRecuadroMs
+    }
+
+    private fun lanzarReintento(login: String, esperaMs: Long) {
+        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Cargando)
+        // Se guarda antes de arrancar y hasta tener respuesta, para poder cancelarlo también
+        // mientras pide la URL.
+        val trabajo = scope.launch(start = CoroutineStart.LAZY) {
+            if (esperaMs > 0L) esperar(esperaMs)
+            val resultado = if (gestor.estado.value.buscarPorLogin(login) != null) {
+                resolvedor.resolver(OrigenStream.Directo(login))
+            } else {
+                null
+            }
+            ensureActive()
+            trabajosPorLogin.remove(login)
+            if (resultado == null) {
+                controlador.cancelar(login)
+            } else {
+                aplicarResultado(login, resultado)
+            }
+        }
+        trabajosPorLogin[login] = trabajo
+        trabajo.start()
+    }
+
+    private fun aplicarResultado(login: String, resultado: ResultadoStream) {
+        when (resultado) {
+            is ResultadoStream.Disponible -> onUrlDisponible(login, resultado.urlMaestra)
+
+            ResultadoStream.Desconectado,
+            ResultadoStream.NoEncontrado,
+            -> {
+                controlador.cancelar(login)
+                gestor.marcarDesconectado(login)
+                onEvento("Reintento de $login indicó Desconectado sin quitar recuadro")
+            }
+
+            ResultadoStream.Restringido -> {
+                controlador.cancelar(login)
+                gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
+                onEvento("Reintento de $login restringido; estado final Error")
+            }
+
+            is ResultadoStream.Error -> programarReintento(login)
+        }
     }
 
     fun cancelar(login: String) {
         trabajosPorLogin.remove(login)?.cancel()
+        listoDesdeMsPorLogin.remove(login)
         controlador.cancelar(login)
     }
 
@@ -140,6 +188,7 @@ class EjecutorReintentosRed(
         val trabajos = trabajosPorLogin.values.toList()
         trabajosPorLogin.clear()
         trabajos.forEach { it.cancel() }
+        listoDesdeMsPorLogin.clear()
         controlador.cancelarTodos()
     }
 }

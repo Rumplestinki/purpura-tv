@@ -23,6 +23,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -82,6 +84,12 @@ private tailrec fun Context.buscarActividad(): Activity? = when (this) {
     else -> null
 }
 
+/** Guarda la sección por su nombre; si una versión nueva ya no la tiene, se empieza en Inicio. */
+internal val SaverDestino: Saver<Destino, String> = Saver(
+    save = { it.name },
+    restore = { nombre -> Destino.entries.firstOrNull { it.name == nombre } },
+)
+
 /**
  * Ajustes pide su propio foco al abrirse. Repetirlo cuando ya lo tiene no pasa por su `onEnter` y
  * Compose elige el primer botón de la pantalla: «Cerrar sesión».
@@ -103,8 +111,9 @@ fun AppPurpura(
     )
     val versionDisponible by app.buscadorActualizaciones.disponible.collectAsState()
     val hayActualizacion = versionDisponible != null
-    val estadoNavegacion = remember { EstadoNavegacion() }
-    var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
+    // Sobrevive a que Android recree la pantalla o cierre el proceso en segundo plano.
+    var destinoActual by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf(Destino.Inicio) }
+    val estadoNavegacion = remember { EstadoNavegacion(destinoActual) }
     val focoEnMenuEstado = remember { mutableStateOf(false) }
     val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
     val salirPendiente = remember { mutableStateOf(false) }

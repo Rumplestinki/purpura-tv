@@ -139,6 +139,19 @@ class BuscadorActualizacionesTest {
     }
 
     @Test
+    fun apagarElAvisoSeNotaAlMomentoYSigueApagadoTrasReiniciar() = runTest {
+        val e = Escenario(respuesta = nueva)
+        e.buscador.buscar()
+        assertTrue(e.almacen.avisar.value)
+
+        e.almacen.guardarAvisar(false)
+
+        assertFalse(e.almacen.avisar.value)
+        assertNotNull(e.almacen.disponible.value)
+        assertFalse(AlmacenActualizacion(e.prefs, VersionApp(0, 2, 0)).avisar.value)
+    }
+
+    @Test
     fun elAvisoEstaActivadoPorDefecto() {
         assertTrue(Escenario().almacen.avisarActivado())
     }

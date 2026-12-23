@@ -3,6 +3,7 @@ package dev.purpura.tv.ui.siguiendo
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.modelo.Directo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,6 +160,80 @@ class SiguiendoViewModelTest {
         assertEquals(primeraCarga, viewModel.estado.value)
 
         viewModel.establecerVisible(false)
+    }
+
+    @Test
+    fun alVolverTrasHorasRecargaYaSinEsperarAlIntervaloNiMostrarCargando() = runTest(testDispatcher) {
+        val vieja = EstadoSiguiendo.Listo(enVivo = listOf(directo("terminado", 10)), recomendados = emptyList())
+        val nueva = EstadoSiguiendo.Listo(enVivo = listOf(directo("actual", 20)), recomendados = emptyList())
+        val respuesta = CompletableDeferred<EstadoSiguiendo>()
+        var llamadas = 0
+        val viewModel = SiguiendoViewModel(
+            estadoSesion = MutableStateFlow(EstadoSesion.Conectado(login = "usuario", userId = "77")),
+            cargarDirectos = {
+                llamadas++
+                if (llamadas == 1) vieja else respuesta.await()
+            },
+        )
+        viewModel.establecerVisible(true)
+        runCurrent()
+        viewModel.establecerVisible(false)
+        advanceTimeBy(3L * 60L * 60L * 1_000L)
+
+        viewModel.establecerVisible(true)
+        viewModel.alAbrirPantalla()
+        runCurrent()
+        assertEquals(2, llamadas)
+        assertEquals(vieja, viewModel.estado.value)
+
+        respuesta.complete(nueva)
+        runCurrent()
+        assertEquals(nueva, viewModel.estado.value)
+        viewModel.establecerVisible(false)
+    }
+
+    @Test
+    fun volverSinRedNoBorraLaListaAunqueParezcaSesionCaducada() = runTest(testDispatcher) {
+        val lista = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_1", 10)), recomendados = emptyList())
+        var llamadas = 0
+        val viewModel = SiguiendoViewModel(
+            estadoSesion = MutableStateFlow(EstadoSesion.Conectado(login = "usuario", userId = "77")),
+            cargarDirectos = {
+                llamadas++
+                if (llamadas == 1) lista else EstadoSiguiendo.SesionCaducada
+            },
+        )
+        runCurrent()
+
+        viewModel.alAbrirPantalla()
+        runCurrent()
+
+        assertEquals(2, llamadas)
+        assertEquals(lista, viewModel.estado.value)
+    }
+
+    @Test
+    fun unaRecargaAMediasNoQuitaCanalesDeUnaListaCompleta() = runTest(testDispatcher) {
+        val completa = EstadoSiguiendo.Listo(
+            enVivo = listOf(directo("canal_1", 20), directo("canal_2", 10)),
+            recomendados = emptyList(),
+        )
+        val aMedias = completa.copy(enVivo = completa.enVivo.take(1), completo = false)
+        val respuestas = ArrayDeque(listOf(aMedias, completa, aMedias))
+        val viewModel = SiguiendoViewModel(
+            estadoSesion = MutableStateFlow(EstadoSesion.Conectado(login = "usuario", userId = "77")),
+            cargarDirectos = { respuestas.removeFirst() },
+        )
+        runCurrent()
+        assertEquals(aMedias, viewModel.estado.value)
+
+        viewModel.alAbrirPantalla()
+        runCurrent()
+        assertEquals(completa, viewModel.estado.value)
+
+        viewModel.alAbrirPantalla()
+        runCurrent()
+        assertEquals(completa, viewModel.estado.value)
     }
 
     private fun directo(login: String, espectadores: Int) = Directo(

@@ -77,7 +77,7 @@ class RepositorioDirectos internal constructor(
             ConsultaInicial.SinRed -> EstadoSiguiendo.Error(mensajeErrorGenerico)
             is ConsultaInicial.Resultado -> when (val seguidos = consulta.seguidos) {
                 is ResultadoHelix.Ok -> {
-                    val (enVivo, bloqueCache) = completarYPublicarSeguidos(
+                    val (enVivo, completo, bloqueCache) = completarYPublicarSeguidos(
                         token = consulta.tokenEnUso,
                         userId = consulta.userId,
                         primeraPagina = seguidos.datos,
@@ -96,6 +96,7 @@ class RepositorioDirectos internal constructor(
                     EstadoSiguiendo.Listo(
                         enVivo = enVivo,
                         recomendados = recomendados,
+                        completo = completo,
                     )
                 }
 
@@ -181,21 +182,23 @@ class RepositorioDirectos internal constructor(
         token: String,
         userId: String,
         primeraPagina: PaginaDirectos,
-    ): Pair<List<Directo>, Long> {
+    ): SeguidosCargados {
         val ahora = ahoraMs()
         val bloqueCache = calcularBloqueCacheMiniatura(ahora)
-        val todosSeguidos = primeraPagina.directos +
-            cargarPaginasRestantes(token, userId, primeraPagina.cursorSiguiente)
-        val enVivo = todosSeguidos
+        val (restantes, completo) = cargarPaginasRestantes(token, userId, primeraPagina.cursorSiguiente)
+        val enVivo = (primeraPagina.directos + restantes)
             .sortedByDescending { it.espectadores }
             .distinctBy { it.login.lowercase() }
             .map { it.conCacheMiniatura(bloqueCache) }
-        _ultimosSeguidos.value = InstantaneaSeguidos(
-            userId = userId,
-            enVivo = enVivo,
-            tomadaEnMs = ahora,
-        )
-        return enVivo to bloqueCache
+        // A medias no se publica: con la siguiente saldrían avisos de directos que ya estaban.
+        if (completo) {
+            _ultimosSeguidos.value = InstantaneaSeguidos(
+                userId = userId,
+                enVivo = enVivo,
+                tomadaEnMs = ahora,
+            )
+        }
+        return SeguidosCargados(enVivo, completo, bloqueCache)
     }
 
     private sealed interface ConsultaInicial {
@@ -210,24 +213,24 @@ class RepositorioDirectos internal constructor(
         ) : ConsultaInicial
     }
 
-    /** Pide las páginas tras la primera (máx. [MAX_PAGINAS_SEGUIDOS] en total); un fallo corta y conserva lo ya cargado. */
+    /** Pide las páginas tras la primera (máx. [MAX_PAGINAS_SEGUIDOS] en total); un fallo corta, conserva lo ya cargado y lo marca incompleto. */
     private suspend fun cargarPaginasRestantes(
         token: String,
         userId: String,
         cursorInicial: String?,
-    ): List<Directo> {
+    ): PaginasRestantes {
         val extra = mutableListOf<Directo>()
         val cursoresVistos = mutableSetOf<String>()
         var cursor = cursorInicial
         var paginas = 1
         while (!cursor.isNullOrBlank() && paginas < MAX_PAGINAS_SEGUIDOS && cursoresVistos.add(cursor)) {
             val pagina = (fuenteHelix.directosSeguidos(token, userId, cursor) as? ResultadoHelix.Ok)
-                ?.datos ?: break
+                ?.datos ?: return PaginasRestantes(extra, completo = false)
             extra += pagina.directos
             cursor = pagina.cursorSiguiente
             paginas++
         }
-        return extra
+        return PaginasRestantes(extra, completo = true)
     }
 
     private suspend fun consultarEnParalelo(
@@ -245,6 +248,14 @@ class RepositorioDirectos internal constructor(
         val urlConParam = if ("?t=" in url || "&t=" in url) url else "$url${separador}t=$bloqueCache"
         return copy(miniaturaUrl = urlConParam)
     }
+
+    private data class SeguidosCargados(
+        val enVivo: List<Directo>,
+        val completo: Boolean,
+        val bloqueCache: Long,
+    )
+
+    private data class PaginasRestantes(val directos: List<Directo>, val completo: Boolean)
 
     companion object {
         const val MAX_PAGINAS_SEGUIDOS = 5

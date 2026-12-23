@@ -23,6 +23,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -82,6 +84,22 @@ private tailrec fun Context.buscarActividad(): Activity? = when (this) {
     else -> null
 }
 
+/** Guarda la sección por su nombre; si una versión nueva ya no la tiene, se empieza en Inicio. */
+internal val SaverDestino: Saver<Destino, String> = Saver(
+    save = { it.name },
+    restore = { nombre -> Destino.entries.firstOrNull { it.name == nombre } },
+)
+
+/**
+ * Ajustes pide su propio foco al abrirse. Repetirlo cuando ya lo tiene no pasa por su `onEnter` y
+ * Compose elige el primer botón de la pantalla: «Cerrar sesión».
+ */
+internal fun debePedirFocoContenido(destino: Destino, contenidoTieneFoco: Boolean): Boolean =
+    destino != Destino.Ajustes || !contenidoTieneFoco
+
+/** El punto del menú es un aviso: con los avisos apagados no sale, aunque haya versión nueva. */
+internal fun mostrarPuntoActualizacion(hayVersion: Boolean, avisar: Boolean): Boolean = hayVersion && avisar
+
 @Composable
 fun AppPurpura(
     modifier: Modifier = Modifier,
@@ -95,9 +113,11 @@ fun AppPurpura(
         ),
     )
     val versionDisponible by app.buscadorActualizaciones.disponible.collectAsState()
-    val hayActualizacion = versionDisponible != null
-    val estadoNavegacion = remember { EstadoNavegacion() }
-    var destinoActual by remember { mutableStateOf(estadoNavegacion.destinoActual) }
+    val avisarVersiones by app.almacenActualizacion.avisar.collectAsState()
+    val hayActualizacion = mostrarPuntoActualizacion(versionDisponible != null, avisarVersiones)
+    // Sobrevive a que Android recree la pantalla o cierre el proceso en segundo plano.
+    var destinoActual by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf(Destino.Inicio) }
+    val estadoNavegacion = remember { EstadoNavegacion(destinoActual) }
     val focoEnMenuEstado = remember { mutableStateOf(false) }
     val leerFocoEnMenu: () -> Boolean = remember(focoEnMenuEstado) { { focoEnMenuEstado.value } }
     val salirPendiente = remember { mutableStateOf(false) }
@@ -147,6 +167,8 @@ fun AppPurpura(
             focoContenidoInicial.requestFocus()
         }
     }
+    // Una marca por contenido: al cambiar de sección, el nuevo empieza sin foco.
+    val contenidoTieneFoco = remember(destinoActual, seleccionMosaicoAbierta) { booleanArrayOf(false) }
     val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
     var ultimaSolicitudFocoAplicada by remember { mutableIntStateOf(-1) }
 
@@ -156,10 +178,17 @@ fun AppPurpura(
         withFrameNanos { }
         val restaurar = restaurarAlSolicitar[0]
         restaurarAlSolicitar[0] = false
+        if (!debePedirFocoContenido(destinoActual, contenidoTieneFoco[0])) {
+            ultimaSolicitudFocoAplicada = solicitudFocoContenido
+            return@LaunchedEffect
+        }
         val restaurado = restaurar && runCatching { restaurador.restaurar() }.getOrDefault(false)
         if (!restaurado && !runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
             withFrameNanos { }
-            runCatching { focoContenidoInicial.requestFocus() }
+            // Si el elemento inicial está fuera de pantalla, vale cualquiera: nunca quedarse sin foco.
+            if (!runCatching { focoContenidoInicial.requestFocus() }.getOrDefault(false)) {
+                runCatching { focoGrupoContenido.requestFocus() }
+            }
         }
         ultimaSolicitudFocoAplicada = solicitudFocoContenido
     }
@@ -181,6 +210,8 @@ fun AppPurpura(
         // Margen para que la pantalla pida su propio foco antes de recuperarlo desde aquí.
         delay(PAUSA_RECUPERAR_FOCO_MS)
         if (debeRecuperarFocoTrasRechazo(algoEnfocado, salirPendiente.value, ventanaEnfocada)) {
+            // Suele ser porque terminó el directo enfocado: se va a la tarjeta que ocupa su sitio.
+            restaurarAlSolicitar[0] = true
             solicitudFocoContenido++
         }
     }
@@ -268,6 +299,7 @@ fun AppPurpura(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = dimensiones.anchoMenuCerrado)
+                        .onFocusChanged { contenidoTieneFoco[0] = it.hasFocus }
                         .focusRequester(focoGrupoContenido)
                         .focusProperties {
                             onEnter = {
@@ -341,6 +373,7 @@ fun AppPurpura(
                                 PantallaSiguiendo(
                                     viewModel = siguiendoViewModel,
                                     focoInicial = focoContenidoInicial,
+                                    focoEnMenu = leerFocoEnMenuPantallas,
                                     onClickDirecto = { directo ->
                                         context.startActivity(ReproductorActivity.intent(context, directo.login))
                                     },

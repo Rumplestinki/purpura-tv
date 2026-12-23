@@ -10,5 +10,7 @@ sealed interface EstadoSiguiendo {
     data class Listo(
         val enVivo: List<Directo>,
         val recomendados: List<Directo>,
+        /** `false` si falló alguna página: faltan seguidos que siguen en directo. */
+        val completo: Boolean = true,
     ) : EstadoSiguiendo
 }

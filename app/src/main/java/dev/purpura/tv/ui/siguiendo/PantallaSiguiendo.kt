@@ -26,7 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -54,6 +54,9 @@ import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.RegistrarFilaFoco
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.explorar.PeticionFoco
+import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
+import dev.purpura.tv.ui.explorar.decidirPeticionFocoAlCambiarEstado
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
@@ -70,6 +73,7 @@ fun PantallaSiguiendo(
     viewModel: SiguiendoViewModel,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
     onClickDirecto: (Directo) -> Unit = {},
     onMantenerDirecto: ((Directo) -> Unit)? = null,
     onAbrirMosaico: () -> Unit = {},
@@ -80,14 +84,15 @@ fun PantallaSiguiendo(
     val estado by viewModel.estado.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(viewModel) {
-        viewModel.alAbrirPantalla()
-    }
-
     DisposableEffect(lifecycleOwner, viewModel) {
         val observador = LifecycleEventObserver { _, evento ->
             when (evento) {
-                Lifecycle.Event.ON_START -> viewModel.establecerVisible(true)
+                // También al volver del reproductor o del reposo: la lista puede ser de hace horas.
+                Lifecycle.Event.ON_START -> {
+                    viewModel.establecerVisible(true)
+                    viewModel.alAbrirPantalla()
+                }
+
                 Lifecycle.Event.ON_STOP -> viewModel.establecerVisible(false)
                 else -> Unit
             }
@@ -105,6 +110,7 @@ fun PantallaSiguiendo(
         estado = estado,
         modifier = modifier,
         focoInicial = focoInicial,
+        focoEnMenu = focoEnMenu,
         onClickDirecto = onClickDirecto,
         onMantenerDirecto = onMantenerDirecto,
         onAbrirMosaico = onAbrirMosaico,
@@ -120,6 +126,7 @@ fun PantallaSiguiendo(
     estado: EstadoSiguiendo,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
     onClickDirecto: (Directo) -> Unit = {},
     onMantenerDirecto: ((Directo) -> Unit)? = null,
     onAbrirMosaico: () -> Unit = {},
@@ -140,17 +147,20 @@ fun PantallaSiguiendo(
         }
     }
 
+    val focoEnMenuAlCambiarEstado = remember(claveEstado) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
     var claveAnterior by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        if (previa != null && previa != claveEstado && claveEstado != "cargando" && !enfocarBotonMosaico) {
-            withFrameNanos { }
-            if (runCatching { focoInicial.requestFocus() }.isFailure) {
-                withFrameNanos { }
-                runCatching { focoInicial.requestFocus() }
-            }
-        }
+        val peticion = decidirPeticionFocoAlCambiarEstado(
+            claveAnterior = previa,
+            claveNueva = claveEstado,
+            focoEnMenu = focoEnMenuAlCambiarEstado,
+            restaurandoFoco = enfocarBotonMosaico,
+        )
+        aplicarPeticionFoco(peticion, focoInicial)
     }
 
     when (estado) {
@@ -284,11 +294,7 @@ private fun ContenidoSiguiendo(
 
     LaunchedEffect(enfocarBotonMosaico, enVivo.isNotEmpty(), contadorReanudacion) {
         if (enfocarBotonMosaico && enVivo.isNotEmpty()) {
-            withFrameNanos { }
-            if (runCatching { focoBotonMosaico.requestFocus() }.isFailure) {
-                withFrameNanos { }
-                runCatching { focoBotonMosaico.requestFocus() }
-            }
+            aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoBotonMosaico)
         }
     }
 

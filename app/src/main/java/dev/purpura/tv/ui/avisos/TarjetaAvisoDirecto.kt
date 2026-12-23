@@ -67,10 +67,12 @@ private val DESPLAZAMIENTO_ENTRADA = 20.dp
 private val FORMA_TARJETA = RoundedCornerShape(12.dp)
 private val FORMA_MINIATURA = RoundedCornerShape(8.dp)
 
+/** Con [mostrarAyuda] en `false` la tarjeta solo informa: no enseña la pista de OK. */
 @Composable
 fun TarjetaAvisoDirecto(
     aviso: AvisoDirecto?,
     modifier: Modifier = Modifier,
+    mostrarAyuda: Boolean = true,
 ) {
     val enPreview = LocalInspectionMode.current
     var avisoMostrado by remember { mutableStateOf(aviso) }
@@ -137,7 +139,6 @@ fun TarjetaAvisoDirecto(
         }
     }
 
-    val textoAyuda = stringResource(id = R.string.aviso_directo_ayuda_ok)
     val urlMiniatura = actual.directo.miniaturaUrl?.takeIf { it.isNotBlank() }
     val iniciales = remember(actual.directo.nombreVisible) {
         obtenerIniciales(actual.directo.nombreVisible)
@@ -232,19 +233,30 @@ fun TarjetaAvisoDirecto(
                     )
                 }
 
-                Text(
-                    text = textoAyuda,
-                    color = AcentoPurpuraClaro,
-                    fontSize = (12f * escala).coerceIn(10f, 15f).sp,
-                    lineHeight = (15f * escala).coerceIn(13f, 18f).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (mostrarAyuda) {
+                    Text(
+                        text = stringResource(id = R.string.aviso_directo_ayuda_ok),
+                        color = AcentoPurpuraClaro,
+                        fontSize = (12f * escala).coerceIn(10f, 15f).sp,
+                        lineHeight = (15f * escala).coerceIn(13f, 18f).sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
+
+private fun directoDePrueba(nombre: String, titulo: String) = Directo(
+    login = nombre.lowercase(),
+    nombreVisible = nombre,
+    titulo = titulo,
+    categoria = "Just Chatting",
+    espectadores = 4_200,
+    miniaturaUrl = null,
+)
 
 @Preview(
     name = "Aviso de un canal",
@@ -259,15 +271,7 @@ private fun PreviewTarjetaAvisoDirectoUnCanal() {
         ProveedorDimensionesPantalla {
             TarjetaAvisoDirecto(
                 aviso = AvisoDirecto(
-                    directo = Directo(
-                        login = "midudev",
-                        nombreVisible = "midudev",
-                        titulo = "Programando en vivo novedades de Kotlin y Android TV",
-                        categoria = "Desarrollo de software",
-                        espectadores = 4_200,
-                        miniaturaUrl = null,
-                    ),
-                    otros = 0,
+                    listOf(directoDePrueba("midudev", "Programando novedades de Kotlin y Android TV")),
                 ),
             )
         }
@@ -287,15 +291,9 @@ private fun PreviewTarjetaAvisoDirectoVariosCanales() {
         ProveedorDimensionesPantalla {
             TarjetaAvisoDirecto(
                 aviso = AvisoDirecto(
-                    directo = Directo(
-                        login = "ibai",
-                        nombreVisible = "Ibai",
-                        titulo = "Charlando antes del evento de esta noche",
-                        categoria = "Just Chatting",
-                        espectadores = 48_500,
-                        miniaturaUrl = null,
-                    ),
-                    otros = 3,
+                    listOf("Ibai", "midudev", "Rubius", "IlloJuan").map { nombre ->
+                        directoDePrueba(nombre, "Charlando antes del evento de esta noche")
+                    },
                 ),
             )
         }

@@ -12,17 +12,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.player.ClienteHttp
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import dev.purpura.tv.player.stream.StreamResolver
+import dev.purpura.tv.ui.avisos.AnfitrionAvisos
+import dev.purpura.tv.ui.avisos.AvisoEnMosaico
 import dev.purpura.tv.ui.mosaico.PantallaMosaico
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -36,7 +42,13 @@ class MosaicoActivity : ComponentActivity() {
         PreferenciasMosaico(this)
     }
 
-    private lateinit var gestor: GestorMosaico
+    // Estado de Compose: al llegar otro Intent la pantalla tiene que pasar a pintar el gestor nuevo.
+    private var gestorActual by mutableStateOf<GestorMosaico?>(null)
+    private var gestor: GestorMosaico
+        get() = checkNotNull(gestorActual) { "El gestor se crea en onCreate" }
+        set(nuevo) {
+            gestorActual = nuevo
+        }
     private val detectorTirones = DetectorTirones(ahoraInicialMs = SystemClock.elapsedRealtime())
     private val detectorDobleOk = DetectorDobleOk()
     private val estabilidad: EstabilidadMosaico by lazy {
@@ -81,6 +93,7 @@ class MosaicoActivity : ComponentActivity() {
     private var maxRecomendado by mutableIntStateOf(
         CapacidadDispositivo.estimacionEnMemoria()?.maxDirectos ?: MAX_DIRECTOS_MOSAICO,
     )
+    private lateinit var anfitrionAvisos: AnfitrionAvisos
     private lateinit var etiquetas: EtiquetasMosaicoActividad
     private var trabajoObservarMenu: Job? = null
 
@@ -90,34 +103,49 @@ class MosaicoActivity : ComponentActivity() {
         players.estrenarReintentosRed()
         etiquetas = EtiquetasMosaicoActividad(lifecycleScope)
         etiquetas.mostrarYReiniciar()
+        anfitrionAvisos = AnfitrionAvisos(
+            avisos = (application as? PurpuraApp)?.vigilanteDirectos?.avisos ?: emptyFlow(),
+            alcance = lifecycleScope,
+            canalesEnPantalla = { gestor.estado.value.todosLosRecuadros.map { it.login } },
+            panelAbierto = { gestor.estado.value.hayMenuAbierto },
+        )
+        lifecycle.addObserver(anfitrionAvisos)
         observarMenuAbierto()
 
         setContent {
             PurpuraTvTheme {
-                val estado by gestor.estado.collectAsState()
-                PantallaMosaico(
-                    estado = estado,
-                    playersPorLogin = players.playersPorLogin,
-                    etiquetasVisibles = { etiquetas.visibles },
-                    maxRecomendado = maxRecomendado,
-                    onOkCorto = ::alPulsarOk,
-                    onIntercambiarConPrincipal = ::intercambiarConPrincipal,
-                    onQuitar = ::quitarDirecto,
-                    onReintentar = ::reintentarRecuadro,
-                    onAbrirMenuOpciones = ::abrirMenuOpciones,
-                    onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
-                    onAbrirPanelAgregar = ::abrirPanelAgregar,
-                    onCerrarPanelAgregar = ::cerrarPanelAgregar,
-                    onAgregarDirecto = ::agregarDirecto,
-                    onAlternarSonido = ::alternarSonido,
-                    onSiguientePosicion = ::rotarPosicionSecundarios,
-                    onAlternarChat = ::alternarChat,
-                    onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
-                    onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
-                    onSeleccionarCalidadPrincipal = ::seleccionarCalidadPrincipal,
-                    onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
-                    onCerrar = ::finish,
-                )
+                // Con otro gestor la pantalla empieza de cero, también el foco.
+                key(gestor) {
+                    val estado by gestor.estado.collectAsState()
+                    PantallaMosaico(
+                        estado = estado,
+                        playersPorLogin = players.playersPorLogin,
+                        etiquetasVisibles = { etiquetas.visibles },
+                        maxRecomendado = maxRecomendado,
+                        onOkCorto = ::alPulsarOk,
+                        onIntercambiarConPrincipal = ::intercambiarConPrincipal,
+                        onQuitar = ::quitarDirecto,
+                        onReintentar = ::reintentarRecuadro,
+                        onAbrirMenuOpciones = ::abrirMenuOpciones,
+                        onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
+                        onAbrirPanelAgregar = ::abrirPanelAgregar,
+                        onCerrarPanelAgregar = ::cerrarPanelAgregar,
+                        onAgregarDirecto = ::agregarDirecto,
+                        onAlternarSonido = ::alternarSonido,
+                        onSiguientePosicion = ::rotarPosicionSecundarios,
+                        onAlternarChat = ::alternarChat,
+                        onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
+                        onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
+                        onSeleccionarCalidadPrincipal = ::seleccionarCalidadPrincipal,
+                        onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
+                        onCerrar = ::finish,
+                    )
+                    AvisoEnMosaico(
+                        anfitrion = anfitrionAvisos,
+                        chatVisible = estado.chatVisible && estado.canalChat != null,
+                        avisoCalidadVisible = estado.avisoDegradacion != null,
+                    )
+                }
             }
         }
     }
@@ -138,6 +166,7 @@ class MosaicoActivity : ComponentActivity() {
                 .collect { abierto ->
                     detectorDobleOk.reiniciar()
                     etiquetas.alCambiarMenu(abierto)
+                    anfitrionAvisos.alCambiarPanel()
                 }
         }
     }
@@ -145,8 +174,7 @@ class MosaicoActivity : ComponentActivity() {
     /** Canales actuales (el principal primero) para no revivir los quitados si Android recrea la actividad. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (!::gestor.isInitialized) return
-        val recuadros = gestor.estado.value.todosLosRecuadros
+        val recuadros = (gestorActual ?: return).estado.value.todosLosRecuadros
         outState.putStringArrayList(EXTRA_LOGINS, ArrayList(recuadros.map { it.login }))
         outState.putStringArrayList(EXTRA_NOMBRES, ArrayList(recuadros.map { it.nombreVisible }))
     }
@@ -211,6 +239,8 @@ class MosaicoActivity : ComponentActivity() {
 
     private fun iniciarTodosLosPlayers() {
         liberarTodosLosPlayers()
+        // Si llega otro Intent este trabajo se cancela; aun así, solo toca el gestor con el que empezó.
+        val gestor = gestor
         trabajoInicioPlayers = lifecycleScope.launch {
             val recomendacion = CapacidadDispositivo.obtenerRecomendacionFinal(
                 context = this@MosaicoActivity,
@@ -219,8 +249,10 @@ class MosaicoActivity : ComponentActivity() {
             maxRecomendado = recomendacion.maxDirectos
             gestor.aplicarCalidadInicialRecomendada(recomendacion.calidadInicial)
             detectorTirones.registrarInicio(SystemClock.elapsedRealtime())
+            // Los añadidos durante la espera ya tienen player: solo reciben la calidad recomendada.
+            players.reaplicarPuestos()
             val recuadros = gestor.estado.value.todosLosRecuadros
-            recuadros.forEach { recuadro ->
+            recuadrosSinPlayer(recuadros, players.playersPorLogin.keys).forEach { recuadro ->
                 gestor.actualizarEstadoRecuadro(recuadro.login, EstadoRecuadro.Cargando)
                 players.crearYResolver(recuadro)
             }
@@ -255,7 +287,7 @@ class MosaicoActivity : ComponentActivity() {
         detectorDobleOk.reiniciar()
         val recuadroNuevo = gestor.estado.value.buscarPorLogin(loginLimpio) ?: return
         detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
-        if (iniciado && players.playersPorLogin[recuadroNuevo.login] == null) {
+        if (iniciado) {
             players.crearYResolver(recuadroNuevo)
         }
         actualizarPantallaEncendida()

@@ -31,7 +31,6 @@ class AnfitrionAvisosTest {
         val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = {},
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -40,7 +39,7 @@ class AnfitrionAvisosTest {
         anfitrion.alIniciar()
         runCurrent()
 
-        val aviso = AvisoDirecto(directo = crearDirecto("midudev"), otros = 0)
+        val aviso = AvisoDirecto(listOf(crearDirecto("midudev")))
         flujoAvisos.emit(aviso)
         runCurrent()
         assertEquals(aviso, anfitrion.avisoVisible.value)
@@ -59,7 +58,6 @@ class AnfitrionAvisosTest {
         val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = {},
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -68,8 +66,8 @@ class AnfitrionAvisosTest {
         anfitrion.alIniciar()
         runCurrent()
 
-        val primero = AvisoDirecto(directo = crearDirecto("canal1"), otros = 0)
-        val segundo = AvisoDirecto(directo = crearDirecto("canal2"), otros = 1)
+        val primero = AvisoDirecto(listOf(crearDirecto("canal1")))
+        val segundo = AvisoDirecto(listOf(crearDirecto("canal2"), crearDirecto("canal3")))
 
         flujoAvisos.emit(primero)
         runCurrent()
@@ -100,7 +98,6 @@ class AnfitrionAvisosTest {
         val reenviados = mutableListOf<String>()
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = { abiertos += it },
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -109,7 +106,7 @@ class AnfitrionAvisosTest {
         anfitrion.alIniciar()
         runCurrent()
 
-        val aviso = AvisoDirecto(directo = crearDirecto("ibai"), otros = 0)
+        val aviso = AvisoDirecto(listOf(crearDirecto("ibai")))
         flujoAvisos.emit(aviso)
         runCurrent()
         assertEquals(aviso, anfitrion.avisoVisible.value)
@@ -162,7 +159,6 @@ class AnfitrionAvisosTest {
         val reenviados = mutableListOf<String>()
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = { abiertos += it },
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -172,7 +168,7 @@ class AnfitrionAvisosTest {
         runCurrent()
 
         val directo = crearDirecto("rubius")
-        flujoAvisos.emit(AvisoDirecto(directo = directo, otros = 0))
+        flujoAvisos.emit(AvisoDirecto(listOf(directo)))
         runCurrent()
 
         // Solo llega DOWN inicial (repeatCount = 0), sin repeticiones del mando
@@ -220,7 +216,6 @@ class AnfitrionAvisosTest {
         val reenviados = mutableListOf<String>()
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = {},
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -228,7 +223,7 @@ class AnfitrionAvisosTest {
 
         anfitrion.alIniciar()
         runCurrent()
-        flujoAvisos.emit(AvisoDirecto(directo = crearDirecto("illojuan"), otros = 0))
+        flujoAvisos.emit(AvisoDirecto(listOf(crearDirecto("illojuan"))))
         runCurrent()
 
         anfitrion.procesarEventoTecla(
@@ -258,35 +253,80 @@ class AnfitrionAvisosTest {
     }
 
     @Test
-    fun noRecogeAvisosAntesDeIniciarNiRespetaSiPuedeMostrarEsFalse() = runTest {
+    fun noRecogeAvisosAntesDeIniciar() = runTest {
         val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
-        var permitir = false
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { permitir },
-            onAbrir = {},
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
         )
 
-        // Sin alIniciar no recoge
-        flujoAvisos.emit(AvisoDirecto(directo = crearDirecto("c1"), otros = 0))
+        flujoAvisos.emit(AvisoDirecto(listOf(crearDirecto("c1"))))
         runCurrent()
         assertNull(anfitrion.avisoVisible.value)
 
-        // Iniciado pero puedeMostrar == false
         anfitrion.alIniciar()
         runCurrent()
-        flujoAvisos.emit(AvisoDirecto(directo = crearDirecto("c2"), otros = 0))
-        runCurrent()
-        assertNull(anfitrion.avisoVisible.value)
-
-        // Con puedeMostrar == true sí muestra
-        permitir = true
-        val visible = AvisoDirecto(directo = crearDirecto("c3"), otros = 0)
+        val visible = AvisoDirecto(listOf(crearDirecto("c2")))
         flujoAvisos.emit(visible)
         runCurrent()
         assertEquals(visible, anfitrion.avisoVisible.value)
+    }
+
+    @Test
+    fun conPanelAbiertoElAvisoSaleAlCerrarloYDuraLoNormal() = runTest {
+        val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
+        var panelAbierto = true
+        val anfitrion = AnfitrionAvisos(
+            avisos = flujoAvisos,
+            alcance = backgroundScope,
+            canalesEnPantalla = { listOf("canal1") },
+            panelAbierto = { panelAbierto },
+            ahoraMs = { testScheduler.currentTime },
+        )
+        anfitrion.alIniciar()
+        runCurrent()
+
+        flujoAvisos.emit(AvisoDirecto(listOf(crearDirecto("canal1"), crearDirecto("canal2"))))
+        runCurrent()
+        assertNull(anfitrion.avisoVisible.value)
+
+        advanceTimeBy(60_000L)
+        panelAbierto = false
+        anfitrion.alCambiarPanel()
+        assertEquals(AvisoDirecto(listOf(crearDirecto("canal2"))), anfitrion.avisoVisible.value)
+
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertNull(anfitrion.avisoVisible.value)
+
+        // Ya salió: cerrar otro panel no lo repite.
+        anfitrion.alCambiarPanel()
+        assertNull(anfitrion.avisoVisible.value)
+    }
+
+    @Test
+    fun alSalirDeLaPantallaSeDescartaElGuardado() = runTest {
+        val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
+        var panelAbierto = true
+        val anfitrion = AnfitrionAvisos(
+            avisos = flujoAvisos,
+            alcance = backgroundScope,
+            panelAbierto = { panelAbierto },
+            ahoraMs = { testScheduler.currentTime },
+        )
+        anfitrion.alIniciar()
+        runCurrent()
+        flujoAvisos.emit(AvisoDirecto(listOf(crearDirecto("canal1"))))
+        runCurrent()
+
+        anfitrion.alDetener()
+        panelAbierto = false
+        anfitrion.alCambiarPanel()
+        anfitrion.alIniciar()
+        runCurrent()
+
+        assertNull(anfitrion.avisoVisible.value)
     }
 
     @Test
@@ -294,7 +334,6 @@ class AnfitrionAvisosTest {
         val flujoAvisos = MutableSharedFlow<AvisoDirecto>(extraBufferCapacity = 4)
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = {},
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -303,7 +342,7 @@ class AnfitrionAvisosTest {
         anfitrion.alIniciar()
         runCurrent()
 
-        val primero = AvisoDirecto(directo = crearDirecto("canal1"), otros = 0)
+        val primero = AvisoDirecto(listOf(crearDirecto("canal1")))
         flujoAvisos.emit(primero)
         runCurrent()
         assertEquals(primero, anfitrion.avisoVisible.value)
@@ -314,7 +353,7 @@ class AnfitrionAvisosTest {
 
         // El temporizador anterior queda cancelado y no afecta a un aviso nuevo posterior
         advanceTimeBy(4_000L)
-        val segundo = AvisoDirecto(directo = crearDirecto("canal2"), otros = 0)
+        val segundo = AvisoDirecto(listOf(crearDirecto("canal2")))
         flujoAvisos.emit(segundo)
         runCurrent()
         assertEquals(segundo, anfitrion.avisoVisible.value)
@@ -336,7 +375,6 @@ class AnfitrionAvisosTest {
         val reenviados = mutableListOf<String>()
         val anfitrion = AnfitrionAvisos(
             avisos = flujoAvisos,
-            puedeMostrar = { true },
             onAbrir = { abiertos += it },
             alcance = backgroundScope,
             ahoraMs = { testScheduler.currentTime },
@@ -345,7 +383,7 @@ class AnfitrionAvisosTest {
         anfitrion.alIniciar()
         runCurrent()
 
-        flujoAvisos.emit(AvisoDirecto(directo = crearDirecto("auronplay"), otros = 0))
+        flujoAvisos.emit(AvisoDirecto(listOf(crearDirecto("auronplay"))))
         runCurrent()
 
         assertTrue(

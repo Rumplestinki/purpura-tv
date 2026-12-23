@@ -40,7 +40,6 @@ import androidx.media3.session.MediaSession
 import dev.purpura.tv.BuildConfig
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
-import dev.purpura.tv.datos.avisos.AvisoDirecto
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
@@ -307,15 +306,8 @@ class ReproductorActivity : ComponentActivity() {
         val app = application as? PurpuraApp
         anfitrionAvisos = AnfitrionAvisos(
             avisos = app?.vigilanteDirectos?.avisos ?: emptyFlow(),
-            puedeMostrar = { aviso ->
-                puedeMostrarAvisoEnReproductor(
-                    aviso = aviso,
-                    origenActual = origenActual,
-                    panelEscribirAbierto = panelEscribirAbierto,
-                    listaCalidadAbierta = listaCalidadAbierta,
-                    listaChatAbierta = listaChatAbierta,
-                )
-            },
+            canalesEnPantalla = { listOfNotNull((origenActual as? OrigenStream.Directo)?.login) },
+            panelAbierto = { panelEscribirAbierto || listaCalidadAbierta || listaChatAbierta },
             onAbrir = { directo ->
                 abrirNuevoIntent(
                     intent(
@@ -400,9 +392,7 @@ class ReproductorActivity : ComponentActivity() {
                             viewModelChat = vmChat,
                             onPanelEscribirAbierto = { abierto ->
                                 panelEscribirAbierto = abierto
-                                if (abierto) {
-                                    anfitrionAvisos.ocultar()
-                                }
+                                anfitrionAvisos.alCambiarPanel()
                             },
                             onOcultarCapa = ::ocultarCapa,
                             onReintentar = ::iniciarResolucion,
@@ -948,18 +938,12 @@ class ReproductorActivity : ComponentActivity() {
         if (opcionesDeCalidad.isEmpty()) return
         estadoCapa.abrirListaCalidad()
         sincronizarEstadoCapa()
-        if (listaCalidadAbierta && ::anfitrionAvisos.isInitialized) {
-            anfitrionAvisos.ocultar()
-        }
     }
 
     private fun abrirListaChat() {
         if (!origenActual.soportaChat) return
         estadoCapa.abrirListaChat()
         sincronizarEstadoCapa()
-        if (listaChatAbierta && ::anfitrionAvisos.isInitialized) {
-            anfitrionAvisos.ocultar()
-        }
     }
 
     private fun alternarSilencio() {
@@ -1112,6 +1096,7 @@ class ReproductorActivity : ComponentActivity() {
         capaVisible = estadoCapa.capaVisible
         listaCalidadAbierta = estadoCapa.listaCalidadAbierta
         listaChatAbierta = estadoCapa.listaChatAbierta
+        if (::anfitrionAvisos.isInitialized) anfitrionAvisos.alCambiarPanel()
         programarAutoOcultado()
         actualizarSeguimientoProgreso()
     }
@@ -1303,24 +1288,4 @@ class ReproductorActivity : ComponentActivity() {
             }
         }
     }
-}
-
-internal fun puedeMostrarAvisoEnReproductor(
-    aviso: AvisoDirecto,
-    origenActual: OrigenStream,
-    panelEscribirAbierto: Boolean,
-    listaCalidadAbierta: Boolean,
-    listaChatAbierta: Boolean = false,
-): Boolean {
-    if (panelEscribirAbierto || listaCalidadAbierta || listaChatAbierta) {
-        return false
-    }
-    if (origenActual is OrigenStream.Directo) {
-        val canalActual = origenActual.login.trim()
-        val canalAviso = aviso.directo.login.trim()
-        if (canalActual.isNotEmpty() && canalActual.equals(canalAviso, ignoreCase = true)) {
-            return false
-        }
-    }
-    return true
 }

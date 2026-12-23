@@ -42,7 +42,6 @@ class CanalActivity : ComponentActivity() {
         val app = application as PurpuraApp
         anfitrionAvisos = AnfitrionAvisos(
             avisos = app.vigilanteDirectos.avisos,
-            puedeMostrar = { true },
             onAbrir = { directo ->
                 startActivity(ReproductorActivity.intent(this, directo.login))
             },

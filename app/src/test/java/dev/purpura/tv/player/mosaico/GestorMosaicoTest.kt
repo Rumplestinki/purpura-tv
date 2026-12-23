@@ -728,6 +728,66 @@ class GestorMosaicoTest {
     }
 
     @Test
+    fun porBufferBajaDeCalidadYSinMasEscalonesNuncaQuitaElRecuadro() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.actualizarPistasDisponibles("canal_2", pistasCompletas())
+        val porBuffer = CausaDegradacion.BufferingProlongado
+
+        val primero = gestor.manejarFalloSecundario("canal_2", 480, causa = porBuffer)
+        assertEquals(
+            CalidadSecundario.P360,
+            (primero as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+        )
+        gestor.limpiarAvisoDegradacion()
+
+        repeat(3) {
+            assertEquals(
+                ResultadoDegradacion.SinMasEscalones("canal_2"),
+                gestor.manejarFalloSecundario("canal_2", 360, causa = porBuffer),
+            )
+        }
+        assertEquals(2, gestor.estado.value.secundarios.size)
+        assertNull(gestor.estado.value.avisoDegradacion)
+
+        // Un fallo del dispositivo sí lo quita, con su aviso
+        val porAparato = gestor.manejarFalloSecundario("canal_2", 360, causa = CausaDegradacion.Decodificador)
+        assertTrue(porAparato is ResultadoDegradacion.Quitado)
+        assertEquals(MENSAJE_AVISO_DEGRADACION, gestor.estado.value.avisoDegradacion)
+    }
+
+    @Test
+    fun enAutoPorBufferVaAlEscalonMasBajoYPorTironesBajaDeUnoEnUno() {
+        fun gestorEnAuto() = GestorMosaico(canales(2)).apply {
+            actualizarPistasDisponibles("canal_2", pistasCompletas())
+            seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO)
+        }
+
+        for (altura in listOf(1080, 720, 480, null)) {
+            val resultado = gestorEnAuto().manejarFalloSecundario(
+                login = "canal_2",
+                alturaActualVideo = altura,
+                causa = CausaDegradacion.BufferingProlongado,
+            )
+            assertEquals(
+                CalidadSecundario.P360,
+                (resultado as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+            )
+        }
+
+        // Si Auto ya va en 360p o menos no se fija nada: solo queda reintentar
+        assertEquals(
+            ResultadoDegradacion.SinMasEscalones("canal_2"),
+            gestorEnAuto().manejarFalloSecundario("canal_2", 160, causa = CausaDegradacion.BufferingProlongado),
+        )
+
+        val porTirones = gestorEnAuto().degradarPorTirones(mapOf("canal_2" to 1080))
+        assertEquals(
+            CalidadSecundario.P720,
+            (porTirones as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+        )
+    }
+
+    @Test
     fun degradarPorTironesEligeSecundarioDeMayorResolucionYAvisaConSuNombre() {
         val canalesConNombres = listOf(
             CanalMosaico("prin", "PrincipalTV"),

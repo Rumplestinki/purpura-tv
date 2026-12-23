@@ -414,14 +414,21 @@ class GestorMosaico(
             login = objetivo.login,
             alturaActualVideo = alturasActualesPorLogin[objetivo.login],
             marcarBuffering = false,
+            causa = CausaDegradacion.Tirones,
         )
     }
 
+    /**
+     * Baja un escalón al secundario. Sin más escalones lo quita, salvo si la causa es el búfer:
+     * un corte de red no es culpa del dispositivo y nunca quita recuadros.
+     */
     fun manejarFalloSecundario(
         login: String,
         alturaActualVideo: Int? = null,
         marcarBuffering: Boolean = true,
+        causa: CausaDegradacion = CausaDegradacion.Decodificador,
     ): ResultadoDegradacion {
+        val porBuffer = causa == CausaDegradacion.BufferingProlongado
         var resultado: ResultadoDegradacion = ResultadoDegradacion.Ignorado
         _estado.update { actual ->
             if (actual.principal?.login == login) {
@@ -436,11 +443,24 @@ class GestorMosaico(
 
             val secundario = actual.secundarios[indice]
             val calidadActual = secundario.calidadEfectiva
-            val siguienteCalidad = CalidadSecundario.siguienteEscalonInferior(
-                actual = calidadActual,
-                disponibles = secundario.calidadesDisponibles,
-                alturaActualVideo = alturaActualVideo,
-            )
+            val siguienteCalidad = if (porBuffer) {
+                CalidadSecundario.siguienteEscalonPorBuffer(
+                    actual = calidadActual,
+                    disponibles = secundario.calidadesDisponibles,
+                    alturaActualVideo = alturaActualVideo,
+                )
+            } else {
+                CalidadSecundario.siguienteEscalonInferior(
+                    actual = calidadActual,
+                    disponibles = secundario.calidadesDisponibles,
+                    alturaActualVideo = alturaActualVideo,
+                )
+            }
+
+            if (siguienteCalidad == null && porBuffer) {
+                resultado = ResultadoDegradacion.SinMasEscalones(login)
+                return@update actual
+            }
 
             if (siguienteCalidad != null) {
                 val nuevoEstado = if (marcarBuffering && secundario.estado != EstadoRecuadro.Reproduciendo) {

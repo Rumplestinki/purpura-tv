@@ -661,7 +661,7 @@ class MosaicoActivity : ComponentActivity() {
         cancelarTemporizadorBuffering(login)
         val cantidadAntes = gestor.estado.value.todosLosRecuadros.size
         val alturaActual = alturaActualVideo(playersPorLogin[login])
-        val resultado = gestor.manejarFalloSecundario(login, alturaActual)
+        val resultado = gestor.manejarFalloSecundario(login, alturaActual, causa = causa)
         aplicarResultadoDegradacion(resultado, cantidadAntes, causa)
     }
 
@@ -709,6 +709,13 @@ class MosaicoActivity : ComponentActivity() {
                     programarOcultadoAvisoDegradacion()
                 }
                 reiniciarTemporizadorEstabilidad()
+            }
+
+            is ResultadoDegradacion.SinMasEscalones -> {
+                Log.i(TAG_RED, "Sin red suficiente en ${resultado.login}; reintentando sin quitarlo")
+                playersPorLogin[resultado.login]?.stop()
+                actualizarPantallaEncendida()
+                reintentosRed.programarReintento(resultado.login)
             }
 
             is ResultadoDegradacion.Quitado -> {

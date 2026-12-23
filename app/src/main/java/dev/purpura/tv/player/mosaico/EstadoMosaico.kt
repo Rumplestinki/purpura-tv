@@ -91,6 +91,21 @@ enum class CalidadSecundario(val altoMaximo: Int?, val etiqueta: String) {
             }
             return ordenDescenso.firstOrNull { it in disponibles }
         }
+
+        /**
+         * Escalón al que bajar cuando falta red. Desde Auto va directo al más bajo: la altura
+         * pintada es de antes del corte y fijar un escalón intermedio pediría más datos.
+         */
+        fun siguienteEscalonPorBuffer(
+            actual: CalidadSecundario,
+            disponibles: List<CalidadSecundario>,
+            alturaActualVideo: Int? = null,
+        ): CalidadSecundario? {
+            if (actual != AUTO) return siguienteEscalonInferior(actual, disponibles)
+            val masBajo = listOf(P360, P480).firstOrNull { it in disponibles } ?: return null
+            val altura = alturaActualVideo?.takeIf { it > 0 } ?: return masBajo
+            return masBajo.takeIf { it.altoMaximo != null && it.altoMaximo < altura }
+        }
     }
 }
 
@@ -230,6 +245,9 @@ sealed interface ResultadoDegradacion {
         val nuevaCalidad: CalidadSecundario,
         val aviso: String? = null,
     ) : ResultadoDegradacion
+
+    /** Falta red y ya no hay calidad menor: el recuadro se queda y toca reintentar. */
+    data class SinMasEscalones(val login: String) : ResultadoDegradacion
 
     data class Quitado(
         val login: String,

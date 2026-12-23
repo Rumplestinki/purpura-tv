@@ -645,9 +645,7 @@ class ReproductorActivity : ComponentActivity() {
         }
         val actual = calidadSeleccionada
         if (actual is OpcionCalidad.Fija) {
-            val equivalente = nuevasOpciones
-                .filterIsInstance<OpcionCalidad.Fija>()
-                .firstOrNull { it.etiqueta == actual.etiqueta }
+            val equivalente = calidadEquivalente(actual, nuevasOpciones)
             if (equivalente != null) {
                 if (equivalente != actual) {
                     calidadSeleccionada = equivalente

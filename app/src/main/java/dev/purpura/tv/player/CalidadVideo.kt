@@ -97,6 +97,14 @@ fun opcionesCalidadDesdeVariantes(variantes: List<VarianteStream>): List<OpcionC
                 .thenByDescending { it.fps },
         )
 
+/** La opción de [opciones] que corresponde a la [elegida] cuando cambian las pistas del video. */
+internal fun calidadEquivalente(
+    elegida: OpcionCalidad.Fija,
+    opciones: List<OpcionCalidad>,
+): OpcionCalidad.Fija? = opciones
+    .filterIsInstance<OpcionCalidad.Fija>()
+    .firstOrNull { it.etiqueta == elegida.etiqueta }
+
 fun extraerPistasVideo(tracks: Tracks): List<PistaVideo> {
     val pistas = mutableListOf<PistaVideo>()
     tracks.groups.forEachIndexed { indiceGrupo, grupo ->

@@ -83,4 +83,36 @@ class CalidadVideoTest {
         assertEquals(listOf("1080p60", "720p60", "480p", "360p"), opciones.map { it.etiqueta })
         assertEquals("https://cdn.example/1080.mp4", opciones.first().url)
     }
+
+    private fun fija(alto: Int, fps: Float = 30f, indicePista: Int = 0) = OpcionCalidad.Fija(
+        etiqueta = etiquetaCalidad(alto, fps),
+        pista = PistaVideo(alto, fps, bitrate = alto * 1_000, indiceGrupo = 0, indicePista = indicePista),
+    )
+
+    private fun equivalente(elegida: OpcionCalidad.Fija, vararg disponibles: OpcionCalidad.Fija) =
+        calidadEquivalente(elegida, listOf(OpcionCalidad.Auto) + disponibles + OpcionCalidad.SoloAudio)
+
+    @Test
+    fun `tras recuperarse se busca la misma calidad aunque cambie de sitio`() {
+        val nueva = fija(720, 60f, indicePista = 3)
+        assertEquals(nueva, equivalente(fija(720, 60f), fija(1080, 60f), nueva, fija(720)))
+    }
+
+    @Test
+    fun `si la calidad elegida ya no existe se usa la mas cercana`() {
+        assertEquals(fija(720, 60f), equivalente(fija(1080, 60f), fija(720, 60f), fija(720), fija(480)))
+        assertEquals(fija(720), equivalente(fija(720, 60f), fija(1080, 60f), fija(720), fija(480)))
+        assertEquals(fija(360), equivalente(fija(480), fija(1080, 60f), fija(720), fija(360)))
+        assertEquals(fija(160), equivalente(fija(160, 60f), fija(1080), fija(160)))
+    }
+
+    @Test
+    fun `a la misma distancia se prefiere la mas baja`() {
+        assertEquals(fija(480), equivalente(fija(600), fija(720), fija(480)))
+    }
+
+    @Test
+    fun `mientras no hay pistas de video no se cambia lo elegido`() {
+        assertEquals(null, equivalente(fija(720)))
+    }
 }

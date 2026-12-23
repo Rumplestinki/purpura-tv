@@ -243,22 +243,61 @@ class ControlProgresoVodTest {
     }
 
     @Test
-    fun `un directo o un clip no guardan ni abren el almacen`() = runTest {
-        listOf(OrigenStream.Directo("canal"), OrigenStream.Clip("c")).forEach { otro ->
-            origen = otro
-            val control = crearControl()
-            assertNull(control.abrir(canal = "canal"))
-            assertEquals("", control.canal)
-            control.alEstarListo(50_000L)
-            control.alSaltar(60_000L)
-            control.alCambiarReproduciendo(true)
-            avanzar(20_000L)
-            control.guardarSiIniciado()
-            control.guardarAlSalir()
-            control.alTerminar()
-            assertFalse(control.reproduccionIniciada)
-            assertEquals(0L, control.posicionReanudacionMs)
-        }
+    fun `un clip recuerda donde iba al salir o fallar pero no se guarda en el almacen`() = runTest {
+        origen = OrigenStream.Clip("c")
+        val control = crearControl()
+        control.abrir(canal = "canal")
+        control.alEstarListo(0L)
+        control.alCambiarReproduciendo(true)
+
+        falso.posicionMs = 12_000L
+        control.guardarSiIniciado()
+        assertEquals(12_000L, control.posicionReanudacionMs)
+
+        falso.posicionMs = 20_000L
+        control.guardarAlSalir()
+        control.detener()
+        assertEquals(20_000L, control.posicionReanudacionMs)
+        assertNull(control.avisoContinuando)
+        assertEquals(0, vecesAlmacenPedido)
+        assertTrue(almacen.progresos.value.isEmpty())
+    }
+
+    @Test
+    fun `un clip sigue el salto y al terminar o abrir otro empieza de cero`() = runTest {
+        origen = OrigenStream.Clip("c")
+        val control = crearControl()
+        control.abrir()
+        control.alEstarListo(0L)
+        control.alSaltar(15_000L)
+        assertEquals(15_000L, control.posicionReanudacionMs)
+        falso.estado = Player.STATE_ENDED
+        control.alTerminar()
+        assertEquals(0L, control.posicionReanudacionMs)
+
+        control.alSaltar(15_000L)
+        origen = OrigenStream.Clip("otro")
+        control.abrir()
+        assertEquals(0L, control.posicionReanudacionMs)
+        assertEquals(0, vecesAlmacenPedido)
+    }
+
+    @Test
+    fun `un directo no guarda ni recuerda la posicion`() = runTest {
+        origen = OrigenStream.Directo("canal")
+        val control = crearControl()
+        assertNull(control.abrir(canal = "canal"))
+        assertEquals("", control.canal)
+        falso.posicionMs = 50_000L
+        control.alEstarListo(50_000L)
+        control.alSaltar(60_000L)
+        control.alCambiarReproduciendo(true)
+        avanzar(20_000L)
+        control.guardarSiIniciado()
+        control.guardarAlSalir()
+        control.alTerminar()
+        assertFalse(control.reproduccionIniciada)
+        assertEquals(0L, control.posicionReanudacionMs)
         assertEquals(0, vecesAlmacenPedido)
         assertTrue(almacen.progresos.value.isEmpty())
     }

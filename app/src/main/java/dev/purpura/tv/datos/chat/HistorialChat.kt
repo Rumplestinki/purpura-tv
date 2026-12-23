@@ -126,8 +126,8 @@ class HistorialChat(
             buscarEmote: (String) -> Segmento.Emote? = { null },
             buscarBits: (String) -> Segmento.Bits? = { null },
             miLogin: String? = null,
+            filtroRegalos: FiltroRegalosMultiples = FiltroRegalosMultiples(),
         ): List<MensajeChat> {
-            val filtroRegalos = FiltroRegalosMultiples()
             return lineas.mapNotNull { linea ->
                 try {
                     when (val parseado = ParserIrc.parsear(linea, buscarEmote, buscarBits, miLogin)) {

@@ -7,6 +7,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ParserAvisosTest {
 
@@ -292,5 +294,44 @@ class ParserAvisosTest {
         val msgRara = ccRara.aMensajeAviso()
         assertNotNull(msgRara)
         assertEquals(AvisoChat.Sancion(segundos = null), msgRara.aviso)
+    }
+
+    private fun avisoRegalo(tipo: String, grupo: String) = ParserIrc.parsear(
+        "@id=$tipo-$grupo;login=generoso;display-name=Generoso;msg-id=$tipo;msg-param-community-gift-id=$grupo;msg-param-mass-gift-count=3;msg-param-sub-plan=1000 :tmi.twitch.tv USERNOTICE #canal",
+    ) as MensajeIrc.UserNotice
+
+    @Test
+    fun repetirUnGrupoYaVistoNoOlvidaLosDemas() {
+        val filtro = FiltroRegalosMultiples(capacidad = 2)
+        filtro.debeEmitir(avisoRegalo("submysterygift", "g1"))
+        filtro.debeEmitir(avisoRegalo("submysterygift", "g2"))
+
+        // El historial y el directo pueden traer el mismo aviso
+        filtro.debeEmitir(avisoRegalo("submysterygift", "g2"))
+
+        assertFalse(filtro.debeEmitir(avisoRegalo("subgift", "g1")))
+        assertFalse(filtro.debeEmitir(avisoRegalo("subgift", "g2")))
+    }
+
+    @Test
+    fun elFiltroDeRegalosAguantaVariosHilosALaVez() {
+        val filtro = FiltroRegalosMultiples(capacidad = 50)
+        val hilos = Executors.newFixedThreadPool(8)
+        try {
+            val tareas = List(8) { hilo ->
+                hilos.submit {
+                    repeat(500) { i ->
+                        filtro.debeEmitir(avisoRegalo("submysterygift", "h$hilo-$i"))
+                        filtro.debeEmitir(avisoRegalo("subgift", "h$hilo-$i"))
+                    }
+                }
+            }
+            tareas.forEach { it.get(20, TimeUnit.SECONDS) }
+        } finally {
+            hilos.shutdownNow()
+        }
+
+        filtro.debeEmitir(avisoRegalo("submysterygift", "ultimo"))
+        assertFalse(filtro.debeEmitir(avisoRegalo("subgift", "ultimo")))
     }
 }

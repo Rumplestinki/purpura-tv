@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -213,5 +214,76 @@ class ClienteChatTwitchHistorialTest {
         assertEquals("80", peticion.url.queryParameter("limit"))
         assertEquals("true", peticion.url.queryParameter("hide_moderated_messages"))
         assertEquals("true", peticion.url.queryParameter("hide_moderation_messages"))
+    }
+
+    private val historialConRegaloMultiple = """
+        {"messages":["@id=mg-1;login=generoso;display-name=Generoso;msg-id=submysterygift;msg-param-community-gift-id=g1;msg-param-mass-gift-count=50;msg-param-sub-plan=1000;tmi-sent-ts=1700000001000 :tmi.twitch.tv USERNOTICE #canalprueba"],"error":null}
+    """.trimIndent()
+
+    private fun regaloVivo(id: String) =
+        "@id=$id;login=generoso;display-name=Generoso;msg-id=subgift;msg-param-community-gift-id=g1;" +
+            "msg-param-recipient-display-name=Persona;msg-param-sub-plan=1000;tmi-sent-ts=1700000002000 " +
+            ":tmi.twitch.tv USERNOTICE #canalprueba"
+
+    @Test
+    fun unRegaloEnVivoDeUnGrupoVistoEnElHistorialNoSeRepite() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 200, body = historialConRegaloMultiple))
+        val socket = AtomicReference<WebSocket>()
+        encolarSocket { socket.set(it); it.send(roomState) }
+
+        val eventos = cliente().mensajes("canalprueba")
+            .transformWhile {
+                emit(it)
+                if (it is EventoChat.Historial) {
+                    socket.get().send(regaloVivo("sg-1"))
+                    socket.get().send(lineaViva)
+                }
+                it !is EventoChat.Mensaje
+            }
+            .toList()
+
+        assertEquals(
+            listOf("mg-1"),
+            eventos.filterIsInstance<EventoChat.Historial>().single().mensajes.map { it.id },
+        )
+        assertEquals("id-vivo-1", (eventos.last() as EventoChat.Mensaje).mensaje.id)
+    }
+
+    @Test
+    fun losGruposDelHistorialCuentanAntesDeQueLleguenLosEmotes() = runTest(timeout = 20.seconds) {
+        servidorHistorial.enqueue(MockResponse(code = 200, body = historialConRegaloMultiple))
+        val socket = AtomicReference<WebSocket>()
+        var pareja = 0
+        fun enviarRegaloYMarca() {
+            pareja++
+            socket.get().send(regaloVivo("sg-$pareja"))
+            socket.get().send(lineaViva.replace("id-vivo-1", "marca-$pareja"))
+        }
+        // Sin ROOMSTATE no hay emotes del canal: el historial espera su límite antes de salir
+        encolarSocket { socket.set(it) }
+
+        var ultimoRegalo = ""
+        val suprimidoAntesDelHistorial = cliente().mensajes("canalprueba")
+            .transformWhile { evento ->
+                val id = (evento as? EventoChat.Mensaje)?.mensaje?.id.orEmpty()
+                when {
+                    evento == EventoChat.Conectado -> {
+                        while (socket.get() == null) Thread.sleep(5)
+                        enviarRegaloYMarca()
+                    }
+                    evento is EventoChat.Historial -> emit(false)
+                    id.startsWith("sg-") -> ultimoRegalo = id
+                    id.startsWith("marca-") -> if (ultimoRegalo == "sg-$pareja") {
+                        Thread.sleep(20)
+                        enviarRegaloYMarca()
+                    } else {
+                        emit(true)
+                    }
+                }
+                true
+            }
+            .first()
+
+        assertTrue("Los regalos siguieron saliendo hasta que llegó el historial", suprimidoAntesDelHistorial)
     }
 }

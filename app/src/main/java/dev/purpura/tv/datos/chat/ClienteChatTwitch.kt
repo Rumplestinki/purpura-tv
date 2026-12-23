@@ -88,9 +88,18 @@ class ClienteChatTwitch(
         val primerIntentoBitsCanal = CompletableDeferred<Unit>()
         if (bits == null) primerIntentoBitsCanal.complete(Unit)
 
+        // Compartido con el historial: un grupo visto allí también vale para los regalos en vivo
+        val filtroRegalos = FiltroRegalosMultiples()
+
         if (historial != null) {
             launch(dispatcherIo) {
-                cargarHistorial(historial, canal, primerIntentoEmotesCanal, primerIntentoBitsCanal)
+                cargarHistorial(
+                    historial,
+                    canal,
+                    primerIntentoEmotesCanal,
+                    primerIntentoBitsCanal,
+                    filtroRegalos,
+                )
             }
         }
 
@@ -104,7 +113,6 @@ class ClienteChatTwitch(
         var roomIdEmotesEnCurso: String? = null
         var forzarAnonimo = false
         var yaSeConectoAntes = false
-        val filtroRegalos = FiltroRegalosMultiples()
 
         fun iniciarCargaInsigniasCanal(roomId: String) {
             val proveedor = insignias ?: return
@@ -382,6 +390,7 @@ class ClienteChatTwitch(
         canal: String,
         primerIntentoEmotesCanal: CompletableDeferred<Unit>,
         primerIntentoBitsCanal: CompletableDeferred<Unit>,
+        filtroRegalos: FiltroRegalosMultiples,
     ) {
         val lineas = try {
             historial.cargar(canal)
@@ -396,9 +405,18 @@ class ClienteChatTwitch(
             return
         }
 
+        // Se anotan ya los grupos: mientras se esperan los emotes siguen llegando regalos en vivo
+        HistorialChat.parsearLineas(lineas, filtroRegalos = filtroRegalos)
+
         esperarPrimerosIntentos(primerIntentoEmotesCanal, primerIntentoBitsCanal)
 
-        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits, miLogin())
+        val mensajes = HistorialChat.parsearLineas(
+            lineas,
+            emotes::buscar,
+            ::buscarBits,
+            miLogin(),
+            filtroRegalos,
+        )
         send(EventoChat.Historial(mensajes))
     }
 

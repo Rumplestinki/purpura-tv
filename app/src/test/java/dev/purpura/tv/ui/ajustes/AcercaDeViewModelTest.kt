@@ -16,6 +16,7 @@ import java.io.File
 import dev.purpura.tv.datos.actualizacion.PreferenciasMemoria
 import dev.purpura.tv.datos.actualizacion.ResultadoActualizacion
 import dev.purpura.tv.datos.actualizacion.VersionApp
+import dev.purpura.tv.datos.actualizacion.VersionDisponible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,10 +50,13 @@ class AcercaDeViewModelTest {
 
     private var descargas = 0
 
-    private fun controlador(alcance: CoroutineScope, resultado: ResultadoDescarga = ResultadoDescarga.Fallo(MotivoFallo.SinConexion)) =
+    private fun controlador(
+        alcance: CoroutineScope,
+        descargar: suspend () -> ResultadoDescarga = { ResultadoDescarga.Fallo(MotivoFallo.SinConexion) },
+    ) =
         ControladorActualizacion(
             alcance = alcance,
-            fuente = FuenteApk { _, _, _ -> descargas++; resultado },
+            fuente = FuenteApk { _, _, _ -> descargas++; descargar() },
             sistema = object : InstaladorSistema {
                 override fun tienePermiso() = true
                 override fun pedirPermiso() = AperturaPermiso.Ninguna
@@ -61,16 +65,19 @@ class AcercaDeViewModelTest {
             dispatcherIo = dispatcher,
         )
 
+    private fun version(menor: Int) = VersionDisponible(VersionApp(0, menor, 0), "Notas", null, apk)
+
     private fun crear(
         prefs: PreferenciasMemoria = PreferenciasMemoria(),
         alcance: CoroutineScope = TestScope(dispatcher),
+        almacen: AlmacenActualizacion = AlmacenActualizacion(prefs, VersionApp(0, 2, 0)),
+        controlador: ControladorActualizacion = controlador(alcance),
         respuesta: suspend () -> ResultadoActualizacion,
     ): AcercaDeViewModel {
-        val almacen = AlmacenActualizacion(prefs, VersionApp(0, 2, 0))
         return AcercaDeViewModel(
             buscador = BuscadorActualizaciones(almacen, respuesta, { 1L }),
             almacen = almacen,
-            controlador = controlador(alcance),
+            controlador = controlador,
             versionInstalada = "0.2.0",
         )
     }
@@ -131,6 +138,51 @@ class AcercaDeViewModelTest {
         val vm = crear(prefs) { error("sin red") }
 
         assertEquals(BusquedaActualizacion.Disponible("0.3.0", "Notas"), vm.estado.value.busqueda)
+    }
+
+    @Test
+    fun ofreceLaVersionQueEncuentraLaComprobacionAutomaticaConAjustesYaAbierto() = runTest(dispatcher) {
+        val almacen = AlmacenActualizacion(PreferenciasMemoria(), VersionApp(0, 2, 0))
+        val vm = crear(almacen = almacen) { ResultadoActualizacion.AlDia }
+        vm.buscar(); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.AlDia, vm.estado.value.busqueda)
+
+        almacen.guardarComprobacion(2L, version(3)); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Disponible("0.3.0", "Notas"), vm.estado.value.busqueda)
+
+        almacen.guardarComprobacion(3L, null); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Inactiva, vm.estado.value.busqueda)
+    }
+
+    @Test
+    fun laVersionRecordadaNoPisaUnaBusquedaEnCursoYSeOfreceSiEstaFalla() = runTest(dispatcher) {
+        val almacen = AlmacenActualizacion(PreferenciasMemoria(), VersionApp(0, 2, 0))
+        val puerta = CompletableDeferred<ResultadoActualizacion>()
+        val vm = crear(almacen = almacen) { puerta.await() }
+        vm.buscar(); advanceUntilIdle()
+
+        almacen.guardarComprobacion(2L, version(3)); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Buscando, vm.estado.value.busqueda)
+
+        puerta.complete(ResultadoActualizacion.Error("x")); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Disponible("0.3.0", "Notas"), vm.estado.value.busqueda)
+    }
+
+    @Test
+    fun unaVersionMasNuevaEsperaAQueTermineLaDescargaEnMarcha() = runTest(dispatcher) {
+        val almacen = AlmacenActualizacion(PreferenciasMemoria(), VersionApp(0, 2, 0))
+        almacen.guardarComprobacion(1L, version(3))
+        val descarga = CompletableDeferred<ResultadoDescarga>()
+        val vm = crear(almacen = almacen, controlador = controlador(this) { descarga.await() }) {
+            ResultadoActualizacion.AlDia
+        }
+        vm.actualizar(); advanceUntilIdle()
+
+        almacen.guardarComprobacion(2L, version(4)); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Disponible("0.3.0", "Notas"), vm.estado.value.busqueda)
+
+        descarga.complete(ResultadoDescarga.Fallo(MotivoFallo.SinConexion)); advanceUntilIdle()
+        assertEquals(BusquedaActualizacion.Disponible("0.4.0", "Notas"), vm.estado.value.busqueda)
     }
 
     @Test

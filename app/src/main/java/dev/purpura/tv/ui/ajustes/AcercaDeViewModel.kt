@@ -20,6 +20,9 @@ import dev.purpura.tv.datos.actualizacion.VersionDisponible
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -61,12 +64,24 @@ class AcercaDeViewModel(
     )
     val estado: StateFlow<EstadoAcercaDe> = _estado.asStateFlow()
 
+    init {
+        // La misma versión que marca el menú: la comprobación automática puede encontrarla más tarde.
+        viewModelScope.launch {
+            val instalando = controlador.estado.map { it.enMarcha }.distinctUntilChanged()
+            combine(almacen.disponible, instalando, ::Pair).collect { (version, enMarcha) ->
+                _estado.update { it.copy(busqueda = it.busqueda.conRecordada(version, enMarcha)) }
+            }
+        }
+    }
+
     fun buscar() {
         if (_estado.value.busqueda == BusquedaActualizacion.Buscando) return
         _estado.update { it.copy(busqueda = BusquedaActualizacion.Buscando) }
         viewModelScope.launch {
             val resultado = buscador.buscar()
-            _estado.update { it.copy(busqueda = resultado.aBusqueda()) }
+            // Si falla pero ya se conocía una versión nueva, se sigue ofreciendo.
+            val recordada = almacen.disponible.value?.takeIf { resultado is ResultadoActualizacion.Error }
+            _estado.update { it.copy(busqueda = recordada?.aBusqueda() ?: resultado.aBusqueda()) }
         }
     }
 
@@ -100,6 +115,21 @@ class AcercaDeViewModel(
             }
         }
     }
+}
+
+private val EstadoActualizacion.enMarcha: Boolean
+    get() = this != EstadoActualizacion.Inactivo && this !is EstadoActualizacion.Fallo
+
+/** No pisa una búsqueda en curso ni cambia la versión que se está instalando. */
+private fun BusquedaActualizacion.conRecordada(
+    version: VersionDisponible?,
+    instalacionEnMarcha: Boolean,
+): BusquedaActualizacion = when {
+    this == BusquedaActualizacion.Buscando -> this
+    this is BusquedaActualizacion.Disponible && instalacionEnMarcha -> this
+    version != null -> version.aBusqueda()
+    this is BusquedaActualizacion.Disponible -> BusquedaActualizacion.Inactiva
+    else -> this
 }
 
 internal fun VersionDisponible.aBusqueda(): BusquedaActualizacion =

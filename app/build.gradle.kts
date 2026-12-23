@@ -48,7 +48,7 @@ val twitchClientIdEscapado = twitchClientId
 android {
     namespace = "dev.purpura.tv"
     compileSdk = 36
-    buildToolsVersion = "36.1.0-rc1"
+    buildToolsVersion = "36.1.0"
 
     defaultConfig {
         applicationId = "dev.purpura.tv"

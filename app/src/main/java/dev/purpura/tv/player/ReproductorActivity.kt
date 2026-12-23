@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -82,7 +81,7 @@ class ReproductorActivity : ComponentActivity() {
             alcance = lifecycleScope,
             puedeMostrarse = { estado is EstadoReproductor.Reproduciendo },
             controlaTiempo = { origenActual.permiteControlTiempo },
-            refrescarProgreso = ::sincronizarProgresoInstantaneo,
+            refrescarProgreso = { mandos.refrescarProgreso() },
             alCambiar = { if (::anfitrionAvisos.isInitialized) anfitrionAvisos.alCambiarPanel() },
         )
     }
@@ -93,10 +92,19 @@ class ReproductorActivity : ComponentActivity() {
             almacen = { almacenProgreso },
             origenActual = { origenActual },
             reproductor = { reproductorActivo },
-            reproduciendo = { reproduciendoAhora },
+            reproduciendo = { mandos.reproduciendoAhora },
             titulo = { tituloMostrado },
-            duracionConocidaMs = { duracionMs },
+            duracionConocidaMs = { mandos.duracionMs },
             textoContinuar = { posicion -> getString(R.string.inicio_continuando_desde, posicion) },
+        )
+    }
+
+    private val mandos: MandosReproductor by lazy {
+        MandosReproductor(
+            origenActual = { origenActual },
+            reproductor = { reproductorActivo },
+            capa = capa,
+            progresoVod = progresoVod,
         )
     }
 
@@ -149,7 +157,6 @@ class ReproductorActivity : ComponentActivity() {
 
     // Reflejo del player para decidir si se muestra «En pausa» en un directo.
     private var estadoPlayback by mutableIntStateOf(Player.STATE_IDLE)
-    private var playWhenReadyActual by mutableStateOf(true)
     private var supresionActual by mutableIntStateOf(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
 
     // Lo escribe la UI; lo lee dispatchKeyEvent para que el panel de escribir no cambie de canal.
@@ -157,12 +164,6 @@ class ReproductorActivity : ComponentActivity() {
     private var panelEscribirAbierto = false
     private var opcionesDeCalidad by mutableStateOf(opcionesCalidad(emptyList()))
     private var calidadSeleccionada by mutableStateOf<OpcionCalidad>(OpcionCalidad.Auto)
-
-    // Vive en la actividad (no en el player) para sobrevivir al ExoPlayer nuevo de onStart.
-    private var velocidadVideo by mutableStateOf(VelocidadVideo.X1)
-    private var posicionActualMs by mutableLongStateOf(0L)
-    private var duracionMs by mutableLongStateOf(0L)
-    private var reproduciendoAhora by mutableStateOf(true)
     private var trabajoResolucion: Job? = null
     private lateinit var anfitrionAvisos: AnfitrionAvisos
 
@@ -187,7 +188,7 @@ class ReproductorActivity : ComponentActivity() {
 
     private val listenerReproductor = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            playWhenReadyActual = playWhenReady
+            mandos.quiereReproducir = playWhenReady
             // Reanudar por voz tras una pausa: el directo vuelve al punto actual, no al de la pausa.
             val player = reproductorActivo
             if (
@@ -209,25 +210,23 @@ class ReproductorActivity : ComponentActivity() {
             almacenandoBuffer = playbackState == Player.STATE_BUFFERING
             if (playbackState == Player.STATE_READY) {
                 controlRecuperacion.alEstadoListo()
-                actualizarPantallaEncendida(reproduciendoAhora || controlRecuperacion.reconectando.value)
+                actualizarPantallaEncendida(mandos.reproduciendoAhora || controlRecuperacion.reconectando.value)
             } else if (playbackState == Player.STATE_ENDED) {
                 alTerminarDirecto()
             }
             val player = reproductorActivo
             if (player != null && origenActual.permiteControlTiempo) {
                 val duracion = player.duration
-                if (duracion > 0L) {
-                    duracionMs = duracion
-                }
+                mandos.anotarDuracion(duracion)
                 if (playbackState == Player.STATE_READY) {
                     val posicion = player.currentPosition.coerceAtLeast(0L)
-                    posicionActualMs = posicion
+                    mandos.posicionMs = posicion
                     progresoVod.alEstarListo(posicion)
                 } else if (playbackState == Player.STATE_ENDED) {
                     if (duracion > 0L) {
-                        posicionActualMs = duracion
+                        mandos.posicionMs = duracion
                     }
-                    reproduciendoAhora = false
+                    mandos.reproduciendoAhora = false
                     progresoVod.alTerminar()
                     capa.mostrar()
                 }
@@ -235,7 +234,7 @@ class ReproductorActivity : ComponentActivity() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            reproduciendoAhora = isPlaying
+            mandos.reproduciendoAhora = isPlaying
             controlRecuperacion.alCambiarReproduciendo(isPlaying)
             actualizarPantallaEncendida(isPlaying || controlRecuperacion.reconectando.value)
             progresoVod.alCambiarReproduciendo(isPlaying)
@@ -256,7 +255,7 @@ class ReproductorActivity : ComponentActivity() {
             progresoVod.guardarSiIniciado()
             progresoVod.cancelarGuardadoPeriodico()
             almacenandoBuffer = false
-            reproduciendoAhora = false
+            mandos.reproduciendoAhora = false
 
             val motivo = getString(mapearMotivoError(error.errorCode))
             ultimoMotivoErrorRecuperacion = motivo
@@ -346,9 +345,9 @@ class ReproductorActivity : ComponentActivity() {
                             listaChatAbierta = capa.listaChatAbierta,
                             opcionesCalidad = opcionesDeCalidad,
                             calidadSeleccionada = calidadSeleccionada,
-                            posicionMs = posicionActualMs,
-                            duracionMs = duracionMs,
-                            reproduciendo = playWhenReadyActual && estadoPlayback != Player.STATE_ENDED,
+                            posicionMs = mandos.posicionMs,
+                            duracionMs = mandos.duracionMs,
+                            reproduciendo = mandos.quiereReproducir && estadoPlayback != Player.STATE_ENDED,
                             silenciado = capa.silenciado,
                             avisoContinuando = progresoVod.avisoContinuando,
                             avisoCanal = avisoCanal,
@@ -356,11 +355,11 @@ class ReproductorActivity : ComponentActivity() {
                             onAbrirListaCalidad = ::abrirListaCalidad,
                             onAbrirListaChat = ::abrirListaChat,
                             onSeleccionarCalidad = ::seleccionarCalidad,
-                            onAlternarPausa = ::alternarPausa,
+                            onAlternarPausa = mandos::alternarPausa,
                             onAlternarSilencio = ::alternarSilencio,
-                            onEstablecerPausa = ::establecerPausa,
-                            onAvanzar = { desplazarPosicion(SALTO_TIEMPO_MS) },
-                            onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
+                            onEstablecerPausa = mandos::establecerPausa,
+                            onAvanzar = { mandos.desplazar(SALTO_TIEMPO_MS) },
+                            onRetroceder = { mandos.desplazar(-SALTO_TIEMPO_MS) },
                             onActividadTecla = capa::registrarActividad,
                             onAtrasCapa = capa::atras,
                             viewModelChat = vmChat,
@@ -374,18 +373,18 @@ class ReproductorActivity : ComponentActivity() {
                                 controlRecuperacion.cancelar()
                                 finish()
                             },
-                            velocidad = velocidadVideo,
-                            onCiclarVelocidad = ::ciclarVelocidad,
+                            velocidad = mandos.velocidad,
+                            onCiclarVelocidad = mandos::ciclarVelocidad,
                             pausaDirecto = debeMostrarPausaDirecto(
                                 esDirecto = origen is OrigenStream.Directo,
                                 reproduciendoEstado = estado is EstadoReproductor.Reproduciendo,
                                 playbackState = estadoPlayback,
-                                playWhenReady = playWhenReadyActual,
+                                playWhenReady = mandos.quiereReproducir,
                                 suppressionReason = supresionActual,
                                 capaVisible = capa.capaVisible,
                                 listaCalidadAbierta = capa.hayListaAbierta,
                             ),
-                            onReanudarDirecto = ::reanudarDirecto,
+                            onReanudarDirecto = mandos::reanudarDirecto,
                         )
                         TarjetaAvisoDirecto(
                             aviso = avisoDirecto,
@@ -464,11 +463,11 @@ class ReproductorActivity : ComponentActivity() {
             )
             addListener(listenerReproductor)
             addAnalyticsListener(listenerAnchoBanda)
-            setPlaybackSpeed(velocidadVideo.factor)
+            setPlaybackSpeed(mandos.velocidad.factor)
             volume = capa.volumen
         }
         estadoPlayback = player.playbackState
-        playWhenReadyActual = player.playWhenReady
+        mandos.quiereReproducir = player.playWhenReady
         supresionActual = player.playbackSuppressionReason
         sesionMedios = crearSesionMedios(this, player) { origenActual }
         reproductorActivo = player
@@ -554,8 +553,7 @@ class ReproductorActivity : ComponentActivity() {
         val pedido = leerPedido { clave -> intent?.getStringExtra(clave) }
         val origen = pedido.origen
         if (origen != origenActual) {
-            velocidadVideo = VelocidadVideo.X1
-            reproductorActivo?.setPlaybackSpeed(VelocidadVideo.X1.factor)
+            mandos.reiniciarVelocidad()
         }
         origenActual = origen
         val guardado = progresoVod.alAbrir(pedido)
@@ -580,11 +578,10 @@ class ReproductorActivity : ComponentActivity() {
         capa.cancelarSeguimientoProgreso()
         progresoVod.detener()
         almacenandoBuffer = false
-        reproduciendoAhora = true
-        playWhenReadyActual = true
+        mandos.reiniciar(
+            posicionInicialMs = if (origenActual is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L,
+        )
         estadoPlayback = Player.STATE_IDLE
-        posicionActualMs = if (origenActual is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L
-        duracionMs = 0L
         actualizarPantallaEncendida(false)
         capa.ocultar()
         formatoActual = FormatoStream.HLS
@@ -689,7 +686,7 @@ class ReproductorActivity : ComponentActivity() {
         }
         player.volume = capa.volumen
         player.playWhenReady = reproducirAlPreparar
-        playWhenReadyActual = reproducirAlPreparar
+        mandos.quiereReproducir = reproducirAlPreparar
         player.prepare()
     }
 
@@ -721,17 +718,6 @@ class ReproductorActivity : ComponentActivity() {
         is OrigenStream.Directo -> origen.login
         is OrigenStream.Vod -> progresoVod.canal
         is OrigenStream.Clip -> intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
-    }
-
-    /**
-     * OK sobre un directo en pausa. Solo llama a play(): el salto al punto actual del directo lo
-     * hace [listenerReproductor] en onPlayWhenReadyChanged, que también cubre la voz. Saltar aquí
-     * además vaciaría el búfer dos veces seguidas.
-     */
-    private fun reanudarDirecto() {
-        val player = reproductorActivo ?: return
-        if (origenActual !is OrigenStream.Directo) return
-        player.play()
     }
 
     private fun actualizarOpcionesCalidad(tracks: Tracks) {
@@ -792,7 +778,7 @@ class ReproductorActivity : ComponentActivity() {
             posicionInicialMs = posicionVod,
             reproducirAlPreparar = seguirReproduciendo,
         )
-        player.setPlaybackSpeed(velocidadVideo.factor)
+        player.setPlaybackSpeed(mandos.velocidad.factor)
     }
 
     private fun aplicarErrorTerminalRecuperacion(
@@ -820,7 +806,7 @@ class ReproductorActivity : ComponentActivity() {
         progresoVod.ocultarAviso()
         pendienteReaplicarCalidad = false
         almacenandoBuffer = false
-        reproduciendoAhora = false
+        mandos.reproduciendoAhora = false
         actualizarPantallaEncendida(false)
         capa.ocultar()
         estado = nuevoEstado
@@ -860,93 +846,6 @@ class ReproductorActivity : ComponentActivity() {
         }
         calidadSeleccionada = opcion
         capa.alElegirCalidad()
-    }
-
-    private fun ciclarVelocidad() {
-        if (!origenActual.permiteControlTiempo) return
-        velocidadVideo = velocidadVideo.siguiente()
-        reproductorActivo?.setPlaybackSpeed(velocidadVideo.factor)
-    }
-
-    private fun alternarPausa() {
-        val player = reproductorActivo ?: return
-        if (origenActual is OrigenStream.Directo) {
-            if (player.playWhenReady) {
-                player.pause()
-                playWhenReadyActual = false
-            } else {
-                reanudarDirecto()
-                playWhenReadyActual = true
-            }
-            capa.mostrarORegistrarActividad()
-            return
-        }
-        if (!origenActual.permiteControlTiempo) return
-        if (player.playbackState == Player.STATE_ENDED) {
-            player.seekTo(0L)
-            posicionActualMs = 0L
-            progresoVod.alSaltar(0L)
-            player.playWhenReady = true
-            playWhenReadyActual = true
-            reproduciendoAhora = true
-        } else {
-            val nuevoEstado = !player.playWhenReady
-            player.playWhenReady = nuevoEstado
-            playWhenReadyActual = nuevoEstado
-            reproduciendoAhora = nuevoEstado
-            if (!nuevoEstado) {
-                progresoVod.guardarSiIniciado()
-            }
-        }
-        sincronizarProgresoInstantaneo()
-        capa.mostrarORegistrarActividad()
-    }
-
-    private fun establecerPausa(reproducir: Boolean) {
-        if (!origenActual.permiteControlTiempo) return
-        val player = reproductorActivo ?: return
-        if (reproducir && player.playbackState == Player.STATE_ENDED) {
-            player.seekTo(0L)
-            posicionActualMs = 0L
-            progresoVod.alSaltar(0L)
-        }
-        player.playWhenReady = reproducir
-        playWhenReadyActual = reproducir
-        reproduciendoAhora = reproducir
-        if (!reproducir) {
-            progresoVod.guardarSiIniciado()
-        }
-        sincronizarProgresoInstantaneo()
-        capa.mostrarORegistrarActividad()
-    }
-
-    private fun desplazarPosicion(deltaMs: Long) {
-        if (!origenActual.permiteControlTiempo) return
-        val player = reproductorActivo ?: return
-        val duracion = player.duration
-        val actual = player.currentPosition
-        val nuevaPosicion = calcularNuevaPosicionMs(
-            posicionActualMs = actual,
-            duracionMs = duracion,
-            deltaMs = deltaMs,
-        )
-        player.seekTo(nuevaPosicion)
-        posicionActualMs = nuevaPosicion
-        progresoVod.alSaltar(nuevaPosicion)
-        if (duracion > 0L) {
-            duracionMs = duracion
-        }
-        capa.registrarActividad()
-    }
-
-    private fun sincronizarProgresoInstantaneo() {
-        if (!origenActual.permiteControlTiempo) return
-        val player = reproductorActivo ?: return
-        val duracion = player.duration
-        if (duracion > 0L) {
-            duracionMs = duracion
-        }
-        posicionActualMs = player.currentPosition.coerceAtLeast(0L)
     }
 
     private fun actualizarPantallaEncendida(activa: Boolean) {

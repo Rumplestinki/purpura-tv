@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chat_bits_descripcion">%1$d bits</string>
     <string name="chat_titulo">Chat</string>
     <string name="chat_titulo_lista">Ajustes del chat</string>
     <string name="chat_ajuste_modo">Modo</string>

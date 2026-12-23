@@ -448,6 +448,7 @@ private fun construirContenidoAviso(
                     anchoEmotePx = anchoEmotePx,
                     altoEmotePx = altoEmotePx,
                     inlineMap = inlineCuerpo,
+                    conSombra = conSombra,
                 )
             }
         }

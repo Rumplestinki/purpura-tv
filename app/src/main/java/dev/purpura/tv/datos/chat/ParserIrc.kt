@@ -132,10 +132,11 @@ object ParserIrc {
     fun parsear(
         lineaCruda: String,
         buscarEmote: (String) -> Segmento.Emote? = { null },
+        buscarBits: (String) -> Segmento.Bits? = { null },
     ): MensajeIrc? {
         val linea = parsearLinea(lineaCruda) ?: return null
         return when (linea.comando.uppercase()) {
-            "PRIVMSG" -> construirPrivMsg(linea, buscarEmote)
+            "PRIVMSG" -> construirPrivMsg(linea, buscarEmote, buscarBits)
             "USERNOTICE" -> ParserAvisos.parsearUserNotice(linea, buscarEmote)
             "ROOMSTATE" -> MensajeIrc.RoomState(
                 canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#"),
@@ -209,6 +210,7 @@ object ParserIrc {
         texto: String,
         tagEmotes: String?,
         buscarEmote: (String) -> Segmento.Emote? = { null },
+        buscarBits: (String) -> Segmento.Bits? = { null },
     ): List<Segmento> {
         if (texto.isEmpty()) return emptyList()
 
@@ -231,7 +233,7 @@ object ParserIrc {
             if (rango.inicioCp < cursorCp) continue
             if (rango.inicioCp > cursorCp) {
                 val textoIntermedio = texto.substring(offsets[cursorCp], offsets[rango.inicioCp])
-                agregarSegmentosTerceros(textoIntermedio, buscarEmote, segmentos)
+                agregarSegmentosTerceros(textoIntermedio, buscarEmote, buscarBits, segmentos)
             }
             val nombreEmote = texto.substring(offsets[rango.inicioCp], offsets[rango.finCp + 1])
             segmentos.add(
@@ -246,7 +248,7 @@ object ParserIrc {
 
         if (cursorCp < totalCodePoints) {
             val textoRestante = texto.substring(offsets[cursorCp], offsets[totalCodePoints])
-            agregarSegmentosTerceros(textoRestante, buscarEmote, segmentos)
+            agregarSegmentosTerceros(textoRestante, buscarEmote, buscarBits, segmentos)
         }
 
         return segmentos
@@ -258,6 +260,7 @@ object ParserIrc {
     private fun construirPrivMsg(
         linea: LineaIrc,
         buscarEmote: (String) -> Segmento.Emote?,
+        buscarBits: (String) -> Segmento.Bits?,
     ): MensajeIrc.PrivMsg {
         val canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#")
         val cuerpoCrudo = linea.parametros.getOrNull(1).orEmpty()
@@ -276,13 +279,20 @@ object ParserIrc {
         val usuario = linea.tags["display-name"]?.takeIf { it.isNotBlank() } ?: loginPrefijo.ifEmpty { login }
         val insignias = parsearInsignias(linea.tags["badges"])
         val respondeA = linea.tags["reply-parent-display-name"]?.takeIf { it.isNotBlank() }
+        // Sin la etiqueta `bits` nadie ha pagado: «Cheer200» escrito a mano sigue siendo texto
+        val trajoBits = (linea.tags["bits"]?.trim()?.toIntOrNull() ?: 0) > 0
 
         val mensaje = MensajeChat(
             id = linea.tags["id"].orEmpty(),
             usuario = usuario,
             colorUsuario = parsearColor(linea.tags["color"]),
             insignias = insignias,
-            segmentos = segmentarTexto(cuerpoLimpio, linea.tags["emotes"], buscarEmote),
+            segmentos = segmentarTexto(
+                cuerpoLimpio,
+                linea.tags["emotes"],
+                buscarEmote,
+                if (trajoBits) buscarBits else { _ -> null },
+            ),
             esAccion = esAccion,
             login = login,
             esBot = BotsConocidos.esBot(login = login, insignias = insignias),
@@ -354,6 +364,7 @@ object ParserIrc {
     private fun agregarSegmentosTerceros(
         texto: String,
         buscarEmote: (String) -> Segmento.Emote?,
+        buscarBits: (String) -> Segmento.Bits?,
         destino: MutableList<Segmento>,
     ) {
         var i = 0
@@ -367,8 +378,11 @@ object ParserIrc {
                 while (i < texto.length && !texto[i].isWhitespace()) i++
                 val palabra = texto.substring(inicio, i)
                 val emote = buscarEmote(palabra)
+                val bits = if (emote == null) buscarBits(palabra) else null
                 if (emote != null) {
                     destino.add(emote)
+                } else if (bits != null) {
+                    destino.add(bits)
                 } else {
                     agregarTextoContiguo(destino, palabra)
                 }

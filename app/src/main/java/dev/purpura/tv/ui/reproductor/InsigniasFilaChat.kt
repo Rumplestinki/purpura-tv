@@ -15,17 +15,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.purpura.tv.R
 import dev.purpura.tv.datos.chat.Segmento
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private const val UNIFICADOR_DE_PALABRAS = "\u2060"
 private const val FACTOR_ALTO_EMOTE = 1.6f
 private const val FACTOR_ANCHO_EMOTE = 1.75f
 internal const val FACTOR_TAMANO_INSIGNIA = 1.15f
@@ -121,7 +125,7 @@ internal fun resolverInsigniasFila(
 internal fun tieneCuerpoVisible(segmentos: List<Segmento>): Boolean =
     segmentos.any { segmento ->
         when (segmento) {
-            is Segmento.Emote -> true
+            is Segmento.Emote, is Segmento.Bits -> true
             is Segmento.Texto -> segmento.texto.isNotBlank()
         }
     }
@@ -177,6 +181,7 @@ internal fun AnnotatedString.Builder.agregarSegmentosAnotados(
     anchoEmotePx: Int,
     altoEmotePx: Int,
     inlineMap: MutableMap<String, InlineTextContent>,
+    conSombra: Boolean = false,
 ) {
     for (segmento in segmentos) {
         when (segmento) {
@@ -193,6 +198,26 @@ internal fun AnnotatedString.Builder.agregarSegmentosAnotados(
                     )
                 }
                 appendInlineContent(clave, segmento.nombre)
+            }
+            is Segmento.Bits -> {
+                val clave = "bits_${segmento.url}"
+                if (!inlineMap.containsKey(clave)) {
+                    inlineMap[clave] = crearInlineBits(
+                        bits = segmento,
+                        tamanoFuente = tamanoFuente,
+                        contexto = contexto,
+                        anchoEmotePx = anchoEmotePx,
+                        altoEmotePx = altoEmotePx,
+                    )
+                }
+                val colorBase = Color(segmento.color)
+                val colorNivel = if (conSombra) colorAvisoSobreVideo(colorBase) else colorBase
+                appendInlineContent(clave, textoAlternativoBits(contexto, segmento.cantidad))
+                // El unificador de palabras impide partir la línea entre la imagen y la cantidad
+                append(UNIFICADOR_DE_PALABRAS)
+                withStyle(SpanStyle(color = colorNivel, fontWeight = FontWeight.Bold)) {
+                    append(segmento.cantidad.toString())
+                }
             }
         }
     }
@@ -298,6 +323,39 @@ private fun crearInlineEtiquetaBot(
                 softWrap = false,
             )
         }
+    }
+}
+
+private fun textoAlternativoBits(contexto: Context, cantidad: Int): String =
+    contexto.getString(R.string.chat_bits_descripcion, cantidad)
+
+private fun crearInlineBits(
+    bits: Segmento.Bits,
+    tamanoFuente: TextUnit,
+    contexto: Context,
+    anchoEmotePx: Int,
+    altoEmotePx: Int,
+): InlineTextContent {
+    val peticion = ImageRequest.Builder(contexto)
+        .data(bits.url)
+        .size(anchoEmotePx, altoEmotePx)
+        .crossfade(false)
+        .build()
+    val descripcion = textoAlternativoBits(contexto, bits.cantidad)
+
+    return InlineTextContent(
+        placeholder = Placeholder(
+            width = tamanoFuente * FACTOR_ANCHO_EMOTE,
+            height = tamanoFuente * FACTOR_ALTO_EMOTE,
+            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+        ),
+    ) {
+        AsyncImage(
+            model = peticion,
+            contentDescription = descripcion,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

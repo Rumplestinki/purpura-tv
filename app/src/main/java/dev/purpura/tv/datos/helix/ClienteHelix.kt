@@ -343,6 +343,22 @@ class ClienteHelix internal constructor(
         return consultarHelix(url, accessToken, ::decodificarInsignias)
     }
 
+    /** Cheermotes de un canal (`bits/cheermotes?broadcaster_id=...`), por prefijo y nivel. */
+    suspend fun cheermotes(
+        accessToken: String,
+        idCanal: String,
+    ): ResultadoHelix<CheermotesHelix> {
+        validarCredenciales(accessToken)?.let { return it }
+        if (idCanal.isEmpty() || !idCanal.all { it in '0'..'9' }) {
+            return ResultadoHelix.Error("ID de canal no válido")
+        }
+
+        val url = construirUrl("bits", "cheermotes")
+            .addQueryParameter("broadcaster_id", idCanal)
+            .build()
+        return consultarHelix(url, accessToken, ::decodificarCheermotes)
+    }
+
     /**
      * Consulta la información del directo actual del canal ([streams?user_login=…]) y, si
      * [incluirUsuario] es `true`, también su nombre y foto ([users?login=…]) en paralelo.
@@ -659,6 +675,44 @@ class ClienteHelix internal constructor(
         return ResultadoHelix.Ok(mapa)
     }
 
+    private fun decodificarCheermotes(cuerpo: String): ResultadoHelix<CheermotesHelix> {
+        val dto = try {
+            json.decodeFromString<RespuestaCheermotesHelixDto>(cuerpo)
+        } catch (_: SerializationException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        } catch (_: IllegalArgumentException) {
+            return ResultadoHelix.Error("Respuesta inválida de Helix")
+        }
+
+        val mapa = LinkedHashMap<String, List<NivelCheermote>>()
+        for (cheermote in dto.data) {
+            val prefijo = cheermote.prefix?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            if (prefijo.isEmpty()) continue
+            val niveles = cheermote.tiers.mapNotNull { nivel ->
+                val minBits = nivel.minBits?.takeIf { it >= 0 } ?: return@mapNotNull null
+                val dark = nivel.images?.dark
+                val url = (dark?.animated?.get("2") ?: dark?.static?.get("2"))
+                    ?.trim()
+                    ?.takeIf(::esUrlHttps)
+                    ?: return@mapNotNull null
+                NivelCheermote(minBits, url, parsearColorCheermote(nivel.color))
+            }.sortedBy { it.minBits }
+            if (niveles.isNotEmpty()) mapa[prefijo] = niveles
+        }
+        return ResultadoHelix.Ok(mapa)
+    }
+
+    private fun esUrlHttps(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https" && parsed.username.isEmpty() && parsed.password.isEmpty()
+    }
+
+    private fun parsearColorCheermote(valor: String?): Int {
+        val hex = valor?.trim()?.removePrefix("#").orEmpty()
+        val rgb = if (hex.length == 6) hex.toIntOrNull(16) else null
+        return (0xFF shl 24) or (rgb ?: COLOR_CHEERMOTE_POR_DEFECTO)
+    }
+
     private fun decodificarCalendario(cuerpo: String): ResultadoHelix<List<DirectoProgramado>> {
         val dto = try {
             json.decodeFromString<RespuestaCalendarioHelixDto>(cuerpo)
@@ -882,6 +936,7 @@ class ClienteHelix internal constructor(
         private const val ALTO_CARATULA = "380"
         private const val TAMANO_CARATULA_BUSQUEDA = "52x72"
         private const val CABECERA_RATELIMIT_RESET = "Ratelimit-Reset"
+        private const val COLOR_CHEERMOTE_POR_DEFECTO = 0x979797
         private const val HOST_INSIGNIAS_TWITCH = "static-cdn.jtvnw.net"
         private const val MENSAJE_CONSULTA_INVALIDA = "La consulta debe tener entre 2 y 100 caracteres"
 

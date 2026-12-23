@@ -30,6 +30,7 @@ import dev.purpura.tv.datos.chat.TextosEnvio
 import dev.purpura.tv.datos.chat.HistorialChat
 import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
+import dev.purpura.tv.datos.chat.ProveedorBits
 import dev.purpura.tv.datos.chat.ProveedorInsignias
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
@@ -62,6 +63,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var proveedorInsignias: ProveedorInsignias
+    lateinit var proveedorBits: ProveedorBits
         private set
 
     lateinit var preferenciaHistorialChat: PreferenciaHistorialChat
@@ -146,6 +148,12 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             tokenVigente = gestorSesion::tokenVigente,
             renovarToken = gestorSesion::renovarToken,
         )
+        proveedorBits = ProveedorBits(
+            clienteHelix = clienteHelix,
+            estadoSesion = { gestorSesion.estado.value },
+            tokenVigente = gestorSesion::tokenVigente,
+            renovarToken = gestorSesion::renovarToken,
+        )
         preferenciaHistorialChat = PreferenciaHistorialChat(this)
         preferenciaAvisosDirecto = PreferenciaAvisosDirecto(this)
         vigilanteDirectos = VigilanteDirectos(
@@ -191,6 +199,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             },
             emotes = proveedorEmotes,
             insignias = proveedorInsignias,
+            bits = proveedorBits,
             historial = HistorialChat(
                 cliente = ClienteHttp.instancia,
                 activado = preferenciaHistorialChat::activado,

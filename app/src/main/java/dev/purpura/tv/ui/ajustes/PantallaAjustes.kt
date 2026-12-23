@@ -94,6 +94,8 @@ fun PantallaAjustes(
         app?.preferenciaAvisosDirecto ?: PreferenciaAvisosDirecto(contexto)
     }
     var avisosActivados by remember { mutableStateOf(preferenciaAvisos.activado()) }
+    val preferenciaMenosRetraso = remember(contexto) { PreferenciaMenosRetraso(contexto) }
+    var menosRetraso by remember { mutableStateOf(preferenciaMenosRetraso.activado()) }
 
     val (acercaDe, accionesAcercaDe) = rememberAcercaDe()
 
@@ -120,6 +122,11 @@ fun PantallaAjustes(
             preferenciaAvisos.guardar(nuevo)
             avisosActivados = nuevo
         },
+        menosRetraso = menosRetraso,
+        onCambiarMenosRetraso = { nuevo ->
+            preferenciaMenosRetraso.guardar(nuevo)
+            menosRetraso = nuevo
+        },
         focoInicial = focoInicial,
         modifier = modifier,
     )
@@ -142,6 +149,8 @@ fun ContenidoAjustes(
     onCambiarHistorial: (Boolean) -> Unit = {},
     avisosActivados: Boolean = true,
     onCambiarAvisos: (Boolean) -> Unit = {},
+    menosRetraso: Boolean = true,
+    onCambiarMenosRetraso: (Boolean) -> Unit = {},
     acercaDe: EstadoAcercaDe = EstadoAcercaDe(),
     accionesAcercaDe: AccionesAcercaDe = AccionesAcercaDe(),
     focoInicial: FocusRequester = remember { FocusRequester() },
@@ -161,6 +170,7 @@ fun ContenidoAjustes(
     val focoTamanoElegido = focosTamanos.getValue(apariencia.tamanoInterfaz)
     val focoInterruptorOled = remember { FocusRequester() }
     val focoInterruptorHistorial = remember { FocusRequester() }
+    val focoInterruptorMenosRetraso = remember { FocusRequester() }
     val focoInterruptorAvisos = remember { FocusRequester() }
     val focosAcercaDe = remember { FocosAcercaDe() }
 
@@ -294,6 +304,7 @@ fun ContenidoAjustes(
                             FocoAjustes.TAMANO_ELEGIDO -> focoTamanoElegidoActual
                             FocoAjustes.INTERRUPTOR_OLED -> focoInterruptorOled
                             FocoAjustes.INTERRUPTOR_HISTORIAL -> focoInterruptorHistorial
+                            FocoAjustes.INTERRUPTOR_MENOS_RETRASO -> focoInterruptorMenosRetraso
                             FocoAjustes.INTERRUPTOR_AVISOS -> focoInterruptorAvisos
                             FocoAjustes.BOTON_ACTUALIZAR -> focosAcercaDe.boton
                             // Sin versión disponible el botón no existe: se cae en «Buscar actualizaciones».
@@ -441,9 +452,20 @@ fun ContenidoAjustes(
                         historialActivado = historialActivado,
                         focoInterruptor = focoInterruptorHistorial,
                         focoArriba = focoInterruptorOled,
-                        focoAbajo = focoInterruptorAvisos,
+                        focoAbajo = focoInterruptorMenosRetraso,
                         onCambiarHistorial = onCambiarHistorial,
                         onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_HISTORIAL },
+                    )
+
+                    Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
+
+                    SeccionReproductor(
+                        menosRetraso = menosRetraso,
+                        focoInterruptor = focoInterruptorMenosRetraso,
+                        focoArriba = focoInterruptorHistorial,
+                        focoAbajo = focoInterruptorAvisos,
+                        onCambiarMenosRetraso = onCambiarMenosRetraso,
+                        onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_MENOS_RETRASO },
                     )
 
                     Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
@@ -451,7 +473,7 @@ fun ContenidoAjustes(
                     SeccionAvisos(
                         avisosActivados = avisosActivados,
                         focoInterruptor = focoInterruptorAvisos,
-                        focoArriba = focoInterruptorHistorial,
+                        focoArriba = focoInterruptorMenosRetraso,
                         onCambiarAvisos = onCambiarAvisos,
                         onEnfocado = { ultimoFoco = FocoAjustes.INTERRUPTOR_AVISOS },
                         modifier = Modifier.abajoVaA(focosAcercaDe.boton),
@@ -795,6 +817,7 @@ private enum class FocoAjustes {
     TAMANO_ELEGIDO,
     INTERRUPTOR_OLED,
     INTERRUPTOR_HISTORIAL,
+    INTERRUPTOR_MENOS_RETRASO,
     INTERRUPTOR_AVISOS,
     BOTON_ACTUALIZAR,
     BOTON_INSTALAR,

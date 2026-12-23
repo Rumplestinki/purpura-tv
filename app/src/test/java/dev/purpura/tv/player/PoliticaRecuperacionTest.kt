@@ -18,6 +18,33 @@ import org.junit.Test
 class PoliticaRecuperacionTest {
 
     @Test
+    fun dosParadasEnSesentaSegundosDevuelvenElRetrasoNormal() {
+        var relojMs = 0L
+        val politica = PoliticaRecuperacion(ahoraMs = { relojMs })
+
+        assertFalse(politica.registrarParada())
+        relojMs = 60_001L
+        assertFalse(politica.registrarParada())
+        relojMs += 60_000L
+        assertTrue(politica.registrarParada())
+    }
+
+    @Test
+    fun treintaSegundosEstablesNoBorranLaParadaPeroCambiarDeCanalSi() {
+        var relojMs = 0L
+        val politica = PoliticaRecuperacion(ahoraMs = { relojMs })
+
+        politica.registrarParada()
+        politica.alCambiarReproduciendo(true)
+        relojMs = 40_000L
+        assertTrue(politica.actualizarEstabilidad())
+        assertTrue(politica.registrarParada())
+
+        politica.olvidarParadas()
+        assertFalse(politica.registrarParada())
+    }
+
+    @Test
     fun atrasadoEnDirectoReintentaAlMomentoYEnLaCuartaVezPasaALaViaDeRed() {
         var relojMs = 0L
         val politica = PoliticaRecuperacion(ahoraMs = { relojMs })

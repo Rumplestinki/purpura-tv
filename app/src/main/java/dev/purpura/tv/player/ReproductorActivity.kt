@@ -30,23 +30,27 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
+import dev.purpura.tv.BuildConfig
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.avisos.AvisoDirecto
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
+import dev.purpura.tv.player.latencia.ControlLatencia
 import dev.purpura.tv.player.stream.FormatoStream
 import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
+import dev.purpura.tv.ui.ajustes.PreferenciaMenosRetraso
 import dev.purpura.tv.ui.avisos.AnfitrionAvisos
 import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
@@ -103,6 +107,14 @@ class ReproductorActivity : ComponentActivity() {
             politica = PoliticaRecuperacion(ahoraMs = SystemClock::elapsedRealtime),
         )
     }
+
+    private val controlLatencia: ControlLatencia by lazy {
+        ControlLatencia(
+            activado = PreferenciaMenosRetraso(applicationContext)::activado,
+            registrarParada = controlRecuperacion::registrarParada,
+        )
+    }
+    private var trabajoRegistroRetraso: Job? = null
 
     private var pendienteReaplicarCalidad: Boolean = false
     private var ultimoMotivoErrorRecuperacion: String = ""
@@ -246,6 +258,10 @@ class ReproductorActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            reproductorActivo?.let(controlLatencia::alCambiarLinea)
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -466,6 +482,7 @@ class ReproductorActivity : ComponentActivity() {
         bytesCargadosSesion = 0L
         val player = ExoPlayer.Builder(this)
             .setBandwidthMeter(MedidorRed.obtener(this))
+            .setLivePlaybackSpeedControl(controlLatencia.crearControlVelocidad())
             .build().apply {
             // Pide el foco de audio: si otra app suena, esta se pausa (y una interrupción corta vuelve sola).
             setAudioAttributes(
@@ -485,6 +502,9 @@ class ReproductorActivity : ComponentActivity() {
         supresionActual = player.playbackSuppressionReason
         sesionMedios = crearSesionMedios(this, player) { origenActual }
         reproductorActivo = player
+        if (BuildConfig.DEBUG) {
+            trabajoRegistroRetraso = lifecycleScope.launch { controlLatencia.registrarRetraso(player) }
+        }
         iniciarResolucion()
         sincronizarControlCambioCanal()
     }
@@ -532,6 +552,8 @@ class ReproductorActivity : ComponentActivity() {
         almacenandoBuffer = false
         actualizarPantallaEncendida(false)
         reproductorActivo = null
+        trabajoRegistroRetraso?.cancel()
+        trabajoRegistroRetraso = null
         player?.removeListener(listenerReproductor)
         player?.removeAnalyticsListener(listenerAnchoBanda)
         if (medicionRedReal > 0L) MedidorRed.guardar(this, medicionRedReal)
@@ -745,7 +767,10 @@ class ReproductorActivity : ComponentActivity() {
             .setMimeType(mimeType)
             .setMediaMetadata(metadatosSesion(tituloMostrado, canalParaSesion()))
             .build()
-        if (posicionInicialMs > 0L) {
+        val fuenteCercana = controlLatencia.crearFuente(this, mediaItem, origenActual)
+        if (fuenteCercana != null) {
+            player.setMediaSource(fuenteCercana)
+        } else if (posicionInicialMs > 0L) {
             player.setMediaItem(mediaItem, posicionInicialMs)
         } else {
             player.setMediaItem(mediaItem)

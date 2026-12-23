@@ -41,6 +41,7 @@ Cliente ligero y no oficial de Twitch para Android TV / Google TV (`dev.purpura.
 
 ## Comandos (usar salida corta)
 - Verificación obligatoria: `.\verificar.ps1` (o `powershell -ExecutionPolicy Bypass -File .\verificar.ps1`). Valida el entorno, ejecuta `assembleDebug lintDebug testDebugUnitTest`, guarda el log en `build\verificar.log` e imprime solo `OK` o las primeras 30 líneas de error.
+- En GitHub: cada `push` lanza `.github/workflows/verificar.yml` (`verificar`: debug, lint y pruebas; `rapida`: release con R8). Resultado: `gh run list -R Rumplestinki/purpura-tv --branch <rama>`; si falla, `gh run view <id> --log-failed`.
 - APK debug resultante: `app\build\outputs\apk\debug\`.
 - Si corres Gradle a mano: `.\gradlew.bat <tarea> --console=plain --quiet` y lee **solo los errores**, nunca el log completo.
 

@@ -57,17 +57,23 @@ class RepositorioInfoDirectoTest {
     }
 
     @Test
-    fun tras401SiNoHayTokenRenovadoDevuelveSinSesion() = runTest {
+    fun tras401SinTokenRenovadoDistingueEntreFalloDeRedYSesionCerrada() = runTest {
+        assertEquals(ResultadoInfoDirecto.Error, tras401SinTokenRenovado(cierraSesion = false))
+        assertEquals(ResultadoInfoDirecto.SinSesion, tras401SinTokenRenovado(cierraSesion = true))
+    }
+
+    private suspend fun tras401SinTokenRenovado(cierraSesion: Boolean): ResultadoInfoDirecto {
         val repo = RepositorioInfoDirecto(
             proveedorSesion = ProveedorFalso(
                 estadoActual = EstadoSesion.Conectado(login = "yo", userId = "1"),
                 token = "viejo",
                 tokenRenovado = null,
+                cierraSesionAlRenovar = cierraSesion,
             ),
             fuenteHelix = FuenteFalsa { _, _, _ -> ResultadoHelix.NoAutorizado },
         )
 
-        assertEquals(ResultadoInfoDirecto.SinSesion, repo.obtener("ibai", incluirUsuario = true))
+        return repo.obtener("ibai", incluirUsuario = true)
     }
 
     @Test
@@ -84,12 +90,16 @@ class RepositorioInfoDirectoTest {
     }
 
     private class ProveedorFalso(
-        override val estadoActual: EstadoSesion,
+        override var estadoActual: EstadoSesion,
         private val token: String? = null,
         private val tokenRenovado: String? = null,
+        private val cierraSesionAlRenovar: Boolean = false,
     ) : ProveedorSesionInfoDirecto {
         override suspend fun tokenVigente(): String? = token
-        override suspend fun renovarToken(tokenRechazado: String): String? = tokenRenovado
+        override suspend fun renovarToken(tokenRechazado: String): String? {
+            if (cierraSesionAlRenovar) estadoActual = EstadoSesion.SinSesion()
+            return tokenRenovado
+        }
     }
 
     private class FuenteFalsa(

@@ -18,6 +18,7 @@ sealed interface ResultadoExplorar<out T> {
 internal interface ProveedorSesionExplorar {
     val estadoActual: EstadoSesion
     suspend fun tokenVigente(): String?
+    suspend fun renovarToken(tokenRechazado: String): String?
 }
 
 internal interface FuenteExplorarHelix {
@@ -50,6 +51,9 @@ class RepositorioExplorar internal constructor(
                 get() = gestorSesion.estado.value
 
             override suspend fun tokenVigente(): String? = gestorSesion.tokenVigente()
+
+            override suspend fun renovarToken(tokenRechazado: String): String? =
+                gestorSesion.renovarToken(tokenRechazado)
         },
         fuenteHelix = object : FuenteExplorarHelix {
             override suspend fun categoriasTop(
@@ -111,14 +115,14 @@ class RepositorioExplorar internal constructor(
 
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ResultadoExplorar.SesionCaducada
+            return sinToken(mensajeError)
         }
 
         var resultado = llamada(tokenInicial)
         if (resultado is ResultadoHelix.NoAutorizado) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                return ResultadoExplorar.SesionCaducada
+                return sinToken(mensajeError)
             }
             resultado = llamada(tokenRenovado)
         }
@@ -130,6 +134,14 @@ class RepositorioExplorar internal constructor(
             is ResultadoHelix.Error -> ResultadoExplorar.Error(mensajeError)
         }
     }
+
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sinToken(mensajeError: String): ResultadoExplorar<Nothing> =
+        if (proveedorSesion.estadoActual is EstadoSesion.Conectado) {
+            ResultadoExplorar.Error(mensajeError)
+        } else {
+            ResultadoExplorar.SesionCaducada
+        }
 
     private inline fun <T, R> ResultadoExplorar<T>.mapearOk(
         transformar: (T) -> R,

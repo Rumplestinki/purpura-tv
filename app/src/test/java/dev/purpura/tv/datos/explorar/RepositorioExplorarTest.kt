@@ -199,6 +199,8 @@ class RepositorioExplorarTest {
             solicitudesToken++
             return if (tokens.isEmpty()) null else tokens.removeFirst()
         }
+
+        override suspend fun renovarToken(tokenRechazado: String): String? = tokenVigente()
     }
 
     private class HelixExplorarFalso(

@@ -1,5 +1,6 @@
 package dev.purpura.tv.datos.auth
 
+import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -27,7 +28,8 @@ class GestorSesion(
     private val scope: CoroutineScope,
     private val scopes: List<String> = SCOPES_POR_DEFECTO,
     private val dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
-    private val ahoraMs: () -> Long = { System.currentTimeMillis() },
+    // Desde el arranque del aparato: cambiar la hora de la tele no altera la caducidad.
+    private val ahoraMs: () -> Long = { SystemClock.elapsedRealtime() },
     private val mensajeFaltaClientId: String = MENSAJE_FALTA_CLIENT_ID,
     private val esperaMaxCodigoMs: Long = ESPERA_MAX_CODIGO_MS,
 ) {
@@ -306,7 +308,8 @@ class GestorSesion(
     }
 
     /**
-     * Renueva el token tras un 401. Si otro ya lo renovó (el guardado difiere de
+     * Renueva el token tras un 401; `null` con [estado] aún en Conectado significa que Twitch no
+     * contestó, igual que en [tokenVigente]. Si otro ya lo renovó (el guardado difiere de
      * [tokenRechazado]) devuelve ese; si no, usa el refresh token.
      */
     suspend fun renovarToken(tokenRechazado: String): String? = mutexToken.withLock {
@@ -323,8 +326,12 @@ class GestorSesion(
         val tokens = try {
             withContext(dispatcherIo) { almacen.leer() }
         } catch (_: AlmacenNoDisponibleException) {
-            null
-        } ?: return@withLock null
+            return@withLock null
+        }
+        if (tokens == null) {
+            cerrarSiFaltanLosTokens(generacion)
+            return@withLock null
+        }
         if (sinCaducar(tokens)) return@withLock tokens.access
 
         when (val validacion = cliente.validar(tokens.access)) {
@@ -359,7 +366,11 @@ class GestorSesion(
         accesoRechazado: String,
         generacion: Long,
     ): ResultadoRenovacion {
-        val tokens = withContext(dispatcherIo) { almacen.leer() } ?: return ResultadoRenovacion.SinSesion
+        val tokens = withContext(dispatcherIo) { almacen.leer() }
+        if (tokens == null) {
+            cerrarSiFaltanLosTokens(generacion)
+            return ResultadoRenovacion.SinSesion
+        }
         if (tokens.access.isNotBlank() && tokens.access != accesoRechazado) {
             return ResultadoRenovacion.Renovado(tokens.access)
         }
@@ -576,6 +587,13 @@ class GestorSesion(
             synchronized(bloqueoSesion) {
                 if (generacion == generacionSesion) borrarSesion(mensaje)
             }
+        }
+    }
+
+    // Conectado sin nada guardado no se arregla reintentando: que la interfaz pida entrar de nuevo.
+    private fun cerrarSiFaltanLosTokens(generacion: Long) {
+        synchronized(bloqueoSesion) {
+            if (generacion == generacionSesion && _estado.value is EstadoSesion.Conectado) borrarSesion()
         }
     }
 

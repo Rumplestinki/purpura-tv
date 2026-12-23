@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** id.twitch.tv simulado: una cola de respuestas por ruta; la última se repite. */
+/** Twitch simulado (sesión y Helix): una cola de respuestas por ruta; la última se repite. */
 internal class TwitchDePrueba {
     sealed interface Respuesta {
         data class Http(val codigo: Int, val cuerpo: String = "{}") : Respuesta
@@ -39,6 +39,9 @@ internal class TwitchDePrueba {
     private val compuertas = ConcurrentHashMap<String, Compuerta>()
     private val peticiones = CopyOnWriteArrayList<String>()
 
+    /** Token al que Helix contesta siempre 401. */
+    @Volatile var rechazadoEnHelix: String? = null
+
     val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(interceptor()).build()
 
     fun responder(ruta: String, vararg respuestas: Respuesta) {
@@ -56,13 +59,21 @@ internal class TwitchDePrueba {
         esperar = esperar,
     )
 
+    private fun siguiente(ruta: String): Respuesta {
+        val cola = checkNotNull(colas[ruta]) { "Petición inesperada: $ruta" }
+        return checkNotNull(if (cola.size > 1) cola.poll() else cola.peek())
+    }
+
     private fun interceptor() = Interceptor { cadena ->
         val solicitud = cadena.request()
         val ruta = solicitud.url.encodedPath
         peticiones += ruta
         compuertas.remove(ruta)?.pasar()
-        val cola = checkNotNull(colas[ruta]) { "Petición inesperada: $ruta" }
-        val respuesta = checkNotNull(if (cola.size > 1) cola.poll() else cola.peek())
+        val respuesta = if (solicitud.header("Authorization") == "Bearer $rechazadoEnHelix") {
+            RECHAZADO
+        } else {
+            siguiente(ruta)
+        }
         when (respuesta) {
             Respuesta.SinRed -> throw IOException("sin red")
             is Respuesta.Http -> Response.Builder()

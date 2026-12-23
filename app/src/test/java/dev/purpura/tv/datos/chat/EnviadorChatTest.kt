@@ -36,6 +36,7 @@ class EnviadorChatTest {
     private var estado: EstadoSesion = EstadoSesion.Conectado("yo", "99", puedeEscribir = true)
     private var tokenActual: String? = "tok-secreto-1"
     private var tokenRenovado: String? = "tok-secreto-2"
+    private var alRenovar: () -> Unit = {}
     private val renovaciones = AtomicInteger()
     private var clienteHttp = OkHttpClient()
 
@@ -82,6 +83,7 @@ class EnviadorChatTest {
         token = { tokenActual },
         renovarToken = {
             renovaciones.incrementAndGet()
+            alRenovar()
             tokenRenovado
         },
         textos = TEXTOS,
@@ -155,11 +157,21 @@ class EnviadorChatTest {
     }
 
     @Test
-    fun sinPoderRenovarElTokenNoSeReintenta() = runBlocking {
+    fun siAlRenovarSeCierraLaSesionNoSeReintenta() = runBlocking {
         tokenRenovado = null
+        alRenovar = { estado = EstadoSesion.SinSesion() }
         respuestasEnvio.add(MockResponse(code = 401, body = "{}"))
 
         assertEquals(ResultadoEnvio.SinSesion, crear().enviar("canal", "hola"))
+        assertEquals(1, peticionesEnvio.get())
+    }
+
+    @Test
+    fun siAlRenovarNoHayRedEsUnErrorDeRedYNoSeReintenta() = runBlocking {
+        tokenRenovado = null
+        respuestasEnvio.add(MockResponse(code = 401, body = "{}"))
+
+        assertEquals(ResultadoEnvio.Error(TEXTOS.errorRed), crear().enviar("canal", "hola"))
         assertEquals(1, peticionesEnvio.get())
     }
 
@@ -251,10 +263,10 @@ class EnviadorChatTest {
     }
 
     @Test
-    fun sinTokenDevuelveSinSesion() = runBlocking {
+    fun sinTokenConLaSesionAbiertaEsUnErrorDeRed() = runBlocking {
         tokenActual = null
 
-        assertEquals(ResultadoEnvio.SinSesion, crear().enviar("canal", "hola"))
+        assertEquals(ResultadoEnvio.Error(TEXTOS.errorRed), crear().enviar("canal", "hola"))
         assertEquals(0, servidor.requestCount)
     }
 

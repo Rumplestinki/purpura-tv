@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal interface ProveedorSesionDirectos {
     val estadoActual: EstadoSesion
     suspend fun tokenVigente(): String?
+    suspend fun renovarToken(tokenRechazado: String): String?
 }
 
 internal interface FuenteDirectosHelix {
@@ -47,6 +48,9 @@ class RepositorioDirectos internal constructor(
                 get() = gestorSesion.estado.value
 
             override suspend fun tokenVigente(): String? = gestorSesion.tokenVigente()
+
+            override suspend fun renovarToken(tokenRechazado: String): String? =
+                gestorSesion.renovarToken(tokenRechazado)
         },
         fuenteHelix = object : FuenteDirectosHelix {
             override suspend fun directosSeguidos(
@@ -70,6 +74,7 @@ class RepositorioDirectos internal constructor(
         return when (val consulta = consultarConRenovacion(incluirPopulares = true)) {
             ConsultaInicial.SinSesion -> EstadoSiguiendo.SinSesion
             ConsultaInicial.SesionCaducada -> EstadoSiguiendo.SesionCaducada
+            ConsultaInicial.SinRed -> EstadoSiguiendo.Error(mensajeErrorGenerico)
             is ConsultaInicial.Resultado -> when (val seguidos = consulta.seguidos) {
                 is ResultadoHelix.Ok -> {
                     val (enVivo, bloqueCache) = completarYPublicarSeguidos(
@@ -118,7 +123,7 @@ class RepositorioDirectos internal constructor(
 
         val tokenInicial = proveedorSesion.tokenVigente()
         if (tokenInicial.isNullOrBlank()) {
-            return ConsultaInicial.SesionCaducada
+            return sinToken()
         }
 
         var tokenEnUso: String = tokenInicial
@@ -131,10 +136,10 @@ class RepositorioDirectos internal constructor(
         val seguidosNoAutorizado = resSeguidos is ResultadoHelix.NoAutorizado
         val popularesNoAutorizado = resPopulares is ResultadoHelix.NoAutorizado
         if (seguidosNoAutorizado || popularesNoAutorizado) {
-            val tokenRenovado = proveedorSesion.tokenVigente()
+            val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
                 if (seguidosNoAutorizado) {
-                    return ConsultaInicial.SesionCaducada
+                    return sinToken()
                 }
             } else {
                 val (nuevoSeguidos, nuevoPopulares) = coroutineScope {
@@ -164,6 +169,14 @@ class RepositorioDirectos internal constructor(
         )
     }
 
+    // Sin token pero con la sesión abierta: Twitch no contestó, no es que haya caducado.
+    private fun sinToken(): ConsultaInicial =
+        if (proveedorSesion.estadoActual is EstadoSesion.Conectado) {
+            ConsultaInicial.SinRed
+        } else {
+            ConsultaInicial.SesionCaducada
+        }
+
     private suspend fun completarYPublicarSeguidos(
         token: String,
         userId: String,
@@ -188,6 +201,7 @@ class RepositorioDirectos internal constructor(
     private sealed interface ConsultaInicial {
         data object SinSesion : ConsultaInicial
         data object SesionCaducada : ConsultaInicial
+        data object SinRed : ConsultaInicial
         data class Resultado(
             val userId: String,
             val tokenEnUso: String,

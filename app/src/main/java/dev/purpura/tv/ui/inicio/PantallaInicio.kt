@@ -88,6 +88,7 @@ fun PantallaInicio(
         onExplorarDirectos = onExplorarDirectos,
         onIrAAjustes = onIrAAjustes,
         onReintentarConexion = { gestorSesion?.reintentarConexion() },
+        onReintentarDirectos = siguiendoViewModel::reintentar,
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
@@ -107,6 +108,7 @@ fun PantallaInicio(
     onExplorarDirectos: () -> Unit,
     onIrAAjustes: () -> Unit = {},
     onReintentarConexion: () -> Unit = {},
+    onReintentarDirectos: () -> Unit = {},
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
@@ -229,9 +231,18 @@ fun PantallaInicio(
                 }
 
                 EstadoPantallaInicio.SIN_CONEXION -> {
-                    EstadoSinConexionInicio(
+                    EstadoReintentarInicio(
+                        mensaje = stringResource(R.string.sin_conexion_mensaje),
                         focoBoton = focoInicial,
                         onReintentar = onReintentarConexion,
+                    )
+                }
+
+                EstadoPantallaInicio.ERROR -> {
+                    EstadoReintentarInicio(
+                        mensaje = (estadoDirectos as? EstadoSiguiendo.Error)?.mensaje.orEmpty(),
+                        focoBoton = focoInicial,
+                        onReintentar = onReintentarDirectos,
                     )
                 }
 

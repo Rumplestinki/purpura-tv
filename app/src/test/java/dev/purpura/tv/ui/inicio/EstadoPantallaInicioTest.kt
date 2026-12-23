@@ -82,12 +82,30 @@ class EstadoPantallaInicioTest {
                 estadoSesion = conectado,
             ),
         )
+    }
+
+    @Test
+    fun `si fallan los directos y no hay videos a medias muestra el error`() {
+        listOf(EstadoSesion.Conectado(login = "usuario", userId = "1"), null).forEach { sesion ->
+            assertEquals(
+                EstadoPantallaInicio.ERROR,
+                resolverEstadoPantallaInicio(
+                    filas = FilasInicio(),
+                    estadoDirectos = EstadoSiguiendo.Error("Fallo temporal"),
+                    estadoSesion = sesion,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `si fallan los directos con videos a medias se quedan sus filas`() {
         assertEquals(
-            EstadoPantallaInicio.VACIO_CON_SESION,
+            EstadoPantallaInicio.CONTENIDO,
             resolverEstadoPantallaInicio(
-                filas = FilasInicio(),
+                filas = FilasInicio(continuarViendo = listOf("v1")),
                 estadoDirectos = EstadoSiguiendo.Error("Fallo temporal"),
-                estadoSesion = conectado,
+                estadoSesion = EstadoSesion.Conectado(login = "usuario", userId = "1"),
             ),
         )
     }

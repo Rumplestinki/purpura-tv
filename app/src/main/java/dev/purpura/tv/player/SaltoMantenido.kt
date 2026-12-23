@@ -90,7 +90,7 @@ internal fun calcularPosicionMantenida(
  * [confirmarSiActivo] saltan a la posición mostrada; [cancelar] (Atrás, salir de la pantalla)
  * no salta.
  */
-internal class SaltoMantenido(
+class SaltoMantenido(
     private val leerPosicionMs: () -> Long,
     private val alConfirmar: (Long) -> Unit,
     private val ahoraMs: () -> Long = SystemClock::elapsedRealtime,

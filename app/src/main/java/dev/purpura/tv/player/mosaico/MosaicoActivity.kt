@@ -273,7 +273,8 @@ class MosaicoActivity : ComponentActivity() {
             .setLoadControl(loadControl)
             .build()
 
-        player.volume = recuadro.volumen
+        player.playWhenReady = true
+        aplicarTurnoAudio(player, recuadro.turnoAudio())
         aplicarCalidadAlPuesto(login, player, recuadro, gestor.estado.value)
 
         val listener = crearListenerPara(login)
@@ -352,6 +353,14 @@ class MosaicoActivity : ComponentActivity() {
                     cancelarTemporizadorBuffering(login)
                 }
             }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Al pasar el sonido, el aviso de foco perdido puede llegarle tarde al que ya está mudo.
+            val pausadoPorFoco = !playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            if (!pausadoPorFoco || gestor.estado.value.tieneSonido(login)) return
+            playersPorLogin[login]?.let(::reanudarEnDirecto)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -454,6 +463,7 @@ class MosaicoActivity : ComponentActivity() {
             }
         }
 
+    /** No toca `playWhenReady`: si otra app se quedó con el audio, un reintento no se lo quita. */
     @OptIn(UnstableApi::class)
     private fun prepararUrlEnPlayer(
         player: ExoPlayer,
@@ -464,7 +474,6 @@ class MosaicoActivity : ComponentActivity() {
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .build()
         player.setMediaItem(mediaItem)
-        player.playWhenReady = true
         player.prepare()
     }
 
@@ -505,13 +514,16 @@ class MosaicoActivity : ComponentActivity() {
     }
 
     /**
-     * OK corto en un recuadro: actúa al instante dándole el sonido (nunca silencia) y, si es el
-     * segundo OK en el mismo secundario, lo hace principal.
+     * OK corto en un recuadro: actúa al instante dándole el sonido (nunca silencia), lo reanuda si
+     * otra app lo había parado y, si es el segundo OK en el mismo secundario, lo hace principal.
      */
     private fun alPulsarOk(login: String) {
         val estado = gestor.estado.value
         val recuadro = estado.buscarPorLogin(login) ?: return
-        if (gestor.darSonido(login)) sincronizarVolumenes()
+        if (gestor.darSonido(login)) {
+            sincronizarVolumenes()
+            reanudarElDelSonido()
+        }
         if (recuadro.esPrincipal) {
             detectorDobleOk.reiniciar()
         } else if (detectorDobleOk.registrar(login, SystemClock.elapsedRealtime())) {
@@ -524,6 +536,7 @@ class MosaicoActivity : ComponentActivity() {
         detectorDobleOk.reiniciar()
         detectorTirones.registrarIntercambio(SystemClock.elapsedRealtime())
         reaplicarPuestos()
+        reanudarElDelSonido()
     }
 
     /** Quita un directo a mano: libera su player; no cuenta como fallo del aparato. */
@@ -554,6 +567,7 @@ class MosaicoActivity : ComponentActivity() {
         principalesReintentados.remove(login)
         trabajosResolucion.remove(login)?.cancel()
         player.stop()
+        reanudarEnDirecto(player)
         reintentosRed.reintentarAhora(login)
     }
 
@@ -606,14 +620,22 @@ class MosaicoActivity : ComponentActivity() {
     }
 
     private fun alternarSonido(login: String) {
-        if (gestor.alternarSonido(login)) sincronizarVolumenes()
+        if (!gestor.alternarSonido(login)) return
+        sincronizarVolumenes()
+        reanudarElDelSonido()
     }
 
-    /** Lleva a cada player el volumen que dice el estado (sonido en un solo directo). */
+    /** Lleva a cada player el volumen y el foco que dice el estado (sonido en un solo directo). */
     private fun sincronizarVolumenes() {
-        gestor.estado.value.todosLosRecuadros.forEach { recuadro ->
-            playersPorLogin[recuadro.login]?.volume = recuadro.volumen
+        ordenarTurnosAudio(gestor.estado.value.todosLosRecuadros).forEach { turno ->
+            playersPorLogin[turno.login]?.let { aplicarTurnoAudio(it, turno) }
         }
+    }
+
+    /** Solo tras una acción de la persona: vuelve a pedir el audio si otra app se lo había quedado. */
+    private fun reanudarElDelSonido() {
+        val login = gestor.estado.value.loginConSonido ?: return
+        playersPorLogin[login]?.let(::reanudarEnDirecto)
     }
 
     private fun clavePuesto(recuadro: RecuadroMosaico, estado: EstadoMosaico): String =
@@ -746,7 +768,6 @@ class MosaicoActivity : ComponentActivity() {
                         prepararUrlEnPlayer(player, url)
                     } else {
                         player.prepare()
-                        player.playWhenReady = true
                     }
                 }
                 if (player.playbackState == Player.STATE_BUFFERING || !desdeTirones) {

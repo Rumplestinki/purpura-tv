@@ -66,4 +66,5 @@
     <string name="chat_aviso_ban">Ban a %1$s</string>
     <string name="chat_aviso_ban_sin_usuario">Ban</string>
     <string name="chat_aviso_chat_borrado">Se borró el chat</string>
+    <string name="chat_te_mencionan">"Te mencionan. "</string>
 </resources>

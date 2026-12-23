@@ -40,6 +40,22 @@ private val FormaInsigniaRespaldo = RoundedCornerShape(3.dp)
 private val FondoEtiquetaBotLado = Color(0x2EFFFFFF)
 private val FondoEtiquetaBotSuperpuesto = Color(0xBF181A20)
 private val TextoEtiquetaBot = Color(0xFFE6E6EE)
+private const val FACTOR_FONDO_MENCION = 0.14f
+
+/** Barra de acento de una mención: sobre video se aclara igual que los avisos. */
+internal fun colorBarraMencion(acento: Color, conSombra: Boolean): Color =
+    if (conSombra) colorAvisoSobreVideo(acento) else acento
+
+/** Fondo suave de la mención en el chat al lado, con la misma mezcla que las tarjetas de avisos. */
+internal fun fondoMencion(base: Color, acento: Color): Color =
+    mezclarFondoAviso(base, acento, FACTOR_FONDO_MENCION)
+
+/** Lo que lee el lector de pantalla: el mensaje empieza por el aviso de mención. */
+internal fun textoLectorMencion(prefijo: String, texto: AnnotatedString): AnnotatedString =
+    AnnotatedString.Builder(prefijo.length + texto.length).apply {
+        append(prefijo)
+        append(texto)
+    }.toAnnotatedString()
 
 internal enum class InsigniaChat(
     val claveInline: String,

@@ -133,10 +133,11 @@ object ParserIrc {
         lineaCruda: String,
         buscarEmote: (String) -> Segmento.Emote? = { null },
         buscarBits: (String) -> Segmento.Bits? = { null },
+        miLogin: String? = null,
     ): MensajeIrc? {
         val linea = parsearLinea(lineaCruda) ?: return null
         return when (linea.comando.uppercase()) {
-            "PRIVMSG" -> construirPrivMsg(linea, buscarEmote, buscarBits)
+            "PRIVMSG" -> construirPrivMsg(linea, buscarEmote, buscarBits, miLogin)
             "USERNOTICE" -> ParserAvisos.parsearUserNotice(linea, buscarEmote)
             "ROOMSTATE" -> MensajeIrc.RoomState(
                 canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#"),
@@ -261,6 +262,7 @@ object ParserIrc {
         linea: LineaIrc,
         buscarEmote: (String) -> Segmento.Emote?,
         buscarBits: (String) -> Segmento.Bits?,
+        miLogin: String?,
     ): MensajeIrc.PrivMsg {
         val canal = linea.parametros.getOrNull(0).orEmpty().removePrefix("#")
         val cuerpoCrudo = linea.parametros.getOrNull(1).orEmpty()
@@ -297,6 +299,12 @@ object ParserIrc {
             login = login,
             esBot = BotsConocidos.esBot(login = login, insignias = insignias),
             respondeA = respondeA,
+            teMenciona = Menciones.teMenciona(
+                miLogin = miLogin,
+                loginAutor = login,
+                texto = cuerpoLimpio,
+                loginRespondido = linea.tags["reply-parent-user-login"],
+            ),
         )
         return MensajeIrc.PrivMsg(canal = canal, mensaje = mensaje)
     }

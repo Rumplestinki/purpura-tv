@@ -41,7 +41,6 @@ import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
-import dev.purpura.tv.datos.progreso.formatearPosicionContinuar
 import dev.purpura.tv.player.latencia.ControlLatencia
 import dev.purpura.tv.player.stream.FormatoStream
 import dev.purpura.tv.player.stream.OrigenStream
@@ -64,7 +63,6 @@ import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +84,19 @@ class ReproductorActivity : ComponentActivity() {
             controlaTiempo = { origenActual.permiteControlTiempo },
             refrescarProgreso = ::sincronizarProgresoInstantaneo,
             alCambiar = { if (::anfitrionAvisos.isInitialized) anfitrionAvisos.alCambiarPanel() },
+        )
+    }
+
+    private val progresoVod: ControlProgresoVod by lazy {
+        ControlProgresoVod(
+            alcance = lifecycleScope,
+            almacen = { almacenProgreso },
+            origenActual = { origenActual },
+            reproductor = { reproductorActivo },
+            reproduciendo = { reproduciendoAhora },
+            titulo = { tituloMostrado },
+            duracionConocidaMs = { duracionMs },
+            textoContinuar = { posicion -> getString(R.string.inicio_continuando_desde, posicion) },
         )
     }
 
@@ -130,13 +141,6 @@ class ReproductorActivity : ComponentActivity() {
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
     private var tituloMostrado by mutableStateOf("")
-    private var canalVodMostrado: String = ""
-    private var miniaturaVodUrl: String? = null
-    private var posicionReanudacionVodMs: Long = 0L
-    private var reproduccionVodIniciada: Boolean = false
-    private var pendienteAvisoContinuar: Boolean = false
-    private var posicionAvisoContinuarMs: Long = 0L
-    private var avisoContinuando by mutableStateOf<String?>(null)
     private var formatoActual: FormatoStream = FormatoStream.HLS
     private var estado by mutableStateOf<EstadoReproductor>(EstadoReproductor.Cargando)
     private var almacenandoBuffer by mutableStateOf(false)
@@ -160,8 +164,6 @@ class ReproductorActivity : ComponentActivity() {
     private var duracionMs by mutableLongStateOf(0L)
     private var reproduciendoAhora by mutableStateOf(true)
     private var trabajoResolucion: Job? = null
-    private var trabajoGuardadoProgreso: Job? = null
-    private var trabajoAvisoContinuar: Job? = null
     private lateinit var anfitrionAvisos: AnfitrionAvisos
 
     /** Última estimación medida de verdad en esta sesión (0 = ninguna todavía). */
@@ -220,26 +222,13 @@ class ReproductorActivity : ComponentActivity() {
                 if (playbackState == Player.STATE_READY) {
                     val posicion = player.currentPosition.coerceAtLeast(0L)
                     posicionActualMs = posicion
-                    if (origenActual is OrigenStream.Vod) {
-                        reproduccionVodIniciada = true
-                        posicionReanudacionVodMs = posicion
-                        if (pendienteAvisoContinuar && posicionAvisoContinuarMs > 0L) {
-                            pendienteAvisoContinuar = false
-                            mostrarAvisoContinuar(posicionAvisoContinuarMs)
-                        }
-                    }
+                    progresoVod.alEstarListo(posicion)
                 } else if (playbackState == Player.STATE_ENDED) {
                     if (duracion > 0L) {
                         posicionActualMs = duracion
                     }
                     reproduciendoAhora = false
-                    val origenVod = origenActual as? OrigenStream.Vod
-                    if (origenVod != null) {
-                        cancelarGuardadoPeriodicoVod()
-                        almacenProgreso.quitar(origenVod.id)
-                        posicionReanudacionVodMs = 0L
-                        reproduccionVodIniciada = false
-                    }
+                    progresoVod.alTerminar()
                     capa.mostrar()
                 }
             }
@@ -249,20 +238,7 @@ class ReproductorActivity : ComponentActivity() {
             reproduciendoAhora = isPlaying
             controlRecuperacion.alCambiarReproduciendo(isPlaying)
             actualizarPantallaEncendida(isPlaying || controlRecuperacion.reconectando.value)
-            if (origenActual is OrigenStream.Vod) {
-                actualizarGuardadoPeriodicoVod(isPlaying)
-                if (!isPlaying) {
-                    val player = reproductorActivo
-                    if (
-                        player != null &&
-                        reproduccionVodIniciada &&
-                        player.playbackState != Player.STATE_ENDED &&
-                        !player.playWhenReady
-                    ) {
-                        capturarYGuardarProgresoVod(player)
-                    }
-                }
-            }
+            progresoVod.alCambiarReproduciendo(isPlaying)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -277,11 +253,8 @@ class ReproductorActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val player = reproductorActivo
-            if (origenActual is OrigenStream.Vod && player != null && reproduccionVodIniciada) {
-                capturarYGuardarProgresoVod(player)
-            }
-            cancelarGuardadoPeriodicoVod()
+            progresoVod.guardarSiIniciado()
+            progresoVod.cancelarGuardadoPeriodico()
             almacenandoBuffer = false
             reproduciendoAhora = false
 
@@ -377,7 +350,7 @@ class ReproductorActivity : ComponentActivity() {
                             duracionMs = duracionMs,
                             reproduciendo = playWhenReadyActual && estadoPlayback != Player.STATE_ENDED,
                             silenciado = capa.silenciado,
-                            avisoContinuando = avisoContinuando,
+                            avisoContinuando = progresoVod.avisoContinuando,
                             avisoCanal = avisoCanal,
                             onMostrarCapa = capa::mostrar,
                             onAbrirListaCalidad = ::abrirListaCalidad,
@@ -507,38 +480,21 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        val player = reproductorActivo
-        if (
-            origenActual is OrigenStream.Vod &&
-            player != null &&
-            reproduccionVodIniciada &&
-            player.playbackState != Player.STATE_ENDED
-        ) {
-            capturarYGuardarProgresoVod(player)
-        }
+        progresoVod.guardarAlSalir()
         super.onPause()
     }
 
     @OptIn(UnstableApi::class)
     override fun onStop() {
         val player = reproductorActivo
-        if (
-            origenActual is OrigenStream.Vod &&
-            player != null &&
-            reproduccionVodIniciada &&
-            player.playbackState != Player.STATE_ENDED
-        ) {
-            capturarYGuardarProgresoVod(player)
-        }
+        progresoVod.guardarAlSalir()
         trabajoResolucion?.cancel()
         trabajoResolucion = null
         controlRecuperacion.cancelar()
         pendienteReaplicarCalidad = false
         controlCambioCanal.cancelar()
         capa.cancelarTemporizadores()
-        cancelarGuardadoPeriodicoVod()
-        ocultarAvisoContinuar()
-        reproduccionVodIniciada = false
+        progresoVod.detener()
         capa.cerrarSinAvisar()
         almacenandoBuffer = false
         actualizarPantallaEncendida(false)
@@ -566,16 +522,8 @@ class ReproductorActivity : ComponentActivity() {
     private fun abrirIntent(nuevoIntent: Intent) {
         controlRecuperacion.cancelar()
         pendienteReaplicarCalidad = false
-        val playerAnterior = reproductorActivo
-        if (
-            origenActual is OrigenStream.Vod &&
-            playerAnterior != null &&
-            reproduccionVodIniciada &&
-            playerAnterior.playbackState != Player.STATE_ENDED
-        ) {
-            capturarYGuardarProgresoVod(playerAnterior)
-        }
-        cancelarGuardadoPeriodicoVod()
+        progresoVod.guardarAlSalir()
+        progresoVod.cancelarGuardadoPeriodico()
         setIntent(nuevoIntent)
         aplicarIntent(nuevoIntent)
         if (reproductorActivo != null) {
@@ -610,33 +558,16 @@ class ReproductorActivity : ComponentActivity() {
             reproductorActivo?.setPlaybackSpeed(VelocidadVideo.X1.factor)
         }
         origenActual = origen
-        reproduccionVodIniciada = false
-        ocultarAvisoContinuar()
-
-        if (origen is OrigenStream.Vod) {
-            val progresoGuardado = almacenProgreso.obtenerPorId(origen.id)
-            posicionReanudacionVodMs = progresoGuardado?.posicionMs ?: 0L
-            pendienteAvisoContinuar = posicionReanudacionVodMs > 0L
-            posicionAvisoContinuarMs = posicionReanudacionVodMs
-            canalVodMostrado = pedido.canal.ifBlank { progresoGuardado?.canal.orEmpty() }
-            miniaturaVodUrl = pedido.miniaturaUrl ?: progresoGuardado?.miniaturaUrl
-            tituloMostrado = pedido.titulo
-                .ifBlank { progresoGuardado?.titulo.orEmpty() }
-                .ifBlank { origen.id }
-        } else {
-            posicionReanudacionVodMs = 0L
-            pendienteAvisoContinuar = false
-            posicionAvisoContinuarMs = 0L
-            canalVodMostrado = ""
-            miniaturaVodUrl = null
-            tituloMostrado = pedido.titulo.ifBlank {
+        val guardado = progresoVod.alAbrir(pedido)
+        tituloMostrado = pedido.titulo
+            .ifBlank { guardado?.titulo.orEmpty() }
+            .ifBlank {
                 when (origen) {
                     is OrigenStream.Directo -> origen.login
                     is OrigenStream.Vod -> origen.id
                     is OrigenStream.Clip -> origen.id
                 }
             }
-        }
         sesionMedios?.actualizarMandos(origen)
     }
 
@@ -647,14 +578,12 @@ class ReproductorActivity : ComponentActivity() {
         trabajoResolucion?.cancel()
         trabajoResolucion = null
         capa.cancelarSeguimientoProgreso()
-        cancelarGuardadoPeriodicoVod()
-        ocultarAvisoContinuar()
-        reproduccionVodIniciada = false
+        progresoVod.detener()
         almacenandoBuffer = false
         reproduciendoAhora = true
         playWhenReadyActual = true
         estadoPlayback = Player.STATE_IDLE
-        posicionActualMs = if (origenActual is OrigenStream.Vod) posicionReanudacionVodMs else 0L
+        posicionActualMs = if (origenActual is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L
         duracionMs = 0L
         actualizarPantallaEncendida(false)
         capa.ocultar()
@@ -695,7 +624,7 @@ class ReproductorActivity : ComponentActivity() {
                     } else {
                         resultado.urlMaestra
                     }
-                    val posicionInicial = if (origen is OrigenStream.Vod) posicionReanudacionVodMs else 0L
+                    val posicionInicial = if (origen is OrigenStream.Vod) progresoVod.posicionReanudacionMs else 0L
                     almacenandoBuffer = true
                     estado = EstadoReproductor.Reproduciendo(urlInicial)
                     reproducirUrl(
@@ -790,7 +719,7 @@ class ReproductorActivity : ComponentActivity() {
 
     private fun canalParaSesion(): String = when (val origen = origenActual) {
         is OrigenStream.Directo -> origen.login
-        is OrigenStream.Vod -> canalVodMostrado
+        is OrigenStream.Vod -> progresoVod.canal
         is OrigenStream.Clip -> intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
     }
 
@@ -850,7 +779,7 @@ class ReproductorActivity : ComponentActivity() {
         val seguirReproduciendo = player.playWhenReady
         val posicionVod = if (origen is OrigenStream.Vod) {
             val actual = player.currentPosition.coerceAtLeast(0L)
-            if (reproduccionVodIniciada && actual > 0L) actual else posicionReanudacionVodMs
+            if (progresoVod.reproduccionIniciada && actual > 0L) actual else progresoVod.posicionReanudacionMs
         } else {
             0L
         }
@@ -887,8 +816,8 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private fun mostrarEstadoTerminal(nuevoEstado: EstadoReproductor) {
-        cancelarGuardadoPeriodicoVod()
-        ocultarAvisoContinuar()
+        progresoVod.cancelarGuardadoPeriodico()
+        progresoVod.ocultarAviso()
         pendienteReaplicarCalidad = false
         almacenandoBuffer = false
         reproduciendoAhora = false
@@ -956,9 +885,7 @@ class ReproductorActivity : ComponentActivity() {
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
             posicionActualMs = 0L
-            if (origenActual is OrigenStream.Vod) {
-                posicionReanudacionVodMs = 0L
-            }
+            progresoVod.alSaltar(0L)
             player.playWhenReady = true
             playWhenReadyActual = true
             reproduciendoAhora = true
@@ -967,8 +894,8 @@ class ReproductorActivity : ComponentActivity() {
             player.playWhenReady = nuevoEstado
             playWhenReadyActual = nuevoEstado
             reproduciendoAhora = nuevoEstado
-            if (!nuevoEstado && origenActual is OrigenStream.Vod && reproduccionVodIniciada) {
-                capturarYGuardarProgresoVod(player)
+            if (!nuevoEstado) {
+                progresoVod.guardarSiIniciado()
             }
         }
         sincronizarProgresoInstantaneo()
@@ -981,15 +908,13 @@ class ReproductorActivity : ComponentActivity() {
         if (reproducir && player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
             posicionActualMs = 0L
-            if (origenActual is OrigenStream.Vod) {
-                posicionReanudacionVodMs = 0L
-            }
+            progresoVod.alSaltar(0L)
         }
         player.playWhenReady = reproducir
         playWhenReadyActual = reproducir
         reproduciendoAhora = reproducir
-        if (!reproducir && origenActual is OrigenStream.Vod && reproduccionVodIniciada) {
-            capturarYGuardarProgresoVod(player)
+        if (!reproducir) {
+            progresoVod.guardarSiIniciado()
         }
         sincronizarProgresoInstantaneo()
         capa.mostrarORegistrarActividad()
@@ -1007,9 +932,7 @@ class ReproductorActivity : ComponentActivity() {
         )
         player.seekTo(nuevaPosicion)
         posicionActualMs = nuevaPosicion
-        if (origenActual is OrigenStream.Vod) {
-            posicionReanudacionVodMs = nuevaPosicion
-        }
+        progresoVod.alSaltar(nuevaPosicion)
         if (duracion > 0L) {
             duracionMs = duracion
         }
@@ -1026,60 +949,6 @@ class ReproductorActivity : ComponentActivity() {
         posicionActualMs = player.currentPosition.coerceAtLeast(0L)
     }
 
-    private fun actualizarGuardadoPeriodicoVod(reproduciendo: Boolean) {
-        cancelarGuardadoPeriodicoVod()
-        if (!reproduciendo || origenActual !is OrigenStream.Vod) return
-        trabajoGuardadoProgreso = lifecycleScope.launch {
-            while (reproduciendoAhora && origenActual is OrigenStream.Vod) {
-                delay(INTERVALO_GUARDADO_PROGRESO_MS)
-                val player = reproductorActivo ?: break
-                if (reproduccionVodIniciada && player.isPlaying) {
-                    capturarYGuardarProgresoVod(player)
-                }
-            }
-        }
-    }
-
-    private fun cancelarGuardadoPeriodicoVod() {
-        trabajoGuardadoProgreso?.cancel()
-        trabajoGuardadoProgreso = null
-    }
-
-    private fun capturarYGuardarProgresoVod(player: ExoPlayer) {
-        val origenVod = origenActual as? OrigenStream.Vod ?: return
-        if (origenVod.id.isBlank()) return
-        val posicion = player.currentPosition.coerceAtLeast(0L)
-        posicionReanudacionVodMs = posicion
-        val duracion = player.duration.takeIf { it > 0L } ?: duracionMs
-        if (duracion <= 0L) return
-        almacenProgreso.guardar(
-            idVod = origenVod.id,
-            titulo = tituloMostrado,
-            canal = canalVodMostrado,
-            miniaturaUrl = miniaturaVodUrl,
-            posicionMs = posicion,
-            duracionMs = duracion,
-        )
-    }
-
-    private fun mostrarAvisoContinuar(posicionMs: Long) {
-        trabajoAvisoContinuar?.cancel()
-        avisoContinuando = getString(
-            R.string.inicio_continuando_desde,
-            formatearPosicionContinuar(posicionMs),
-        )
-        trabajoAvisoContinuar = lifecycleScope.launch {
-            delay(DURACION_AVISO_CONTINUAR_MS)
-            avisoContinuando = null
-        }
-    }
-
-    private fun ocultarAvisoContinuar() {
-        trabajoAvisoContinuar?.cancel()
-        trabajoAvisoContinuar = null
-        avisoContinuando = null
-    }
-
     private fun actualizarPantallaEncendida(activa: Boolean) {
         if (activa) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1089,9 +958,6 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val INTERVALO_GUARDADO_PROGRESO_MS = 10_000L
-        private const val DURACION_AVISO_CONTINUAR_MS = 3_500L
-
         fun intent(context: Context, login: String): Intent =
             intent(context = context, origen = OrigenStream.Directo(login))
 

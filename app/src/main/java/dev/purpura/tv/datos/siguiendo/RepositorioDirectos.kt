@@ -165,7 +165,6 @@ class RepositorioDirectos internal constructor(
         )
     }
 
-    /** Solo publica listas completas: con una a medias, la siguiente daría avisos de directos que ya estaban. */
     private suspend fun completarYPublicarSeguidos(
         token: String,
         userId: String,
@@ -178,6 +177,7 @@ class RepositorioDirectos internal constructor(
             .sortedByDescending { it.espectadores }
             .distinctBy { it.login.lowercase() }
             .map { it.conCacheMiniatura(bloqueCache) }
+        // A medias no se publica: con la siguiente saldrían avisos de directos que ya estaban.
         if (completo) {
             _ultimosSeguidos.value = InstantaneaSeguidos(
                 userId = userId,
@@ -187,14 +187,6 @@ class RepositorioDirectos internal constructor(
         }
         return SeguidosCargados(enVivo, completo, bloqueCache)
     }
-
-    private data class SeguidosCargados(
-        val enVivo: List<Directo>,
-        val completo: Boolean,
-        val bloqueCache: Long,
-    )
-
-    private data class PaginasRestantes(val directos: List<Directo>, val completo: Boolean)
 
     private sealed interface ConsultaInicial {
         data object SinSesion : ConsultaInicial
@@ -242,6 +234,14 @@ class RepositorioDirectos internal constructor(
         val urlConParam = if ("?t=" in url || "&t=" in url) url else "$url${separador}t=$bloqueCache"
         return copy(miniaturaUrl = urlConParam)
     }
+
+    private data class SeguidosCargados(
+        val enVivo: List<Directo>,
+        val completo: Boolean,
+        val bloqueCache: Long,
+    )
+
+    private data class PaginasRestantes(val directos: List<Directo>, val completo: Boolean)
 
     companion object {
         const val MAX_PAGINAS_SEGUIDOS = 5

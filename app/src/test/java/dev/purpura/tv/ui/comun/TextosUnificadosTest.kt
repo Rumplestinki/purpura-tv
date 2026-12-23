@@ -29,7 +29,9 @@ class TextosUnificadosTest {
     fun ningunTextoUsaUnaPalabraDescartada() {
         val encontradas = archivosDeTextos().flatMap { archivo ->
             // Sin depender de saltos de línea (LF o CRLF).
-            archivo.readText().lineSequence().flatMapIndexed { i, linea ->
+            archivo.readText().lineSequence().flatMapIndexed { i, lineaXml ->
+                // Los nombres de recurso no cambian: solo se mira el texto.
+                val linea = lineaXml.replace(Regex("""name="[^"]*""""), "")
                 palabrasDescartadas
                     .filter { (palabra, _) -> linea.contains(palabra, ignoreCase = true) }
                     .map { (palabra, usar) -> "${archivo.name}:${i + 1} «$palabra» → $usar" }

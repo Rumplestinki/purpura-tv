@@ -11,8 +11,8 @@
     <string name="reproductor_error_canal_vacio">No se indicó ningún canal</string>
     <string name="reproductor_error_directo_restringido">Este directo no está disponible en tu país o es solo para suscriptores.</string>
     <string name="reproductor_error_red">Error de red durante la reproducción</string>
-    <string name="reproductor_error_decodificador">Error al decodificar el vídeo</string>
-    <string name="reproductor_error_formato">Formato de transmisión no compatible</string>
+    <string name="reproductor_error_decodificador">Este aparato no pudo reproducir el video</string>
+    <string name="reproductor_error_formato">Este video tiene un formato que el aparato no reproduce</string>
     <string name="reproductor_error_generico">No se pudo reproducir el directo</string>
     <string name="reproductor_boton_pausa">Pausa</string>
     <string name="reproductor_boton_reanudar">Reanudar</string>
@@ -21,5 +21,5 @@
     <string name="calidad_auto">Auto</string>
     <string name="calidad_solo_audio">Solo audio</string>
     <string name="calidad_boton">Calidad: %1$s</string>
-    <string name="calidad_titulo_lista">Calidad de vídeo</string>
+    <string name="calidad_titulo_lista">Calidad de video</string>
 </resources>

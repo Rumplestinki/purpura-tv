@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,8 +86,9 @@ fun AvisoCanal(
                     val directo = contenido.directo
                     val nombreCanal = directo.nombreVisible.ifBlank { directo.login }
                     val categoriaLimpia = directo.categoria.trim()
-                    val textoEspectadores = stringResource(
-                        R.string.cambio_canal_espectadores,
+                    val textoEspectadores = pluralStringResource(
+                        R.plurals.cambio_canal_espectadores,
+                        directo.espectadores.coerceAtLeast(0),
                         formatearEspectadores(directo.espectadores),
                     )
                     val estiloSecundario = MaterialTheme.typography.bodyMedium.escalar(

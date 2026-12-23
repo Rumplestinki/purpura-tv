@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -131,6 +132,7 @@ class ReproductorActivity : ComponentActivity() {
     private var ultimoMotivoErrorRecuperacion: String = ""
 
     private var origenActual by mutableStateOf<OrigenStream>(OrigenStream.Directo(""))
+    private val memoriaPausa = MemoriaPausa { origenActual }
     private var tituloMostrado by mutableStateOf("")
     private var formatoActual: FormatoStream = FormatoStream.HLS
     private var estado by mutableStateOf<EstadoReproductor>(EstadoReproductor.Cargando)
@@ -172,6 +174,7 @@ class ReproductorActivity : ComponentActivity() {
     private val listenerReproductor = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             mandos.quiereReproducir = playWhenReady
+            memoriaPausa.alCambiar(playWhenReady, reason, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             // Reanudar por voz tras una pausa: el directo vuelve al punto actual, no al de la pausa.
             val player = reproductorActivo
             if (
@@ -253,6 +256,7 @@ class ReproductorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         aplicarIntent(intent)
+        memoriaPausa.restaurar(enPausa = savedInstanceState?.getBoolean(CLAVE_EN_PAUSA) == true)
 
         // Android 14 no dibuja a pantalla completa por su cuenta: sin esto no llegan los insets del
         // teclado (se usan para que Atrás cierre primero el teclado). El video no cambia de tamaño.
@@ -304,7 +308,10 @@ class ReproductorActivity : ComponentActivity() {
                         panelEscribirAbierto = abierto
                         anfitrionAvisos.alCambiarPanel()
                     },
-                    onReintentar = ::iniciarResolucion,
+                    onReintentar = {
+                        memoriaPausa.olvidar()
+                        iniciarResolucion()
+                    },
                     onCerrar = {
                         controlRecuperacion.cancelar()
                         finish()
@@ -312,6 +319,11 @@ class ReproductorActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(CLAVE_EN_PAUSA, memoriaPausa.volverEnPausa)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -474,6 +486,7 @@ class ReproductorActivity : ComponentActivity() {
             mandos.reiniciarVelocidad()
         }
         origenActual = origen
+        memoriaPausa.olvidar()
         val guardado = progresoVod.alAbrir(pedido)
         tituloMostrado = pedido.titulo
             .ifBlank { guardado?.titulo.orEmpty() }
@@ -497,6 +510,8 @@ class ReproductorActivity : ComponentActivity() {
         progresoVod.detener()
         almacenandoBuffer = false
         mandos.reiniciar(posicionInicialMs = progresoVod.posicionReanudacionMs)
+        mandos.reproduciendoAhora = !memoriaPausa.volverEnPausa
+        mandos.quiereReproducir = !memoriaPausa.volverEnPausa
         estadoPlayback = Player.STATE_IDLE
         actualizarPantallaEncendida(false)
         capa.ocultar()
@@ -543,6 +558,7 @@ class ReproductorActivity : ComponentActivity() {
                         url = urlInicial,
                         formato = resultado.formato,
                         posicionInicialMs = progresoVod.posicionReanudacionMs,
+                        reproducirAlPreparar = !memoriaPausa.volverEnPausa,
                     )
                 }
 

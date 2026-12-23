@@ -33,7 +33,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaSession
@@ -284,7 +283,7 @@ class ReproductorActivity : ComponentActivity() {
             almacenandoBuffer = false
             reproduciendoAhora = false
 
-            val motivo = mapearMotivoError(error)
+            val motivo = getString(mapearMotivoError(error.errorCode))
             ultimoMotivoErrorRecuperacion = motivo
             if (controlRecuperacion.manejarError(error.errorCode, extraerCodigoHttp(error))) {
                 actualizarPantallaEncendida(true)
@@ -608,7 +607,8 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     private fun aplicarIntent(intent: Intent?) {
-        val origen = extraerOrigen(intent)
+        val pedido = leerPedido { clave -> intent?.getStringExtra(clave) }
+        val origen = pedido.origen
         if (origen != origenActual) {
             velocidadVideo = VelocidadVideo.X1
             reproductorActivo?.setPlaybackSpeed(VelocidadVideo.X1.factor)
@@ -617,18 +617,14 @@ class ReproductorActivity : ComponentActivity() {
         reproduccionVodIniciada = false
         ocultarAvisoContinuar()
 
-        val tituloExtra = intent?.getStringExtra(EXTRA_TITULO)?.trim().orEmpty()
-        val canalExtra = intent?.getStringExtra(EXTRA_CANAL)?.trim().orEmpty()
-        val miniaturaExtra = intent?.getStringExtra(EXTRA_MINIATURA_URL)?.trim()?.takeIf { it.isNotBlank() }
-
         if (origen is OrigenStream.Vod) {
             val progresoGuardado = almacenProgreso.obtenerPorId(origen.id)
             posicionReanudacionVodMs = progresoGuardado?.posicionMs ?: 0L
             pendienteAvisoContinuar = posicionReanudacionVodMs > 0L
             posicionAvisoContinuarMs = posicionReanudacionVodMs
-            canalVodMostrado = canalExtra.ifBlank { progresoGuardado?.canal.orEmpty() }
-            miniaturaVodUrl = miniaturaExtra ?: progresoGuardado?.miniaturaUrl
-            tituloMostrado = tituloExtra
+            canalVodMostrado = pedido.canal.ifBlank { progresoGuardado?.canal.orEmpty() }
+            miniaturaVodUrl = pedido.miniaturaUrl ?: progresoGuardado?.miniaturaUrl
+            tituloMostrado = pedido.titulo
                 .ifBlank { progresoGuardado?.titulo.orEmpty() }
                 .ifBlank { origen.id }
         } else {
@@ -637,7 +633,7 @@ class ReproductorActivity : ComponentActivity() {
             posicionAvisoContinuarMs = 0L
             canalVodMostrado = ""
             miniaturaVodUrl = null
-            tituloMostrado = tituloExtra.ifBlank {
+            tituloMostrado = pedido.titulo.ifBlank {
                 when (origen) {
                     is OrigenStream.Directo -> origen.login
                     is OrigenStream.Vod -> origen.id
@@ -680,13 +676,9 @@ class ReproductorActivity : ComponentActivity() {
         }
 
         val origen = origenActual
-        val errorVacio = when (origen) {
-            is OrigenStream.Directo -> if (origen.login.isBlank()) getString(R.string.reproductor_error_canal_vacio) else null
-            is OrigenStream.Vod -> if (origen.id.isBlank()) getString(R.string.reproductor_error_vod_vacio) else null
-            is OrigenStream.Clip -> if (origen.id.isBlank()) getString(R.string.reproductor_error_clip_vacio) else null
-        }
+        val errorVacio = mensajeOrigenVacio(origen)
         if (errorVacio != null) {
-            estado = EstadoReproductor.Error(errorVacio)
+            estado = EstadoReproductor.Error(getString(errorVacio))
             return
         }
 
@@ -727,13 +719,13 @@ class ReproductorActivity : ComponentActivity() {
 
                 ResultadoStream.Restringido -> {
                     almacenandoBuffer = false
-                    estado = EstadoReproductor.Error(mensajeRestringido(origen))
+                    estado = EstadoReproductor.Error(getString(mensajeRestringido(origen)))
                     actualizarPantallaEncendida(false)
                 }
 
                 ResultadoStream.NoEncontrado -> {
                     almacenandoBuffer = false
-                    estado = EstadoReproductor.Error(mensajeNoEncontrado(origen))
+                    estado = EstadoReproductor.Error(getString(mensajeNoEncontrado(origen)))
                     actualizarPantallaEncendida(false)
                 }
 
@@ -888,30 +880,16 @@ class ReproductorActivity : ComponentActivity() {
         val nuevoEstado = when (resultado) {
             ResultadoTerminalRecuperacion.Desconectado -> EstadoReproductor.Desconectado
             ResultadoTerminalRecuperacion.Restringido ->
-                EstadoReproductor.Error(mensajeRestringido(origen))
+                EstadoReproductor.Error(getString(mensajeRestringido(origen)))
 
             ResultadoTerminalRecuperacion.NoEncontrado ->
-                EstadoReproductor.Error(mensajeNoEncontrado(origen))
+                EstadoReproductor.Error(getString(mensajeNoEncontrado(origen)))
 
             ResultadoTerminalRecuperacion.Error -> EstadoReproductor.Error(
                 ultimoMotivoErrorRecuperacion.ifBlank { getString(R.string.reproductor_error_red) },
             )
         }
         mostrarEstadoTerminal(nuevoEstado)
-    }
-
-    private fun mensajeRestringido(origen: OrigenStream): String = getString(
-        if (origen is OrigenStream.Directo) {
-            R.string.reproductor_error_directo_restringido
-        } else {
-            R.string.reproductor_error_vod_restringido
-        },
-    )
-
-    private fun mensajeNoEncontrado(origen: OrigenStream): String = when (origen) {
-        is OrigenStream.Clip -> getString(R.string.reproductor_error_clip_no_encontrado)
-        is OrigenStream.Vod -> getString(R.string.reproductor_error_vod_no_encontrado)
-        is OrigenStream.Directo -> getString(R.string.reproductor_error_generico)
     }
 
     private fun mostrarEstadoTerminal(nuevoEstado: EstadoReproductor) {
@@ -1203,49 +1181,7 @@ class ReproductorActivity : ComponentActivity() {
         }
     }
 
-    private fun mapearMotivoError(error: PlaybackException): String = when (error.errorCode) {
-        in 2000..2999 -> getString(R.string.reproductor_error_red)
-        in 3000..3999 -> getString(R.string.reproductor_error_formato)
-        in 4000..4999 -> getString(R.string.reproductor_error_decodificador)
-        else -> getString(R.string.reproductor_error_generico)
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun extraerCodigoHttp(error: Throwable?): Int? {
-        var causa: Throwable? = error
-        var profundidad = 0
-        while (causa != null && profundidad < 16) {
-            if (causa is HttpDataSource.InvalidResponseCodeException) {
-                return causa.responseCode
-            }
-            val siguiente = causa.cause
-            if (siguiente === causa) break
-            causa = siguiente
-            profundidad += 1
-        }
-        return null
-    }
-
-    private fun extraerOrigen(intent: Intent?): OrigenStream {
-        val tipo = intent?.getStringExtra(EXTRA_TIPO)?.trim().orEmpty()
-        return when (tipo) {
-            TIPO_VOD -> OrigenStream.Vod(intent?.getStringExtra(EXTRA_ID)?.trim().orEmpty())
-            TIPO_CLIP -> OrigenStream.Clip(intent?.getStringExtra(EXTRA_ID)?.trim().orEmpty())
-            else -> OrigenStream.Directo(intent?.getStringExtra(EXTRA_LOGIN)?.trim().orEmpty())
-        }
-    }
-
     companion object {
-        const val EXTRA_LOGIN = "login"
-        const val EXTRA_TIPO = "tipo"
-        const val EXTRA_ID = "id"
-        const val EXTRA_TITULO = "titulo"
-        const val EXTRA_CANAL = "canal"
-        const val EXTRA_MINIATURA_URL = "miniatura_url"
-
-        private const val TIPO_DIRECTO = "directo"
-        private const val TIPO_VOD = "vod"
-        private const val TIPO_CLIP = "clip"
         private const val INTERVALO_PROGRESO_MS = 500L
         private const val INTERVALO_GUARDADO_PROGRESO_MS = 10_000L
         private const val DURACION_AVISO_CONTINUAR_MS = 3_500L
@@ -1259,33 +1195,6 @@ class ReproductorActivity : ComponentActivity() {
             titulo: String = "",
             canal: String = "",
             miniaturaUrl: String? = null,
-        ): Intent = Intent(context, ReproductorActivity::class.java).apply {
-            when (origen) {
-                is OrigenStream.Directo -> {
-                    putExtra(EXTRA_TIPO, TIPO_DIRECTO)
-                    putExtra(EXTRA_LOGIN, origen.login)
-                }
-
-                is OrigenStream.Vod -> {
-                    putExtra(EXTRA_TIPO, TIPO_VOD)
-                    putExtra(EXTRA_ID, origen.id)
-                }
-
-                is OrigenStream.Clip -> {
-                    putExtra(EXTRA_TIPO, TIPO_CLIP)
-                    putExtra(EXTRA_ID, origen.id)
-                }
-            }
-            if (titulo.isNotBlank()) {
-                putExtra(EXTRA_TITULO, titulo)
-            }
-            if (canal.isNotBlank()) {
-                putExtra(EXTRA_CANAL, canal)
-            }
-            val miniaturaLimpia = miniaturaUrl?.trim().orEmpty()
-            if (miniaturaLimpia.isNotEmpty()) {
-                putExtra(EXTRA_MINIATURA_URL, miniaturaLimpia)
-            }
-        }
+        ): Intent = crearIntentReproductor(context, origen, titulo, canal, miniaturaUrl)
     }
 }

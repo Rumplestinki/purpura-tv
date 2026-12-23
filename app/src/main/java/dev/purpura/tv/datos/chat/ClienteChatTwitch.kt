@@ -108,13 +108,11 @@ class ClienteChatTwitch(
             val proveedor = insignias ?: return
             trabajoInsigniasCanal?.cancel()
             trabajoInsigniasCanal = launch(dispatcherIo) {
-                try {
-                    proveedor.cargarGlobales()
-                    proveedor.cargarCanal(roomId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Las insignias nunca retrasan ni cortan el chat
+                // Las insignias nunca retrasan ni cortan el chat
+                cargarConReintentos {
+                    val falloGlobales = proveedor.cargarGlobales()
+                    val falloCanal = proveedor.cargarCanal(roomId)
+                    falloGlobales || falloCanal
                 }
             }
         }
@@ -164,7 +162,7 @@ class ClienteChatTwitch(
                     return@launch
                 }
 
-                for (esperaMs in REINTENTOS_EMOTES_CANAL_MS) {
+                for (esperaMs in REINTENTOS_CARGA_MS) {
                     delay(esperaMs)
                     if (ultimoRoomIdCargado == roomId) return@launch
                     intentoActivoEmotes = trabajoActual
@@ -405,14 +403,25 @@ class ClienteChatTwitch(
 
     private suspend fun cargarEmotesCanalSeguro(roomId: String): Boolean =
         withContext(dispatcherIo) {
-            try {
-                emotes.cargarCanal(roomId).huboFalloPasajero
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                true
-            }
+            huboFallo { emotes.cargarCanal(roomId).huboFalloPasajero }
         }
+
+    /** Repite [cargar] con las esperas de [REINTENTOS_CARGA_MS] mientras diga que hubo un fallo pasajero. */
+    private suspend fun cargarConReintentos(cargar: suspend () -> Boolean) {
+        if (!huboFallo(cargar)) return
+        for (esperaMs in REINTENTOS_CARGA_MS) {
+            delay(esperaMs)
+            if (!huboFallo(cargar)) return
+        }
+    }
+
+    private suspend fun huboFallo(cargar: suspend () -> Boolean): Boolean = try {
+        cargar()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        true
+    }
 
     private fun esFalloAutenticacion(notice: MensajeIrc.Notice): Boolean {
         if (notice.canal != null) return false
@@ -468,7 +477,8 @@ class ClienteChatTwitch(
                 bits.await()
             }
         }
-        internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
+        /** Esperas entre intentos de cargar emotes e insignias tras un fallo pasajero. */
+        internal val REINTENTOS_CARGA_MS = longArrayOf(
             10_000L,
             60_000L,
         )

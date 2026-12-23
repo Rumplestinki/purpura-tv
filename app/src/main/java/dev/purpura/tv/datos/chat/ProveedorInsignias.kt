@@ -37,24 +37,33 @@ open class ProveedorInsignias(
     private var canalCargado = false
     private var canal: Map<String, String> = emptyMap()
 
-    open suspend fun cargarGlobales() {
-        if (synchronized(bloqueo) { globalesCargadas }) return
-        mutexGlobales.withLock {
-            if (synchronized(bloqueo) { globalesCargadas }) return@withLock
-            val cargadas = consultarSeguro { token ->
-                clienteHelix.insigniasGlobales(token)
-            } ?: return@withLock
-            synchronized(bloqueo) {
-                globales = cargadas
-                globalesCargadas = true
-                publicarLocked()
+    private sealed interface Consulta {
+        data class Cargadas(val urls: Map<String, String>) : Consulta
+        data object FalloPasajero : Consulta
+        data object SinDatos : Consulta
+    }
+
+    /** Devuelve `true` si hubo un fallo pasajero y merece la pena repetir. */
+    open suspend fun cargarGlobales(): Boolean {
+        if (synchronized(bloqueo) { globalesCargadas }) return false
+        return mutexGlobales.withLock {
+            if (synchronized(bloqueo) { globalesCargadas }) return@withLock false
+            val consulta = consultarSeguro { token -> clienteHelix.insigniasGlobales(token) }
+            if (consulta is Consulta.Cargadas) {
+                synchronized(bloqueo) {
+                    globales = consulta.urls
+                    globalesCargadas = true
+                    publicarLocked()
+                }
             }
+            consulta is Consulta.FalloPasajero
         }
     }
 
-    open suspend fun cargarCanal(idCanal: String) {
+    /** Devuelve `true` si hubo un fallo pasajero y merece la pena repetir. */
+    open suspend fun cargarCanal(idCanal: String): Boolean {
         val idLimpio = idCanal.trim()
-        if (idLimpio.isEmpty()) return
+        if (idLimpio.isEmpty()) return false
 
         val yaCargado = synchronized(bloqueo) {
             if (idCanalActual != idLimpio) {
@@ -67,19 +76,19 @@ open class ProveedorInsignias(
                 canalCargado
             }
         }
-        if (yaCargado) return
+        if (yaCargado) return false
 
-        val cargadas = consultarSeguro { token ->
-            clienteHelix.insigniasCanal(token, idLimpio)
-        } ?: return
-
-        synchronized(bloqueo) {
-            if (idCanalActual == idLimpio) {
-                canal = cargadas
-                canalCargado = true
-                publicarLocked()
+        val consulta = consultarSeguro { token -> clienteHelix.insigniasCanal(token, idLimpio) }
+        if (consulta is Consulta.Cargadas) {
+            synchronized(bloqueo) {
+                if (idCanalActual == idLimpio) {
+                    canal = consulta.urls
+                    canalCargado = true
+                    publicarLocked()
+                }
             }
         }
+        return consulta is Consulta.FalloPasajero
     }
 
     open fun limpiarCanal() {
@@ -94,32 +103,39 @@ open class ProveedorInsignias(
 
     private suspend fun consultarSeguro(
         consulta: suspend (String) -> ResultadoHelix<Map<String, String>>,
-    ): Map<String, String>? = withContext(dispatcherIo) {
+    ): Consulta = withContext(dispatcherIo) {
         try {
-            if (estadoSesion() !is EstadoSesion.Conectado) return@withContext null
+            when (estadoSesion()) {
+                is EstadoSesion.Conectado -> Unit
+                // Hay sesión guardada, pero todavía no se puede usar.
+                EstadoSesion.Restaurando,
+                EstadoSesion.SinConexion,
+                -> return@withContext Consulta.FalloPasajero
+                else -> return@withContext Consulta.SinDatos
+            }
             val tokenInicial = tokenVigente()?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@withContext null
+                ?: return@withContext Consulta.FalloPasajero
 
             val resultado = when (val primero = consulta(tokenInicial)) {
                 ResultadoHelix.NoAutorizado -> {
                     val tokenNuevo = renovarToken(tokenInicial)?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: return@withContext null
+                        ?: return@withContext Consulta.FalloPasajero
                     consulta(tokenNuevo)
                 }
                 else -> primero
             }
 
             when (resultado) {
-                is ResultadoHelix.Ok -> filtrarUrlsSeguras(resultado.datos)
-                ResultadoHelix.NoAutorizado,
+                is ResultadoHelix.Ok -> Consulta.Cargadas(filtrarUrlsSeguras(resultado.datos))
+                ResultadoHelix.NoAutorizado -> Consulta.SinDatos
                 is ResultadoHelix.LimiteExcedido,
                 is ResultadoHelix.Error,
-                -> null
+                -> Consulta.FalloPasajero
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            Consulta.FalloPasajero
         }
     }
 

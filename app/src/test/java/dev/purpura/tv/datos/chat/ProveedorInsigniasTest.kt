@@ -346,4 +346,49 @@ class ProveedorInsigniasTest {
         assertFalse(ProveedorInsignias.esUrlInsigniaValida("https://otro.jtvnw.net/a"))
         assertTrue(ProveedorInsignias.esUrlInsigniaValida("https://static-cdn.jtvnw.net/badges/v1/ok/2"))
     }
+
+    @Test
+    fun soloLosFallosPasajerosPidenRepetir() = runTest {
+        var codigo = 500
+        servidor.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse(code = codigo, body = jsonInsignias())
+        }
+        var sesion: EstadoSesion = estadoConectado()
+        var token: String? = "token-ok"
+        val proveedor = ProveedorInsignias(
+            clienteHelix = crearHelix(),
+            estadoSesion = { sesion },
+            tokenVigente = { token },
+        )
+
+        for (pasajero in listOf(500, 429)) {
+            codigo = pasajero
+            assertTrue(proveedor.cargarGlobales())
+            assertTrue(proveedor.cargarCanal("42"))
+        }
+
+        // Dos 401 seguidos: el permiso no va a volver solo
+        codigo = 401
+        assertFalse(proveedor.cargarGlobales())
+        assertFalse(proveedor.cargarCanal("42"))
+
+        // La sesión existe, pero su token no se pudo comprobar
+        token = null
+        assertTrue(proveedor.cargarGlobales())
+        sesion = EstadoSesion.Restaurando
+        assertTrue(proveedor.cargarGlobales())
+        sesion = EstadoSesion.SinConexion
+        assertTrue(proveedor.cargarCanal("42"))
+
+        sesion = EstadoSesion.SinSesion()
+        assertFalse(proveedor.cargarGlobales())
+        assertFalse(proveedor.cargarCanal("42"))
+
+        sesion = estadoConectado()
+        token = "token-ok"
+        codigo = 200
+        assertFalse(proveedor.cargarGlobales())
+        assertFalse(proveedor.cargarCanal("42"))
+    }
 }

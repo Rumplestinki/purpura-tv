@@ -1110,4 +1110,86 @@ class ClienteChatTwitchTest {
             servidorHelix.close()
         }
     }
+
+    @Test
+    fun lasInsigniasQueFallanSeReintentanALos10sSinReconectar() = runTest(timeout = 10.seconds) {
+        val dispatcherPrueba = StandardTestDispatcher(testScheduler)
+        val intentosGlobales = AtomicInteger(0)
+        val intentosCanal = AtomicInteger(0)
+        val servidorHelix = MockWebServer()
+        servidorHelix.start()
+        try {
+            servidorHelix.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    // Falla al abrir el canal y también con el primer ROOMSTATE
+                    "/helix/chat/badges/global" -> if (intentosGlobales.incrementAndGet() <= 2) {
+                        MockResponse(code = 500, body = "error")
+                    } else {
+                        MockResponse(
+                            code = 200,
+                            body = """{"data":[{"set_id":"moderator","versions":[{"id":"1","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/mod/2"}]}]}""",
+                        )
+                    }
+                    else -> if (intentosCanal.incrementAndGet() <= 1) {
+                        MockResponse(code = 429, body = "error")
+                    } else {
+                        MockResponse(
+                            code = 200,
+                            body = """{"data":[{"set_id":"subscriber","versions":[{"id":"0","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/sub-777/2"}]}]}""",
+                        )
+                    }
+                }
+            }
+            val proveedorInsignias = ProveedorInsignias(
+                clienteHelix = dev.purpura.tv.datos.helix.ClienteHelix(
+                    cliente = clienteHttp,
+                    clientId = "cid",
+                    baseHelix = servidorHelix.url("/helix/"),
+                ),
+                estadoSesion = { dev.purpura.tv.datos.auth.EstadoSesion.Conectado("user", "1", true) },
+                tokenVigente = { "token-valido" },
+                dispatcherIo = dispatcherPrueba,
+            )
+            servidorIrc.enqueue(
+                MockResponse.Builder()
+                    .webSocketUpgrade(object : ListenerServidorBase() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text == "JOIN #canal") {
+                                webSocket.send("@room-id=777 :tmi.twitch.tv ROOMSTATE #canal\r\n")
+                            }
+                        }
+                    })
+                    .build(),
+            )
+            val cliente = ClienteChatTwitch(
+                cliente = clienteHttp,
+                credenciales = { null },
+                emotes = ProveedorEmotesControlado(dispatcherPrueba) { _, _ -> },
+                urlIrc = urlWsIrc(),
+                insignias = proveedorInsignias,
+                dispatcherIo = dispatcherPrueba,
+            )
+
+            val trabajo = launch { cliente.mensajes("canal").collect {} }
+            esperarHasta { intentosCanal.get() == 1 }
+            assertEquals(0L, currentTime)
+            assertTrue(proveedorInsignias.insignias.value.urls.isEmpty())
+
+            // Helix responde en un hilo real: el reloj virtual avanza a pasos hasta ver el reintento
+            esperarHasta {
+                advanceTimeBy(500L)
+                proveedorInsignias.insignias.value.urls.size == 2
+            }
+
+            assertTrue("Reintentó antes de 10 s: $currentTime", currentTime >= 10_000L)
+            assertEquals(3, intentosGlobales.get())
+            assertEquals(2, intentosCanal.get())
+            assertEquals(1, servidorIrc.requestCount)
+
+            trabajo.cancel()
+            trabajo.join()
+        } finally {
+            servidorHelix.close()
+        }
+    }
 }

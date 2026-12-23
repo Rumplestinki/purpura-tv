@@ -24,6 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +61,9 @@ import dev.purpura.tv.datos.chat.MensajeChat
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.calcularAnchoPanelChat
 import dev.purpura.tv.ui.comun.calcularTamanoTextoChat
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoTenue
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -72,6 +77,7 @@ private val ColorRespuestaChat = Color(0xFF9E9EAB)
 private val ColorRespuestaSuperpuesto = Color(0xFFD2D2DC)
 private val FondoFilaBot = Color.White.copy(alpha = 0.05f)
 private val FormaFilaBot = RoundedCornerShape(4.dp)
+private val AnchoBarraMencion = 3.dp
 
 internal const val CLAVE_SEPARADOR_HISTORIAL = "separador-historial"
 private const val FRACCION_ALTO_SUPERPUESTO = 0.5f
@@ -545,13 +551,31 @@ private fun FilaMensajeChat(
 
     val respondeA = mensaje.respondeA?.trim()?.takeIf { it.isNotEmpty() }
     val estiloTexto = if (conSombra) EstiloSombraChat else LocalTextStyle.current
-    val modificadorFila = if (mensaje.esBot && !conSombra) {
-        modifier
+    val teMenciona = mensaje.teMenciona
+    val acento = AcentoPurpura
+    val modificadorFila = when {
+        // La mención gana al fondo del bot; la etiqueta BOT sigue dentro del texto
+        teMenciona && conSombra -> modifier
+            .fillMaxWidth()
+            .barraMencion(colorBarraMencion(acento, conSombra = true))
+            .padding(start = 11.dp)
+        teMenciona -> modifier
+            .fillMaxWidth()
+            .clip(FormaFilaBot)
+            .background(fondoMencion(FondoLadoALado, acento))
+            .barraMencion(colorBarraMencion(acento, conSombra = false))
+            .padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+        mensaje.esBot && !conSombra -> modifier
             .fillMaxWidth()
             .background(FondoFilaBot, FormaFilaBot)
             .padding(horizontal = 6.dp, vertical = 3.dp)
+        else -> modifier.fillMaxWidth()
+    }
+    val modificadorTexto = if (teMenciona) {
+        val prefijo = stringResource(R.string.chat_te_mencionan)
+        Modifier.semantics { text = textoLectorMencion(prefijo, contenido.texto) }
     } else {
-        modifier.fillMaxWidth()
+        Modifier
     }
 
     if (respondeA == null) {
@@ -562,7 +586,7 @@ private fun FilaMensajeChat(
             fontSize = tamanoFuente,
             lineHeight = tamanoFuente * 1.45f,
             color = ColorMensajeTexto,
-            modifier = modificadorFila,
+            modifier = modificadorFila.then(modificadorTexto),
         )
     } else {
         Column(
@@ -584,10 +608,15 @@ private fun FilaMensajeChat(
                 fontSize = tamanoFuente,
                 lineHeight = tamanoFuente * 1.45f,
                 color = ColorMensajeTexto,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(modificadorTexto),
             )
         }
     }
+}
+
+private fun Modifier.barraMencion(color: Color): Modifier = drawBehind {
+    if (size.width <= 0f || size.height <= 0f) return@drawBehind
+    drawRect(color = color, topLeft = Offset.Zero, size = Size(AnchoBarraMencion.toPx(), size.height))
 }
 
 private data class ContenidoMensajeRender(

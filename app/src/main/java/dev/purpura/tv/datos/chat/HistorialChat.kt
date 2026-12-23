@@ -65,7 +65,8 @@ class HistorialChat(
         canal: String,
         buscarEmote: (String) -> Segmento.Emote? = { null },
         buscarBits: (String) -> Segmento.Bits? = { null },
-    ): List<MensajeChat> = parsearLineas(cargar(canal), buscarEmote, buscarBits)
+        miLogin: String? = null,
+    ): List<MensajeChat> = parsearLineas(cargar(canal), buscarEmote, buscarBits, miLogin)
 
     private suspend fun pedir(canal: String): Respuesta? {
         val url = "${urlBase.trimEnd('/')}/$canal?limit=$LIMITE_MENSAJES" +
@@ -124,11 +125,12 @@ class HistorialChat(
             lineas: List<String>,
             buscarEmote: (String) -> Segmento.Emote? = { null },
             buscarBits: (String) -> Segmento.Bits? = { null },
+            miLogin: String? = null,
         ): List<MensajeChat> {
             val filtroRegalos = FiltroRegalosMultiples()
             return lineas.mapNotNull { linea ->
                 try {
-                    when (val parseado = ParserIrc.parsear(linea, buscarEmote, buscarBits)) {
+                    when (val parseado = ParserIrc.parsear(linea, buscarEmote, buscarBits, miLogin)) {
                         is MensajeIrc.PrivMsg -> parseado.mensaje.copy(esHistorico = true)
                         is MensajeIrc.UserNotice -> {
                             if (filtroRegalos.debeEmitir(parseado)) {

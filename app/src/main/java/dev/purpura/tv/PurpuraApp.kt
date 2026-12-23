@@ -202,6 +202,7 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             emotes = proveedorEmotes,
             insignias = proveedorInsignias,
             bits = proveedorBits,
+            miLogin = { (gestorSesion.estado.value as? EstadoSesion.Conectado)?.login },
             historial = HistorialChat(
                 cliente = ClienteHttp.instancia,
                 activado = preferenciaHistorialChat::activado,

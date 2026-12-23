@@ -12,6 +12,8 @@ data class MensajeChat(
     val esBot: Boolean = false,
     val respondeA: String? = null,
     val aviso: AvisoChat? = null,
+    /** Decidido una sola vez al llegar el mensaje: lo menciona la cuenta conectada o responde a ella. */
+    val teMenciona: Boolean = false,
 )
 
 enum class PlanSuscripcion { PRIME, NIVEL_1, NIVEL_2, NIVEL_3 }

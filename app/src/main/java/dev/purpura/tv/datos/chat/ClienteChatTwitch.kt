@@ -34,6 +34,8 @@ class ClienteChatTwitch(
     private val generadorAnonimo: () -> Int = { Random.nextInt(MIN_ANONIMO, MAX_ANONIMO_EXCLUSIVO) },
     private val insignias: ProveedorInsignias? = null,
     private val bits: ProveedorBits? = null,
+    /** Login de la sesión, leído en cada mensaje por si cambia la cuenta. */
+    private val miLogin: () -> String? = { null },
 ) {
     private sealed interface EventoSocket {
         data object Abierto : EventoSocket
@@ -279,7 +281,7 @@ class ClienteChatTwitch(
                             }
                             is EventoSocket.Lineas -> {
                                 for (linea in evento.lineas) {
-                                    when (val mensaje = ParserIrc.parsear(linea, emotes::buscar, ::buscarBits)) {
+                                    when (val mensaje = ParserIrc.parsear(linea, emotes::buscar, ::buscarBits, miLogin())) {
                                         is MensajeIrc.PrivMsg -> {
                                             send(EventoChat.Mensaje(mensaje.mensaje))
                                         }
@@ -385,7 +387,7 @@ class ClienteChatTwitch(
 
         esperarPrimerosIntentos(primerIntentoEmotesCanal, primerIntentoBitsCanal)
 
-        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits)
+        val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits, miLogin())
         send(EventoChat.Historial(mensajes))
     }
 

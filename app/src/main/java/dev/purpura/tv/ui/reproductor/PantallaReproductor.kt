@@ -118,6 +118,8 @@ fun PantallaReproductor(
     onEstablecerPausa: (Boolean) -> Unit = {},
     onAvanzar: () -> Unit = {},
     onRetroceder: () -> Unit = {},
+    onSaltarA: (Long) -> Unit = {},
+    leerPosicionActual: () -> Long = { posicionMs },
     onActividadTecla: () -> Unit = {},
     onAtrasCapa: () -> Boolean = { false },
     viewModelChat: ViewModelChat? = null,
@@ -162,6 +164,15 @@ fun PantallaReproductor(
         }
     }
     val esDirecto = mostrarChat && !permiteControlTiempo && canal.isNotBlank()
+
+    // Flecha mantenida en una grabación: la barra va por delante y el video salta al soltar.
+    val salto = rememberSaltoMantenido(
+        reproduciendo = estado is EstadoReproductor.Reproduciendo,
+        capaVisible = capaVisible,
+        onSaltarA = onSaltarA,
+        leerPosicionActual = leerPosicionActual,
+    )
+    val duracionActual by rememberUpdatedState(duracionMs)
     val vmInfoDirecto: ViewModelInfoDirecto? = if (!esDirecto) {
         null
     } else {
@@ -270,6 +281,11 @@ fun PantallaReproductor(
 
     // Un solo BackHandler: el último registrado gana, así que el orden va dentro.
     BackHandler {
+        if (salto.activo) {
+            // Atrás con la flecha pulsada cancela el salto; no cierra ni oculta nada más.
+            salto.cancelar()
+            return@BackHandler
+        }
         when (
             decidirAtras(
                 panelAbierto = panelAbierto,
@@ -315,6 +331,21 @@ fun PantallaReproductor(
                                 // Con el panel abierto ninguna tecla muestra controles ni pausa.
                                 if (panelAbierto) return@onPreviewKeyEvent false
                                 if (permiteControlTiempo) {
+                                    val sentidoSalto = sentidoDeFlecha(evento.key)
+                                    // Con los controles ocultos (o ya mantenida) la flecha es nuestra; con la
+                                    // capa a la vista y sin salto en curso la decide la barra, si tiene el foco.
+                                    if (sentidoSalto != null && (salto.activo || !capaVisible)) {
+                                        when (evento.type) {
+                                            KeyEventType.KeyDown -> {
+                                                if (!salto.activo) onMostrarCapa()
+                                                salto.alBajar(sentidoSalto, duracionActual)
+                                                onActividadTecla()
+                                            }
+
+                                            KeyEventType.KeyUp -> salto.alSoltar(sentidoSalto)
+                                        }
+                                        return@onPreviewKeyEvent true
+                                    }
                                     when (evento.key) {
                                         Key.MediaPlayPause, Key.Spacebar -> {
                                             if (evento.type == KeyEventType.KeyDown) {
@@ -557,8 +588,7 @@ fun PantallaReproductor(
                                 duracionMs = duracionMs,
                                 reproduciendo = reproduciendo,
                                 onAlternarPausa = onAlternarPausa,
-                                onAvanzar = onAvanzar,
-                                onRetroceder = onRetroceder,
+                                salto = salto,
                                 silenciado = silenciado,
                                 onAlternarSilencio = onAlternarSilencio,
                                 listaChatAbierta = listaChatAbierta,

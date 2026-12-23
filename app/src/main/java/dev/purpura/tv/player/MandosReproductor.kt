@@ -124,12 +124,24 @@ internal class MandosReproductor(
     fun desplazar(deltaMs: Long) {
         if (!origenActual().permiteControlTiempo) return
         val player = reproductor() ?: return
+        saltarA(calcularNuevaPosicionMs(player.currentPosition, player.duration, deltaMs))
+    }
+
+    /** Posición real del player, al momento (la de [posicionMs] puede tener hasta medio segundo). */
+    fun leerPosicionActual(): Long {
+        refrescarProgreso()
+        return posicionMs
+    }
+
+    /** Un salto de verdad a [destinoMs]; es el que cuenta para el progreso guardado. */
+    fun saltarA(destinoMs: Long) {
+        if (!origenActual().permiteControlTiempo) return
+        val player = reproductor() ?: return
         val duracion = player.duration
-        val actual = player.currentPosition
         val nuevaPosicion = calcularNuevaPosicionMs(
-            posicionActualMs = actual,
+            posicionActualMs = destinoMs,
             duracionMs = duracion,
-            deltaMs = deltaMs,
+            deltaMs = 0L,
         )
         player.seekTo(nuevaPosicion)
         posicionMs = nuevaPosicion

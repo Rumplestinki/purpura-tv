@@ -197,6 +197,25 @@ class MandosReproductorTest {
         assertFalse(capa.capaVisible)
     }
 
+    @Test
+    fun `saltar a una posicion salta una vez y es la que se guarda`() = runTest {
+        val mandos = crearMandos()
+        mandos.saltarA(5_000_000L)
+        assertEquals(listOf("seekTo=5000000"), falso.ordenes)
+        assertEquals(5_000_000L, mandos.posicionMs)
+        assertEquals(5_000_000L, progresoVod.posicionReanudacionMs)
+
+        mandos.saltarA(DURACION_MS + 60_000L)
+        assertEquals(DURACION_MS, mandos.posicionMs)
+    }
+
+    @Test
+    fun `un directo no salta a una posicion`() = runTest {
+        origen = OrigenStream.Directo("canal")
+        crearMandos().saltarA(5_000_000L)
+        assertTrue(falso.ordenes.isEmpty())
+    }
+
     private companion object {
         const val ID = "123"
         const val DURACION_MS = 7_200_000L

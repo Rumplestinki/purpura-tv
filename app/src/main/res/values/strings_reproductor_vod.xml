@@ -7,7 +7,7 @@
     <string name="reproductor_error_clip_vacio">No se indicó ningún clip</string>
     <string name="reproductor_estado_pausado">En pausa</string>
     <string name="reproductor_estado_reproduciendo">Reproduciendo</string>
-    <string name="reproductor_ayuda_controles_vod">◀ -10 s · OK Pausa/Reanudar · +10 s ▶</string>
+    <string name="reproductor_ayuda_controles_vod">◀ ▶ 10 s · mantén para ir más rápido · OK pausa</string>
     <string name="reproductor_barra_progreso_descripcion">Progreso de reproducción: %1$s de %2$s</string>
     <string name="velocidad_boton">Velocidad: %1$s</string>
     <string name="velocidad_1x">1x</string>

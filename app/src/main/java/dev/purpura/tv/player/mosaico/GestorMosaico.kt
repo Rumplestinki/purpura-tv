@@ -16,6 +16,7 @@ class GestorMosaico(
     private val crearAvisoBajadaCalidad: (String) -> String = { nombre ->
         String.format(FORMATO_AVISO_BAJADA_CALIDAD, nombre)
     },
+    private val mensajeAvisoBajadaDemas: String = MENSAJE_AVISO_BAJADA_DEMAS,
 ) {
     private var calidadInicialAplicada: Boolean =
         calidadInicialSecundarios != CalidadSecundario.POR_DEFECTO
@@ -187,8 +188,10 @@ class GestorMosaico(
 
     /**
      * Quita un directo a mano (no es un fallo del aparato: sin aviso de degradación).
-     * Si era el principal lo reemplaza el secundario con sonido o, si ninguno lo tiene, el
-     * primero. Si tenía el sonido, pasa al (nuevo) principal; en silencio sigue en silencio.
+     * Si era el principal lo reemplaza el secundario con sonido o, si no hay o está caído, el
+     * primero en marcha; con todos caídos, el del sonido o el primero. El nuevo principal se
+     * queda el sonido, y si se quita un secundario que lo tenía pasa al principal; en silencio
+     * sigue en silencio.
      * Cierra los menús. Si era el último, el mosaico queda vacío.
      */
     fun quitar(login: String): Boolean {
@@ -197,14 +200,16 @@ class GestorMosaico(
             if (actual.buscarPorLogin(login) == null) return@update actual
             quitado = true
             val principalActual = actual.principal
+            val eraPrincipal = principalActual?.login == login
             val teniaSonido = actual.loginConSonido == login
             val restantes = actual.secundarios.filterNot { it.login == login }
 
             val nuevoPrincipal: RecuadroMosaico?
             val nuevosSecundarios: List<RecuadroMosaico>
-            if (principalActual?.login == login) {
-                val reemplazo = restantes.firstOrNull { it.login == actual.loginConSonido }
-                    ?: restantes.firstOrNull()
+            if (eraPrincipal) {
+                val candidatos = restantes.filterNot { it.estaCaido }.ifEmpty { restantes }
+                val reemplazo = candidatos.firstOrNull { it.login == actual.loginConSonido }
+                    ?: candidatos.firstOrNull()
                 nuevoPrincipal = reemplazo?.copy(esPrincipal = true)
                 nuevosSecundarios = restantes.filterNot { it.login == reemplazo?.login }
             } else {
@@ -212,7 +217,8 @@ class GestorMosaico(
                 nuevosSecundarios = restantes
             }
 
-            val nuevoLoginConSonido = if (teniaSonido) nuevoPrincipal?.login else actual.loginConSonido
+            val pasaElSonido = teniaSonido || (eraPrincipal && !actual.silenciado)
+            val nuevoLoginConSonido = if (pasaElSonido) nuevoPrincipal?.login else actual.loginConSonido
             sincronizarSonido(
                 actual = actual.copy(
                     principal = nuevoPrincipal,
@@ -391,10 +397,7 @@ class GestorMosaico(
         alturasActualesPorLogin: Map<String, Int> = emptyMap(),
     ): ResultadoDegradacion {
         val estadoActual = _estado.value
-        val candidatosActivos = estadoActual.secundarios.filter { recuadro ->
-            recuadro.estado != EstadoRecuadro.Desconectado &&
-                recuadro.estado != EstadoRecuadro.Error
-        }
+        val candidatosActivos = estadoActual.secundarios.filterNot { it.estaCaido }
         if (candidatosActivos.isEmpty()) return ResultadoDegradacion.Ignorado
 
         val reducibles = candidatosActivos.filter { recuadro ->
@@ -414,14 +417,21 @@ class GestorMosaico(
             login = objetivo.login,
             alturaActualVideo = alturasActualesPorLogin[objetivo.login],
             marcarBuffering = false,
+            causa = CausaDegradacion.Tirones,
         )
     }
 
+    /**
+     * Baja un escalón al secundario. Sin más escalones lo quita, salvo si la causa es el búfer:
+     * un corte de red no es culpa del dispositivo y nunca quita recuadros.
+     */
     fun manejarFalloSecundario(
         login: String,
         alturaActualVideo: Int? = null,
         marcarBuffering: Boolean = true,
+        causa: CausaDegradacion = CausaDegradacion.Decodificador,
     ): ResultadoDegradacion {
+        val porBuffer = causa == CausaDegradacion.BufferingProlongado
         var resultado: ResultadoDegradacion = ResultadoDegradacion.Ignorado
         _estado.update { actual ->
             if (actual.principal?.login == login) {
@@ -436,11 +446,24 @@ class GestorMosaico(
 
             val secundario = actual.secundarios[indice]
             val calidadActual = secundario.calidadEfectiva
-            val siguienteCalidad = CalidadSecundario.siguienteEscalonInferior(
-                actual = calidadActual,
-                disponibles = secundario.calidadesDisponibles,
-                alturaActualVideo = alturaActualVideo,
-            )
+            val siguienteCalidad = if (porBuffer) {
+                CalidadSecundario.siguienteEscalonPorBuffer(
+                    actual = calidadActual,
+                    disponibles = secundario.calidadesDisponibles,
+                    alturaActualVideo = alturaActualVideo,
+                )
+            } else {
+                CalidadSecundario.siguienteEscalonInferior(
+                    actual = calidadActual,
+                    disponibles = secundario.calidadesDisponibles,
+                    alturaActualVideo = alturaActualVideo,
+                )
+            }
+
+            if (siguienteCalidad == null && porBuffer) {
+                resultado = ResultadoDegradacion.SinMasEscalones(login)
+                return@update actual
+            }
 
             if (siguienteCalidad != null) {
                 val nuevoEstado = if (marcarBuffering && secundario.estado != EstadoRecuadro.Reproduciendo) {
@@ -494,6 +517,39 @@ class GestorMosaico(
             }
         }
         return resultado
+    }
+
+    /**
+     * Baja un escalón a cada secundario en marcha para dejarle sitio al principal, sin quitar
+     * ninguno. Devuelve los que cambiaron; los que ya van en lo más bajo se quedan igual.
+     */
+    fun bajarSecundariosUnEscalon(
+        alturasActualesPorLogin: Map<String, Int> = emptyMap(),
+    ): List<String> {
+        var bajados: List<String> = emptyList()
+        _estado.update { actual ->
+            val nuevasCalidades = actual.secundarios
+                .filterNot { it.estaCaido }
+                .mapNotNull { secundario ->
+                    CalidadSecundario.siguienteEscalonInferior(
+                        actual = secundario.calidadEfectiva,
+                        disponibles = secundario.calidadesDisponibles,
+                        alturaActualVideo = alturasActualesPorLogin[secundario.login],
+                    )?.let { secundario.login to it }
+                }
+                .toMap()
+            bajados = nuevasCalidades.keys.toList()
+            if (nuevasCalidades.isEmpty()) return@update actual
+            actual.copy(
+                secundarios = actual.secundarios.map { secundario ->
+                    secundario.copy(
+                        calidadSecundario = nuevasCalidades[secundario.login] ?: secundario.calidadSecundario,
+                    )
+                },
+                avisoDegradacion = mensajeAvisoBajadaDemas,
+            )
+        }
+        return bajados
     }
 
     fun limpiarAvisoDegradacion() {

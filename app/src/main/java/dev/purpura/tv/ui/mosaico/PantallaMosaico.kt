@@ -87,6 +87,7 @@ fun PantallaMosaico(
     onOkCorto: (String) -> Unit,
     onIntercambiarConPrincipal: (String) -> Unit,
     onQuitar: (String) -> Unit,
+    onReintentar: (String) -> Unit,
     onAbrirMenuOpciones: (String) -> Unit,
     onCerrarMenuOpciones: () -> Unit,
     onAbrirPanelAgregar: () -> Unit,
@@ -125,6 +126,8 @@ fun PantallaMosaico(
     val loginsOrdenados = ordenEstableLogins.toList()
 
     var loginEnfocado by remember { mutableStateOf<String?>(null) }
+    // No se borra al perder el foco: al desmontarse un recuadro, ese aviso llega antes del rescate.
+    var ultimoLoginEnfocado by remember { mutableStateOf<String?>(null) }
     var overlayAnterior by remember { mutableStateOf(false) }
     var loginOrigenOverlay by remember { mutableStateOf<String?>(null) }
     var loginRecienAgregado by remember { mutableStateOf<String?>(null) }
@@ -186,13 +189,18 @@ fun PantallaMosaico(
         overlayAnterior = algunOverlayAbierto
     }
 
+    // Si se quita solo el recuadro enfocado, el foco pasa a otro (al cerrar un overlay ya lo hace
+    // el efecto anterior) salvo que Android ya lo haya llevado a alguno.
     LaunchedEffect(estado.secundarios.size) {
-        val enfocado = loginEnfocado
-        if (!algunOverlayAbierto && enfocado != null && estado.buscarPorLogin(enfocado) == null) {
-            loginEnfocado = null
+        val ultimo = ultimoLoginEnfocado
+        val hayOverlay = algunOverlayAbierto || overlayAnterior
+        if (!hayOverlay && ultimo != null && estado.buscarPorLogin(ultimo) == null) {
+            if (loginEnfocado == ultimo) loginEnfocado = null
             withFrameNanos { }
-            val destinoLogin = estado.secundarios.firstOrNull()?.login ?: estado.principal?.login
-            destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
+            if (loginEnfocado == null) {
+                val destinoLogin = estado.secundarios.firstOrNull()?.login ?: estado.principal?.login
+                destinoLogin?.let { runCatching { focoPara(it).requestFocus() } }
+            }
         }
     }
 
@@ -235,6 +243,7 @@ fun PantallaMosaico(
                             onFocoCambiado = { login, enfocado ->
                                 if (enfocado) {
                                     loginEnfocado = login
+                                    ultimoLoginEnfocado = login
                                 } else if (loginEnfocado == login) {
                                     loginEnfocado = null
                                 }
@@ -297,7 +306,9 @@ fun PantallaMosaico(
                             chatVisible = estado.chatVisible,
                             selectorCalidadAbierto = selectorAbierto,
                             esPrincipal = recuadroMenu.esPrincipal,
+                            puedeReintentar = recuadroMenu.estaCaido,
                             mosaicoLleno = estado.todosLosRecuadros.size >= MAX_DIRECTOS_MOSAICO,
+                            onReintentar = { onReintentar(recuadroMenu.login) },
                             onHacerPrincipal = { onIntercambiarConPrincipal(recuadroMenu.login) },
                             onAbrirAgregar = onAbrirPanelAgregar,
                             onQuitar = { onQuitar(recuadroMenu.login) },

@@ -151,6 +151,39 @@ class ControladorEtiquetasMosaicoTest {
     }
 
     @Test
+    fun alVolverConUnMenuAbiertoLasFlechasSiguenMoviendoElFoco() {
+        val controlador = ControladorEtiquetasMosaico()
+        controlador.actualizarMenuAbierto(true)
+
+        controlador.reanudar(menuAbiertoAhora = true)
+
+        assertFalse(controlador.ocultarPorInactividad())
+        val flecha = controlador.procesarTecla(
+            codigoTecla = 20L,
+            categoria = CategoriaTeclaMosaico.DIRECCION,
+            accion = TipoAccionTeclaMosaico.DOWN,
+        )
+        assertFalse(flecha.consumido)
+    }
+
+    @Test
+    fun alVolverConLasEtiquetasOcultasSeMuestranYLaPrimeraFlechaActua() {
+        val controlador = ControladorEtiquetasMosaico()
+        assertTrue(controlador.ocultarPorInactividad())
+
+        controlador.reanudar(menuAbiertoAhora = false)
+
+        assertTrue(controlador.visibles)
+        val flecha = controlador.procesarTecla(
+            codigoTecla = 20L,
+            categoria = CategoriaTeclaMosaico.DIRECCION,
+            accion = TipoAccionTeclaMosaico.DOWN,
+        )
+        assertFalse(flecha.consumido)
+        assertTrue(controlador.ocultarPorInactividad())
+    }
+
+    @Test
     fun alCerrarElMenuLasEtiquetasQuedanVisiblesYPidenRearmarElTemporizador() {
         val controlador = ControladorEtiquetasMosaico()
         controlador.actualizarMenuAbierto(true)

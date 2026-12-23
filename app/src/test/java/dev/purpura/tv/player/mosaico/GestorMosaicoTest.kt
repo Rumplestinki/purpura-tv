@@ -155,6 +155,35 @@ class GestorMosaicoTest {
     }
 
     @Test
+    fun quitarPrincipalPrefiereUnDirectoEnMarchaYLeDaElSonido() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.marcarDesconectado("canal_2")
+        assertTrue(gestor.quitar("canal_1"))
+        assertEquals("canal_3", gestor.estado.value.principal?.login)
+        assertEquals("canal_3", gestor.estado.value.loginConSonido)
+
+        // Aunque el caído fuera el que tenía el sonido
+        val conSonidoCaido = GestorMosaico(canales(3))
+        conSonidoCaido.darSonido("canal_2")
+        conSonidoCaido.actualizarEstadoRecuadro("canal_2", EstadoRecuadro.Error)
+        assertTrue(conSonidoCaido.quitar("canal_1"))
+        assertEquals("canal_3", conSonidoCaido.estado.value.principal?.login)
+        assertEquals("canal_3", conSonidoCaido.estado.value.loginConSonido)
+    }
+
+    @Test
+    fun quitarPrincipalConTodosLosDemasCaidosAsciendeAlPrimero() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.marcarDesconectado("canal_2")
+        gestor.marcarDesconectado("canal_3")
+
+        assertTrue(gestor.quitar("canal_1"))
+
+        assertEquals("canal_2", gestor.estado.value.principal?.login)
+        assertEquals("canal_2", gestor.estado.value.loginConSonido)
+    }
+
+    @Test
     fun quitarPrincipalConTodoEnSilencioPromueveAlPrimeroYSigueEnSilencio() {
         val gestor = GestorMosaico(canales(3))
         gestor.alternarSonido("canal_1")
@@ -728,6 +757,66 @@ class GestorMosaicoTest {
     }
 
     @Test
+    fun porBufferBajaDeCalidadYSinMasEscalonesNuncaQuitaElRecuadro() {
+        val gestor = GestorMosaico(canales(3))
+        gestor.actualizarPistasDisponibles("canal_2", pistasCompletas())
+        val porBuffer = CausaDegradacion.BufferingProlongado
+
+        val primero = gestor.manejarFalloSecundario("canal_2", 480, causa = porBuffer)
+        assertEquals(
+            CalidadSecundario.P360,
+            (primero as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+        )
+        gestor.limpiarAvisoDegradacion()
+
+        repeat(3) {
+            assertEquals(
+                ResultadoDegradacion.SinMasEscalones("canal_2"),
+                gestor.manejarFalloSecundario("canal_2", 360, causa = porBuffer),
+            )
+        }
+        assertEquals(2, gestor.estado.value.secundarios.size)
+        assertNull(gestor.estado.value.avisoDegradacion)
+
+        // Un fallo del dispositivo sí lo quita, con su aviso
+        val porAparato = gestor.manejarFalloSecundario("canal_2", 360, causa = CausaDegradacion.Decodificador)
+        assertTrue(porAparato is ResultadoDegradacion.Quitado)
+        assertEquals(MENSAJE_AVISO_DEGRADACION, gestor.estado.value.avisoDegradacion)
+    }
+
+    @Test
+    fun enAutoPorBufferVaAlEscalonMasBajoYPorTironesBajaDeUnoEnUno() {
+        fun gestorEnAuto() = GestorMosaico(canales(2)).apply {
+            actualizarPistasDisponibles("canal_2", pistasCompletas())
+            seleccionarCalidadSecundario("canal_2", CalidadSecundario.AUTO)
+        }
+
+        for (altura in listOf(1080, 720, 480, null)) {
+            val resultado = gestorEnAuto().manejarFalloSecundario(
+                login = "canal_2",
+                alturaActualVideo = altura,
+                causa = CausaDegradacion.BufferingProlongado,
+            )
+            assertEquals(
+                CalidadSecundario.P360,
+                (resultado as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+            )
+        }
+
+        // Si Auto ya va en 360p o menos no se fija nada: solo queda reintentar
+        assertEquals(
+            ResultadoDegradacion.SinMasEscalones("canal_2"),
+            gestorEnAuto().manejarFalloSecundario("canal_2", 160, causa = CausaDegradacion.BufferingProlongado),
+        )
+
+        val porTirones = gestorEnAuto().degradarPorTirones(mapOf("canal_2" to 1080))
+        assertEquals(
+            CalidadSecundario.P720,
+            (porTirones as ResultadoDegradacion.CalidadReducida).nuevaCalidad,
+        )
+    }
+
+    @Test
     fun degradarPorTironesEligeSecundarioDeMayorResolucionYAvisaConSuNombre() {
         val canalesConNombres = listOf(
             CanalMosaico("prin", "PrincipalTV"),
@@ -767,6 +856,42 @@ class GestorMosaicoTest {
         // El principal no se ve afectado
         assertEquals("prin", gestor.estado.value.principal?.login)
         assertEquals(CalidadSecundario.AUTO, gestor.estado.value.principal?.calidadEfectiva)
+    }
+
+    @Test
+    fun bajarSecundariosUnEscalonNoQuitaANadieNiTocaAlPrincipalNiALosCaidos() {
+        val gestor = GestorMosaico(canales(4))
+        gestor.seleccionarCalidadSecundario("canal_2", CalidadSecundario.P720)
+        gestor.marcarDesconectado("canal_4")
+        val principalAntes = gestor.estado.value.principal
+
+        assertEquals(listOf("canal_2", "canal_3"), gestor.bajarSecundariosUnEscalon())
+
+        val estado = gestor.estado.value
+        assertEquals(principalAntes, estado.principal)
+        assertEquals(
+            listOf(CalidadSecundario.P480, CalidadSecundario.P360, CalidadSecundario.P480),
+            estado.secundarios.map { it.calidadSecundario },
+        )
+        assertEquals(MENSAJE_AVISO_BAJADA_DEMAS, estado.avisoDegradacion)
+
+        // Cuando todos van en lo más bajo no cambia nada ni sale otro aviso
+        assertEquals(listOf("canal_2"), gestor.bajarSecundariosUnEscalon())
+        gestor.limpiarAvisoDegradacion()
+        assertEquals(emptyList<String>(), gestor.bajarSecundariosUnEscalon())
+        assertEquals(3, gestor.estado.value.secundarios.size)
+        assertNull(gestor.estado.value.avisoDegradacion)
+    }
+
+    @Test
+    fun soloSePuedeReintentarUnRecuadroDesconectadoOEnError() {
+        val base = requireNotNull(GestorMosaico(canales(2)).estado.value.principal)
+
+        assertTrue(base.copy(estado = EstadoRecuadro.Desconectado).estaCaido)
+        assertTrue(base.copy(estado = EstadoRecuadro.Error).estaCaido)
+        for (estado in listOf(EstadoRecuadro.Cargando, EstadoRecuadro.Buffering, EstadoRecuadro.Reproduciendo)) {
+            assertFalse(base.copy(estado = estado).estaCaido)
+        }
     }
 
     @Test

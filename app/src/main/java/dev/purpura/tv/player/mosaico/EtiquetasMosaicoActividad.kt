@@ -25,8 +25,8 @@ class EtiquetasMosaicoActividad(
         private set
 
     /** Muestra las etiquetas y rearma el temporizador (entrada y reanudación). */
-    fun mostrarYReiniciar() {
-        controlador.actualizarMenuAbierto(false)
+    fun mostrarYReiniciar(menuAbierto: Boolean = false) {
+        controlador.reanudar(menuAbierto)
         visibles = true
         programarOcultado()
     }

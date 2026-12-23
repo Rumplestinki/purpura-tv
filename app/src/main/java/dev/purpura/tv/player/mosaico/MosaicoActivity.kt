@@ -69,6 +69,8 @@ class MosaicoActivity : ComponentActivity() {
     private val calidadAplicadaPorLogin = mutableMapOf<String, String>()
     private val trabajosResolucion = mutableMapOf<String, Job>()
     private val trabajosBuffering = mutableMapOf<String, Job>()
+    // Principales que ya gastaron su único reintento automático por fallo del decodificador.
+    private val principalesReintentados = mutableSetOf<String>()
     private var trabajoInicioPlayers: Job? = null
     private var trabajoAvisoDegradacion: Job? = null
     private var trabajoEstabilidad: Job? = null
@@ -99,6 +101,7 @@ class MosaicoActivity : ComponentActivity() {
                     onOkCorto = ::alPulsarOk,
                     onIntercambiarConPrincipal = ::intercambiarConPrincipal,
                     onQuitar = ::quitarDirecto,
+                    onReintentar = ::reintentarRecuadro,
                     onAbrirMenuOpciones = ::abrirMenuOpciones,
                     onCerrarMenuOpciones = { gestor.cerrarMenuOpciones() },
                     onAbrirPanelAgregar = ::abrirPanelAgregar,
@@ -201,13 +204,14 @@ class MosaicoActivity : ComponentActivity() {
             crearAvisoBajadaCalidad = { nombre ->
                 getString(R.string.mosaico_aviso_bajada_calidad, nombre)
             },
+            mensajeAvisoBajadaDemas = getString(R.string.mosaico_aviso_bajada_calidad_demas),
         )
     }
 
     override fun onStart() {
         super.onStart()
         iniciado = true
-        etiquetas.mostrarYReiniciar()
+        etiquetas.mostrarYReiniciar(menuAbierto = gestor.estado.value.hayMenuAbierto)
         if (gestor.estado.value.todosLosRecuadros.isEmpty()) {
             finish()
             return
@@ -269,7 +273,8 @@ class MosaicoActivity : ComponentActivity() {
             .setLoadControl(loadControl)
             .build()
 
-        player.volume = recuadro.volumen
+        player.playWhenReady = true
+        aplicarTurnoAudio(player, recuadro.turnoAudio())
         aplicarCalidadAlPuesto(login, player, recuadro, gestor.estado.value)
 
         val listener = crearListenerPara(login)
@@ -350,6 +355,14 @@ class MosaicoActivity : ComponentActivity() {
             }
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Al pasar el sonido, el aviso de foco perdido puede llegarle tarde al que ya está mudo.
+            val pausadoPorFoco = !playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            if (!pausadoPorFoco || gestor.estado.value.tieneSonido(login)) return
+            playersPorLogin[login]?.let(::reanudarEnDirecto)
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             actualizarPantallaEncendida()
         }
@@ -383,9 +396,7 @@ class MosaicoActivity : ComponentActivity() {
             when (clasificarErrorPlayback(error.errorCode)) {
                 CategoriaErrorReproduccion.Decodificador -> {
                     if (recuadro.esPrincipal) {
-                        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
-                        actualizarPantallaEncendida()
-                        evaluarInicioTemporizadorEstabilidad()
+                        manejarFalloDecodificadorPrincipal(login)
                     } else {
                         ejecutarDegradacionSecundario(login, CausaDegradacion.Decodificador)
                     }
@@ -452,6 +463,7 @@ class MosaicoActivity : ComponentActivity() {
             }
         }
 
+    /** No toca `playWhenReady`: si otra app se quedó con el audio, un reintento no se lo quita. */
     @OptIn(UnstableApi::class)
     private fun prepararUrlEnPlayer(
         player: ExoPlayer,
@@ -462,7 +474,6 @@ class MosaicoActivity : ComponentActivity() {
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .build()
         player.setMediaItem(mediaItem)
-        player.playWhenReady = true
         player.prepare()
     }
 
@@ -503,13 +514,16 @@ class MosaicoActivity : ComponentActivity() {
     }
 
     /**
-     * OK corto en un recuadro: actúa al instante dándole el sonido (nunca silencia) y, si es el
-     * segundo OK en el mismo secundario, lo hace principal.
+     * OK corto en un recuadro: actúa al instante dándole el sonido (nunca silencia), lo reanuda si
+     * otra app lo había parado y, si es el segundo OK en el mismo secundario, lo hace principal.
      */
     private fun alPulsarOk(login: String) {
         val estado = gestor.estado.value
         val recuadro = estado.buscarPorLogin(login) ?: return
-        if (gestor.darSonido(login)) sincronizarVolumenes()
+        if (gestor.darSonido(login)) {
+            sincronizarVolumenes()
+            reanudarElDelSonido()
+        }
         if (recuadro.esPrincipal) {
             detectorDobleOk.reiniciar()
         } else if (detectorDobleOk.registrar(login, SystemClock.elapsedRealtime())) {
@@ -522,6 +536,7 @@ class MosaicoActivity : ComponentActivity() {
         detectorDobleOk.reiniciar()
         detectorTirones.registrarIntercambio(SystemClock.elapsedRealtime())
         reaplicarPuestos()
+        reanudarElDelSonido()
     }
 
     /** Quita un directo a mano: libera su player; no cuenta como fallo del aparato. */
@@ -544,6 +559,50 @@ class MosaicoActivity : ComponentActivity() {
         reiniciarTemporizadorEstabilidad()
     }
 
+    /** «Reintentar» del menú: pide la URL otra vez y vuelve a dar todas las oportunidades. */
+    private fun reintentarRecuadro(login: String) {
+        gestor.cerrarMenuOpciones()
+        val player = playersPorLogin[login] ?: return
+        detectorDobleOk.reiniciar()
+        principalesReintentados.remove(login)
+        trabajosResolucion.remove(login)?.cancel()
+        player.stop()
+        reanudarEnDirecto(player)
+        reintentosRed.reintentarAhora(login)
+    }
+
+    /**
+     * El dispositivo no pudo con el video del principal: baja un escalón a los secundarios y lo
+     * prepara otra vez, una sola vez. Si vuelve a fallar queda en error, sin quitar a nadie.
+     */
+    private fun manejarFalloDecodificadorPrincipal(login: String) {
+        val url = urlsPorLogin[login]
+        if (url == null || !principalesReintentados.add(login)) {
+            gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Error)
+            actualizarPantallaEncendida()
+            evaluarInicioTemporizadorEstabilidad()
+            return
+        }
+        gestor.actualizarEstadoRecuadro(login, EstadoRecuadro.Cargando)
+        val bajados = gestor.bajarSecundariosUnEscalon(alturasActualesPorLogin())
+        val estado = gestor.estado.value
+        bajados.forEach { bajado ->
+            val player = playersPorLogin[bajado] ?: return@forEach
+            val recuadro = estado.buscarPorLogin(bajado) ?: return@forEach
+            aplicarCalidadAlPuesto(bajado, player, recuadro, estado)
+        }
+        detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
+        if (bajados.isNotEmpty()) programarOcultadoAvisoDegradacion()
+        reiniciarTemporizadorEstabilidad()
+
+        trabajosResolucion.remove(login)?.cancel()
+        trabajosResolucion[login] = lifecycleScope.launch {
+            // Los secundarios acaban primero lo que tenían en el búfer con la calidad anterior.
+            delay(if (bajados.isEmpty()) ESPERA_REINTENTO_DECODIFICADOR_MS else BUFFER_MAX_MS.toLong())
+            playersPorLogin[login]?.let { prepararUrlEnPlayer(it, url) }
+        }
+    }
+
     /** Tras cambiar quién es principal: volúmenes, calidad del puesto y vigilancia de buffering. */
     private fun reaplicarPuestos() {
         val estadoActual = gestor.estado.value
@@ -561,14 +620,22 @@ class MosaicoActivity : ComponentActivity() {
     }
 
     private fun alternarSonido(login: String) {
-        if (gestor.alternarSonido(login)) sincronizarVolumenes()
+        if (!gestor.alternarSonido(login)) return
+        sincronizarVolumenes()
+        reanudarElDelSonido()
     }
 
-    /** Lleva a cada player el volumen que dice el estado (sonido en un solo directo). */
+    /** Lleva a cada player el volumen y el foco que dice el estado (sonido en un solo directo). */
     private fun sincronizarVolumenes() {
-        gestor.estado.value.todosLosRecuadros.forEach { recuadro ->
-            playersPorLogin[recuadro.login]?.volume = recuadro.volumen
+        ordenarTurnosAudio(gestor.estado.value.todosLosRecuadros).forEach { turno ->
+            playersPorLogin[turno.login]?.let { aplicarTurnoAudio(it, turno) }
         }
+    }
+
+    /** Solo tras una acción de la persona: vuelve a pedir el audio si otra app se lo había quedado. */
+    private fun reanudarElDelSonido() {
+        val login = gestor.estado.value.loginConSonido ?: return
+        playersPorLogin[login]?.let(::reanudarEnDirecto)
     }
 
     private fun clavePuesto(recuadro: RecuadroMosaico, estado: EstadoMosaico): String =
@@ -654,6 +721,11 @@ class MosaicoActivity : ComponentActivity() {
         return player.videoSize.height.takeIf { it > 0 }
     }
 
+    private fun alturasActualesPorLogin(): Map<String, Int> =
+        playersPorLogin.mapNotNull { (login, player) ->
+            alturaActualVideo(player)?.let { login to it }
+        }.toMap()
+
     private fun ejecutarDegradacionSecundario(
         login: String,
         causa: CausaDegradacion,
@@ -661,16 +733,13 @@ class MosaicoActivity : ComponentActivity() {
         cancelarTemporizadorBuffering(login)
         val cantidadAntes = gestor.estado.value.todosLosRecuadros.size
         val alturaActual = alturaActualVideo(playersPorLogin[login])
-        val resultado = gestor.manejarFalloSecundario(login, alturaActual)
+        val resultado = gestor.manejarFalloSecundario(login, alturaActual, causa = causa)
         aplicarResultadoDegradacion(resultado, cantidadAntes, causa)
     }
 
     private fun ejecutarDegradacionPorTirones() {
         val cantidadAntes = gestor.estado.value.todosLosRecuadros.size
-        val alturas = playersPorLogin.mapNotNull { (login, player) ->
-            alturaActualVideo(player)?.let { login to it }
-        }.toMap()
-        val resultado = gestor.degradarPorTirones(alturas)
+        val resultado = gestor.degradarPorTirones(alturasActualesPorLogin())
         Log.i(TAG_TIRONES, "Acción de degradación por tirones: $resultado")
         aplicarResultadoDegradacion(resultado, cantidadAntes, CausaDegradacion.Tirones)
     }
@@ -699,7 +768,6 @@ class MosaicoActivity : ComponentActivity() {
                         prepararUrlEnPlayer(player, url)
                     } else {
                         player.prepare()
-                        player.playWhenReady = true
                     }
                 }
                 if (player.playbackState == Player.STATE_BUFFERING || !desdeTirones) {
@@ -709,6 +777,13 @@ class MosaicoActivity : ComponentActivity() {
                     programarOcultadoAvisoDegradacion()
                 }
                 reiniciarTemporizadorEstabilidad()
+            }
+
+            is ResultadoDegradacion.SinMasEscalones -> {
+                Log.i(TAG_RED, "Sin red suficiente en ${resultado.login}; reintentando sin quitarlo")
+                playersPorLogin[resultado.login]?.stop()
+                actualizarPantallaEncendida()
+                reintentosRed.programarReintento(resultado.login)
             }
 
             is ResultadoDegradacion.Quitado -> {
@@ -802,6 +877,7 @@ class MosaicoActivity : ComponentActivity() {
             reintentosRed.cancelar(login)
         }
         urlsPorLogin.remove(login)
+        principalesReintentados.remove(login)
         calidadAplicadaPorLogin.remove(login)
         detectorTirones.eliminarPlayer(login)
         val listener = listenersPorLogin.remove(login)
@@ -823,6 +899,8 @@ class MosaicoActivity : ComponentActivity() {
         trabajoInicioPlayers = null
         trabajoAvisoDegradacion?.cancel()
         trabajoAvisoDegradacion = null
+        // Sin ese trabajo nadie quitaría el aviso al volver.
+        gestor.limpiarAvisoDegradacion()
         if (::reintentosRed.isInitialized) {
             reintentosRed.cancelarTodos()
         }
@@ -868,6 +946,7 @@ class MosaicoActivity : ComponentActivity() {
         // Menor que BUFFER_MAX_MS para que el adaptativo pueda subir de calidad con el búfer del mosaico.
         internal const val MIN_BUFFER_SUBIR_CALIDAD_MS = 4_000
         private const val DURACION_AVISO_DEGRADACION_MS = 5_000L
+        private const val ESPERA_REINTENTO_DECODIFICADOR_MS = 1_000L
 
         fun intent(
             context: Context,

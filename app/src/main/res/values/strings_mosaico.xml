@@ -22,7 +22,10 @@
     <string name="mosaico_error_reproduccion">No se pudo reproducir</string>
     <string name="mosaico_aviso_degradacion">Este dispositivo no puede reproducir tantos directos; quitamos uno</string>
     <string name="mosaico_aviso_bajada_calidad">Bajamos la calidad de %1$s para que no se trabe</string>
+    <string name="mosaico_aviso_bajada_calidad_demas">Bajamos la calidad de los demás para que no se trabe</string>
     <string name="mosaico_ayuda_secundario">OK: Sonido · Doble OK: Principal · Mantener OK: Opciones</string>
+    <string name="mosaico_opcion_reintentar">Reintentar</string>
+    <string name="mosaico_opcion_reintentar_ayuda">OK para volver a cargar este directo</string>
     <string name="mosaico_opcion_hacer_principal">Hacer principal</string>
     <string name="mosaico_opcion_hacer_principal_ayuda">OK para pasarlo al recuadro grande</string>
     <string name="mosaico_opcion_agregar">Agregar directo</string>

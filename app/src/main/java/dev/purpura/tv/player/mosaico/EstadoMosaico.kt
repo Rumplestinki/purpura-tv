@@ -12,6 +12,8 @@ const val MENSAJE_AVISO_DEGRADACION =
     "Este dispositivo no puede reproducir tantos directos; quitamos uno"
 const val FORMATO_AVISO_BAJADA_CALIDAD =
     "Bajamos la calidad de %s para que no se trabe"
+const val MENSAJE_AVISO_BAJADA_DEMAS =
+    "Bajamos la calidad de los demás para que no se trabe"
 
 /** Con el chat abierto, los demás van abajo para no dejar al principal muy chico. */
 val POSICION_CON_CHAT_POR_DEFECTO = PosicionSecundarios.Abajo
@@ -91,6 +93,21 @@ enum class CalidadSecundario(val altoMaximo: Int?, val etiqueta: String) {
             }
             return ordenDescenso.firstOrNull { it in disponibles }
         }
+
+        /**
+         * Escalón al que bajar cuando falta red. Desde Auto va directo al más bajo: la altura
+         * pintada es de antes del corte y fijar un escalón intermedio pediría más datos.
+         */
+        fun siguienteEscalonPorBuffer(
+            actual: CalidadSecundario,
+            disponibles: List<CalidadSecundario>,
+            alturaActualVideo: Int? = null,
+        ): CalidadSecundario? {
+            if (actual != AUTO) return siguienteEscalonInferior(actual, disponibles)
+            val masBajo = listOf(P360, P480).firstOrNull { it in disponibles } ?: return null
+            val altura = alturaActualVideo?.takeIf { it > 0 } ?: return masBajo
+            return masBajo.takeIf { it.altoMaximo != null && it.altoMaximo < altura }
+        }
     }
 }
 
@@ -134,6 +151,10 @@ data class RecuadroMosaico(
 
     val nombreVisible: String
         get() = canal.nombreVisible
+
+    /** Sin video ni reintentos en marcha: solo vuelve si alguien lo reintenta. */
+    val estaCaido: Boolean
+        get() = estado == EstadoRecuadro.Desconectado || estado == EstadoRecuadro.Error
 
     val volumen: Float
         get() = if (tieneSonido) 1f else 0f
@@ -231,6 +252,9 @@ sealed interface ResultadoDegradacion {
         val aviso: String? = null,
     ) : ResultadoDegradacion
 
+    /** Falta red y ya no hay calidad menor: el recuadro se queda y toca reintentar. */
+    data class SinMasEscalones(val login: String) : ResultadoDegradacion
+
     data class Quitado(
         val login: String,
         val aviso: String,
@@ -272,6 +296,13 @@ class ControladorEtiquetasMosaico(
         teclasConsumidasParaDespertar.clear()
         visibles = true
         return !abierto
+    }
+
+    /** Al entrar o volver: etiquetas a la vista y sin teclas a medias, según haya menú abierto o no. */
+    fun reanudar(menuAbiertoAhora: Boolean) {
+        menuAbierto = menuAbiertoAhora
+        teclasConsumidasParaDespertar.clear()
+        visibles = true
     }
 
     fun ocultarPorInactividad(): Boolean {

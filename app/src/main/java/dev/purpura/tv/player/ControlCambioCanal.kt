@@ -79,11 +79,13 @@ private fun permiteDpadVertical(
     capaVisible: Boolean,
     listaCalidadAbierta: Boolean,
 ): Boolean = when (estadoReproductor) {
-    EstadoReproductor.Cargando -> true
-    is EstadoReproductor.Reproduciendo -> !capaVisible && !listaCalidadAbierta
+    // «No está en vivo» no tiene botones: las flechas son la forma de seguir a otro canal.
+    EstadoReproductor.Cargando,
     EstadoReproductor.Desconectado,
-    is EstadoReproductor.Error,
-    -> false
+    -> true
+
+    is EstadoReproductor.Reproduciendo -> !capaVisible && !listaCalidadAbierta
+    is EstadoReproductor.Error -> false
 }
 
 fun calcularCanalDestino(

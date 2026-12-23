@@ -64,7 +64,9 @@ internal fun MenuOpcionesMosaico(
     chatVisible: Boolean,
     selectorCalidadAbierto: Boolean,
     esPrincipal: Boolean,
+    puedeReintentar: Boolean,
     mosaicoLleno: Boolean,
+    onReintentar: () -> Unit,
     onHacerPrincipal: () -> Unit,
     onAbrirAgregar: () -> Unit,
     onQuitar: () -> Unit,
@@ -76,6 +78,7 @@ internal fun MenuOpcionesMosaico(
 ) {
     val dimensiones = LocalDimensionesPantalla.current
     val focoCalidad = remember { FocusRequester() }
+    val focoReintentar = remember { FocusRequester() }
     val etiquetaPosicion = etiquetaPosicionSecundarios(posicionActual)
     var selectorAnterior by remember { mutableStateOf(false) }
     val altoMaxMenu = (dimensiones.altoPantalla * 0.90f)
@@ -86,7 +89,8 @@ internal fun MenuOpcionesMosaico(
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { focoCalidad.requestFocus() }
+        val focoInicial = if (puedeReintentar) focoReintentar else focoCalidad
+        runCatching { focoInicial.requestFocus() }
     }
 
     // Al volver de la lista de calidad el foco regresa a la fila «Calidad».
@@ -148,11 +152,23 @@ internal fun MenuOpcionesMosaico(
                     ),
                 )
 
+                if (puedeReintentar) {
+                    FilaOpcionMosaico(
+                        titulo = stringResource(R.string.mosaico_opcion_reintentar),
+                        ayuda = stringResource(R.string.mosaico_opcion_reintentar_ayuda),
+                        habilitadoFoco = !selectorCalidadAbierto,
+                        esPrimera = true,
+                        esUltima = false,
+                        compacto = compacto,
+                        onClick = onReintentar,
+                        modifier = Modifier.focusRequester(focoReintentar),
+                    )
+                }
                 FilaOpcionMosaico(
                     titulo = stringResource(R.string.mosaico_opcion_calidad, etiquetaCalidad),
                     ayuda = stringResource(R.string.mosaico_opcion_calidad_ayuda),
                     habilitadoFoco = !selectorCalidadAbierto,
-                    esPrimera = true,
+                    esPrimera = !puedeReintentar,
                     esUltima = false,
                     compacto = compacto,
                     onClick = onAbrirCalidad,

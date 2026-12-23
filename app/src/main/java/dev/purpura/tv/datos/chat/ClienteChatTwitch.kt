@@ -2,6 +2,7 @@ package dev.purpura.tv.datos.chat
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -382,12 +383,7 @@ class ClienteChatTwitch(
             return
         }
 
-        withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
-            primerIntentoEmotesCanal.await()
-        }
-        withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
-            primerIntentoBitsCanal.await()
-        }
+        esperarPrimerosIntentos(primerIntentoEmotesCanal, primerIntentoBitsCanal)
 
         val mensajes = HistorialChat.parsearLineas(lineas, emotes::buscar, ::buscarBits)
         send(EventoChat.Historial(mensajes))
@@ -448,6 +444,17 @@ class ClienteChatTwitch(
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L
         internal const val ESPERA_MAX_EMOTES_HISTORIAL_MS = 4_000L
+
+        /** Espera los dos primeros intentos con un único límite, para no sumar esperas. */
+        internal suspend fun esperarPrimerosIntentos(
+            emotes: Deferred<Unit>,
+            bits: Deferred<Unit>,
+        ) {
+            withTimeoutOrNull(ESPERA_MAX_EMOTES_HISTORIAL_MS) {
+                emotes.await()
+                bits.await()
+            }
+        }
         internal val REINTENTOS_EMOTES_CANAL_MS = longArrayOf(
             10_000L,
             60_000L,

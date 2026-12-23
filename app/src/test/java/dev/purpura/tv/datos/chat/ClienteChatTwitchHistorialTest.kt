@@ -1,9 +1,11 @@
 package dev.purpura.tv.datos.chat
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -87,6 +89,16 @@ class ClienteChatTwitchHistorialTest {
 
     private fun cuerpoHistorial(): String =
         checkNotNull(javaClass.classLoader.getResource("chat/historial.json")).readText()
+
+    @Test
+    fun lasDosEsperasDelHistorialComparteUnSoloLimite() = runTest(timeout = 20.seconds) {
+        val emotes = CompletableDeferred<Unit>()
+        val bits = CompletableDeferred<Unit>()
+
+        ClienteChatTwitch.esperarPrimerosIntentos(emotes, bits)
+
+        assertEquals(ClienteChatTwitch.ESPERA_MAX_EMOTES_HISTORIAL_MS, currentTime)
+    }
 
     @Test
     fun entregaElHistorialComoEventoConMensajesHistoricos() = runTest(timeout = 20.seconds) {

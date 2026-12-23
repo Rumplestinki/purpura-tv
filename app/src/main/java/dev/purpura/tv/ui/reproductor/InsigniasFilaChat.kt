@@ -200,7 +200,7 @@ internal fun AnnotatedString.Builder.agregarSegmentosAnotados(
                 appendInlineContent(clave, segmento.nombre)
             }
             is Segmento.Bits -> {
-                val clave = "bits_${segmento.url}"
+                val clave = "bits_${segmento.url}_${segmento.cantidad}"
                 if (!inlineMap.containsKey(clave)) {
                     inlineMap[clave] = crearInlineBits(
                         bits = segmento,

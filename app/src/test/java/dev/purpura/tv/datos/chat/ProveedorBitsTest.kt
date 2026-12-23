@@ -76,12 +76,12 @@ class ProveedorBitsTest {
         val p = proveedor()
         p.cargarCanal("123")
 
-        assertEquals("https://cdn.example/cheer1.gif", (p.buscar("Cheer99"))?.url)
-        assertEquals("https://cdn.example/cheer100.gif", p.buscar("Cheer100")?.url)
-        assertEquals("https://cdn.example/cheer100.gif", p.buscar("Cheer999")?.url)
-        // Sin imagen animada se usa la estática
+        assertEquals("https://cdn.example/cheer1.png", (p.buscar("Cheer99"))?.url)
+        assertEquals("https://cdn.example/cheer100.png", p.buscar("Cheer100")?.url)
+        assertEquals("https://cdn.example/cheer100.png", p.buscar("Cheer999")?.url)
+        // Con una sola imagen se usa esa
         assertEquals("https://cdn.example/cheer1000.png", p.buscar("Cheer1000")?.url)
-        assertEquals(Segmento.Bits(200, "https://cdn.example/cheer100.gif", 0xFF9C3EE8.toInt()), p.buscar("cheer200"))
+        assertEquals(Segmento.Bits(200, "https://cdn.example/cheer100.png", 0xFF9C3EE8.toInt()), p.buscar("cheer200"))
     }
 
     @Test
@@ -115,6 +115,21 @@ class ProveedorBitsTest {
 
         assertNull(p.buscar("Cheer50"))
         assertEquals("https://cdn.example/b.gif", p.buscar("Cheer150")?.url)
+    }
+
+    @Test
+    fun conLaEstaticaHttpGanaLaAnimadaHttps() = runTest {
+        responder(
+            cuerpo(
+                "Cheer" to listOf(
+                    nivel(1, "#979797", "https://cdn.example/a.gif", "http://cdn.example/a.png"),
+                ),
+            ),
+        )
+        val p = proveedor()
+        p.cargarCanal("123")
+
+        assertEquals("https://cdn.example/a.gif", p.buscar("Cheer5")?.url)
     }
 
     @Test

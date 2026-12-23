@@ -63,6 +63,8 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var proveedorInsignias: ProveedorInsignias
+        private set
+
     lateinit var proveedorBits: ProveedorBits
         private set
 

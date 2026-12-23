@@ -691,9 +691,10 @@ class ClienteHelix internal constructor(
             val niveles = cheermote.tiers.mapNotNull { nivel ->
                 val minBits = nivel.minBits?.takeIf { it >= 0 } ?: return@mapNotNull null
                 val dark = nivel.images?.dark
-                val url = (dark?.animated?.get("2") ?: dark?.static?.get("2"))
-                    ?.trim()
-                    ?.takeIf(::esUrlHttps)
+                // La app no decodifica GIF: primero la estática, y la animada solo si falta
+                val url = listOf(dark?.static?.get("2"), dark?.animated?.get("2"))
+                    .mapNotNull { it?.trim() }
+                    .firstOrNull(::esUrlHttps)
                     ?: return@mapNotNull null
                 NivelCheermote(minBits, url, parsearColorCheermote(nivel.color))
             }.sortedBy { it.minBits }

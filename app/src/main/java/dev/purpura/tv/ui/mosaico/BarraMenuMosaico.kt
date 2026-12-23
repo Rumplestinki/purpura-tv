@@ -102,8 +102,8 @@ private val MargenBajoBarra = 12.dp
 private val MargenTextoPildora = 16.dp
 private val AltoOpcionTira = 36.dp
 
-/** Lo que ocupa «Calidad de los demás  480p» entero. */
-private val PILDORA_COMODA = 280.dp
+/** Medido en pantalla: «Calidad de los demás  480p» ocupa hasta 257 dp y con «Varias» 260. */
+internal val PILDORA_COMODA = 264.dp
 
 internal data class MedidasBarraMenu(
     val lado: Dp,
@@ -121,22 +121,30 @@ private val NIVELES_BARRA = listOf(
 )
 
 /**
- * Primero achica huecos y botones (nunca por debajo de 40 dp) y, si aun así no cabe, la píldora
- * se queda con lo que sobra y su texto lleva puntos suspensivos.
+ * Achica huecos y botones (nunca por debajo de 40 dp) hasta que la barra quepa dentro del video
+ * grande, para no tapar los demás. Si ni así cabe, se sale lo mínimo antes que cortar el texto:
+ * el límite de la píldora es siempre la zona del mosaico.
  */
-internal fun calcularMedidasBarraMenu(anchoZona: Dp, cantidadBotones: Int): MedidasBarraMenu {
-    val medidas = NIVELES_BARRA.map { nivel ->
+internal fun calcularMedidasBarraMenu(
+    anchoVideo: Dp,
+    anchoZona: Dp,
+    cantidadBotones: Int,
+): MedidasBarraMenu {
+    val nivelesConOcupado = NIVELES_BARRA.map { nivel ->
         // Un hueco entre cada par de elementos, contando la raya como uno más.
         val ocupado = nivel.relleno * 2 + nivel.lado * (cantidadBotones - 1) +
             nivel.hueco * cantidadBotones + AnchoRaya
-        MedidasBarraMenu(
-            lado = nivel.lado,
-            hueco = nivel.hueco,
-            relleno = nivel.relleno,
-            anchoMaxPildora = (anchoZona - ocupado).coerceAtLeast(nivel.lado),
-        )
+        nivel to ocupado
     }
-    return medidas.firstOrNull { it.anchoMaxPildora >= PILDORA_COMODA } ?: medidas.last()
+    val (nivel, ocupado) = nivelesConOcupado.firstOrNull { (_, ocupado) ->
+        ocupado + PILDORA_COMODA <= anchoVideo
+    } ?: nivelesConOcupado.last()
+    return MedidasBarraMenu(
+        lado = nivel.lado,
+        hueco = nivel.hueco,
+        relleno = nivel.relleno,
+        anchoMaxPildora = (anchoZona - ocupado).coerceAtLeast(nivel.lado),
+    )
 }
 
 /** Esquina de la barra: centrada abajo del video grande, sin salirse de la zona del mosaico. */
@@ -229,6 +237,7 @@ internal fun BarraMenuMosaico(
             posicion = estado.posicionEnUso,
         ).principal
         val medidas = calcularMedidasBarraMenu(
+            anchoVideo = with(densidad) { video.ancho.toDp() },
             anchoZona = with(densidad) { anchoZona.toDp() },
             cantidadBotones = botones.size,
         )

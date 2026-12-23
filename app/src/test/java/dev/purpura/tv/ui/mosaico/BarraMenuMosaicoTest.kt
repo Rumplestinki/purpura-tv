@@ -1,5 +1,6 @@
 package dev.purpura.tv.ui.mosaico
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.purpura.tv.player.mosaico.PosicionSecundarios
 import dev.purpura.tv.ui.comun.TamanoInterfaz
@@ -12,10 +13,10 @@ import org.junit.Test
 
 class BarraMenuMosaicoTest {
 
-    /** Ancho de la barra con un botón abierto al máximo, igual que lo reparte la fila. */
-    private fun anchoTotal(medidas: MedidasBarraMenu, botones: Int): Float =
-        (medidas.relleno * 2 + medidas.lado * (botones - 1) + medidas.anchoMaxPildora +
-            medidas.hueco * botones + 1.dp).value
+    /** Ancho de la barra con un botón abierto en una píldora de [pildora], igual que lo reparte la fila. */
+    private fun anchoBarra(medidas: MedidasBarraMenu, botones: Int, pildora: Dp): Dp =
+        medidas.relleno * 2 + medidas.lado * (botones - 1) + minOf(pildora, medidas.anchoMaxPildora) +
+            medidas.hueco * botones + 1.dp
 
     @Test
     fun cabeEnTodasLasTelesTamanosChatsYPosiciones() {
@@ -30,43 +31,95 @@ class BarraMenuMosaicoTest {
                 val zona = (anchoPx - chatPx - margen * 2).roundToInt()
                 val alto = (altoPx - margen * 2).roundToInt()
                 TamanoInterfaz.entries.forEach { tamano ->
-                    val densidad = densidadReal * tamano.factor
-                    (5..8).forEach { botones ->
-                        val medidas = calcularMedidasBarraMenu((zona / densidad).dp, botones)
-                        val barraPx = (anchoTotal(medidas, botones) * densidad).toInt()
-                        val caso = "$anchoPx $chat $tamano $botones botones"
-
-                        assertTrue(caso, medidas.lado >= 40.dp)
-                        assertTrue(caso, medidas.anchoMaxPildora >= 120.dp)
-                        assertTrue(caso, barraPx <= zona)
-                        comprobarColocacion(caso, zona, alto, barraPx, (62 * densidad).toInt(), margen.toInt())
+                    PosicionSecundarios.entries.forEach { posicion ->
+                        (0..3).forEach { secundarios ->
+                            val video = calcularDisposicionMosaico(zona, alto, margen.toInt(), secundarios, posicion)
+                                .principal
+                            comprobarBarra(
+                                caso = "$anchoPx $chat $tamano $posicion $secundarios secundarios",
+                                video = video,
+                                zona = zona,
+                                densidad = densidadReal * tamano.factor,
+                                margen = margen.toInt(),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun comprobarColocacion(caso: String, zona: Int, alto: Int, ancho: Int, altoBarra: Int, margen: Int) {
-        PosicionSecundarios.entries.forEach { posicion ->
-            (0..3).forEach { secundarios ->
-                val video = calcularDisposicionMosaico(zona, alto, margen, secundarios, posicion).principal
-                val esquina = colocarBarraMenu(video, ancho, altoBarra, zona, margen)
+    private fun comprobarBarra(caso: String, video: RectanguloMosaico, zona: Int, densidad: Float, margen: Int) {
+        val altoBarra = (62 * densidad).toInt()
+        (5..8).forEach { botones ->
+            val medidas = calcularMedidasBarraMenu((video.ancho / densidad).dp, (zona / densidad).dp, botones)
+            val barraMaxima = (anchoBarra(medidas, botones, medidas.anchoMaxPildora).value * densidad).toInt()
+            val barraComoda = (anchoBarra(medidas, botones, PILDORA_COMODA).value * densidad).toInt()
+            val esquina = colocarBarraMenu(video, barraMaxima, altoBarra, zona, margen)
 
-                assertTrue("$caso $posicion", esquina.x >= 0 && esquina.x + ancho <= zona)
-                assertTrue("$caso $posicion", esquina.y >= video.y)
-                assertEquals("$caso $posicion", video.abajo - margen, esquina.y + altoBarra)
-            }
+            assertTrue(caso, medidas.lado >= 40.dp)
+            assertTrue(caso, medidas.anchoMaxPildora >= 120.dp)
+            // Solo se sale del video grande con los botones ya en su tamaño más chico.
+            assertTrue(caso, barraComoda <= video.ancho || medidas.lado == 40.dp)
+            assertTrue(caso, esquina.x >= 0 && esquina.x + barraMaxima <= zona)
+            assertTrue(caso, esquina.y >= video.y)
+            assertEquals(caso, video.abajo - margen, esquina.y + altoBarra)
+        }
+    }
+
+    /** Principal con 3 secundarios a 1080p y el chat mediano, como se midió en pantalla. */
+    private fun video1080pConChat(posicion: PosicionSecundarios): RectanguloMosaico =
+        calcularDisposicionMosaico(ZONA_1080P_CON_CHAT, 1048, 16, 3, posicion).principal
+
+    private fun medidas1080pConChat(posicion: PosicionSecundarios, densidad: Float): MedidasBarraMenu =
+        calcularMedidasBarraMenu(
+            anchoVideo = (video1080pConChat(posicion).ancho / densidad).dp,
+            anchoZona = (ZONA_1080P_CON_CHAT / densidad).dp,
+            cantidadBotones = BOTONES_PRINCIPAL,
+        )
+
+    @Test
+    fun enCompactoConSecundariosAUnLadoYChatLaBarraQuedaDentroDelVideo() {
+        val densidad = 2f * TamanoInterfaz.COMPACTO.factor
+        listOf(PosicionSecundarios.Derecha, PosicionSecundarios.Izquierda).forEach { posicion ->
+            val video = video1080pConChat(posicion)
+            val medidas = medidas1080pConChat(posicion, densidad)
+
+            assertEquals(934, video.ancho)
+            assertEquals(44.dp, medidas.lado)
+            assertTrue(anchoBarra(medidas, BOTONES_PRINCIPAL, PILDORA_COMODA).value * densidad <= video.ancho)
+        }
+    }
+
+    @Test
+    fun enGrandeConSecundariosAUnLadoYChatSeSaleLoMinimoSinCortarElTexto() {
+        val densidad = 2f * TamanoInterfaz.GRANDE.factor
+        listOf(PosicionSecundarios.Derecha, PosicionSecundarios.Izquierda).forEach { posicion ->
+            val medidas = medidas1080pConChat(posicion, densidad)
+            val sobra = anchoBarra(medidas, BOTONES_PRINCIPAL, 257.dp).value * densidad -
+                video1080pConChat(posicion).ancho
+
+            assertEquals(40.dp, medidas.lado)
+            assertTrue(medidas.anchoMaxPildora >= PILDORA_COMODA)
+            assertEquals(106f, sobra, 1f)
+        }
+    }
+
+    @Test
+    fun enCompactoConSecundariosAbajoOArribaNoSeAchicaNada() {
+        listOf(PosicionSecundarios.Abajo, PosicionSecundarios.Arriba).forEach { posicion ->
+            assertEquals(46.dp, medidas1080pConChat(posicion, 2f * TamanoInterfaz.COMPACTO.factor).lado)
         }
     }
 
     @Test
     fun conSitioDeSobraNoSeAchicaNada() {
-        assertEquals(46.dp, calcularMedidasBarraMenu(1_000.dp, 8).lado)
+        assertEquals(46.dp, calcularMedidasBarraMenu(1_000.dp, 1_000.dp, 8).lado)
     }
 
     @Test
     fun conPocoSitioSeAchicanHuecosYBotonesHasta40() {
-        val medidas = calcularMedidasBarraMenu(470.dp, 8)
+        val medidas = calcularMedidasBarraMenu(470.dp, 470.dp, 8)
 
         assertEquals(40.dp, medidas.lado)
         assertEquals(2.dp, medidas.hueco)
@@ -88,5 +141,10 @@ class BarraMenuMosaicoTest {
     fun conVariasElFocoDeLaTiraVaAAuto() {
         assertEquals(0, indiceFocoTira(-1))
         assertEquals(2, indiceFocoTira(2))
+    }
+
+    private companion object {
+        const val ZONA_1080P_CON_CHAT = 1_350
+        const val BOTONES_PRINCIPAL = 7
     }
 }

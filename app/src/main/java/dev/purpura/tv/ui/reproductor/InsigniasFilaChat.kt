@@ -141,7 +141,7 @@ internal fun resolverInsigniasFila(
 internal fun tieneCuerpoVisible(segmentos: List<Segmento>): Boolean =
     segmentos.any { segmento ->
         when (segmento) {
-            is Segmento.Emote, is Segmento.Bits -> true
+            is Segmento.Emote, is Segmento.Bits, is Segmento.Gif -> true
             is Segmento.Texto -> segmento.texto.isNotBlank()
         }
     }
@@ -202,6 +202,8 @@ internal fun AnnotatedString.Builder.agregarSegmentosAnotados(
     for (segmento in segmentos) {
         when (segmento) {
             is Segmento.Texto -> append(segmento.texto)
+            // El del mensaje se dibuja aparte, debajo; aquí solo llega si no tiene hueco propio
+            is Segmento.Gif -> append(segmento.descripcion)
             is Segmento.Emote -> {
                 val clave = "emote_${segmento.url}"
                 if (!inlineMap.containsKey(clave)) {

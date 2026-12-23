@@ -53,6 +53,8 @@ object ParserIrc {
 
     private const val PREFIJO_ACCION = "\u0001ACTION "
     private const val SUFIJO_CTCP = '\u0001'
+    private const val PARTES_ETIQUETA_GIF = 3
+    private val ID_GIF_VALIDO = Regex("[A-Za-z0-9]{1,64}")
 
     fun parsearLinea(lineaCruda: String): LineaIrc? {
         val linea = lineaCruda.trimEnd('\r', '\n')
@@ -212,6 +214,7 @@ object ParserIrc {
         tagEmotes: String?,
         buscarEmote: (String) -> Segmento.Emote? = { null },
         buscarBits: (String) -> Segmento.Bits? = { null },
+        tagGifs: String? = null,
     ): List<Segmento> {
         if (texto.isEmpty()) return emptyList()
 
@@ -226,24 +229,19 @@ object ParserIrc {
         }
         offsets[totalCodePoints] = texto.length
 
-        val rangosTwitch = parsearRangosTwitch(tagEmotes, totalCodePoints)
+        val rangoGif = parsearRangoGif(tagGifs, texto, offsets)
+        val rangos = (listOfNotNull(rangoGif) + parsearRangosTwitch(tagEmotes, totalCodePoints))
+            .sortedBy { it.inicioCp }
         val segmentos = mutableListOf<Segmento>()
 
         var cursorCp = 0
-        for (rango in rangosTwitch) {
+        for (rango in rangos) {
             if (rango.inicioCp < cursorCp) continue
             if (rango.inicioCp > cursorCp) {
                 val textoIntermedio = texto.substring(offsets[cursorCp], offsets[rango.inicioCp])
                 agregarSegmentosTerceros(textoIntermedio, buscarEmote, buscarBits, segmentos)
             }
-            val nombreEmote = texto.substring(offsets[rango.inicioCp], offsets[rango.finCp + 1])
-            segmentos.add(
-                Segmento.Emote(
-                    nombre = nombreEmote,
-                    url = urlEmoteTwitch(rango.id),
-                    origen = OrigenEmote.TWITCH,
-                ),
-            )
+            segmentos.add(rango.segmento(texto.substring(offsets[rango.inicioCp], offsets[rango.finCp + 1])))
             cursorCp = rango.finCp + 1
         }
 
@@ -294,6 +292,7 @@ object ParserIrc {
                 linea.tags["emotes"],
                 buscarEmote,
                 if (trajoBits) buscarBits else { _ -> null },
+                linea.tags["gifs"],
             ),
             esAccion = esAccion,
             login = login,
@@ -338,34 +337,61 @@ object ParserIrc {
         return mapa
     }
 
-    private data class RangoEmoteTwitch(
-        val id: String,
+    /** Trozo del mensaje, en puntos de código, que Twitch marca para cambiarlo por una imagen. */
+    private class RangoTwitch(
         val inicioCp: Int,
         val finCp: Int,
+        val segmento: (texto: String) -> Segmento,
     )
+
+    /**
+     * Etiqueta `gifs`: `inicio-fin|idGiphy|url`. No está documentada: ante cualquier cosa rara
+     * devuelve null y el mensaje se queda como texto. La URL no se usa: pesa mucho y rastrea.
+     */
+    private fun parsearRangoGif(tagGifs: String?, texto: String, offsets: IntArray): RangoTwitch? {
+        if (tagGifs.isNullOrBlank()) return null
+        val partes = tagGifs.split('|', limit = PARTES_ETIQUETA_GIF)
+        if (partes.size != PARTES_ETIQUETA_GIF) return null
+        val (posiciones, id) = partes
+        if (!ID_GIF_VALIDO.matches(id)) return null
+        val (inicio, fin) = parsearPosiciones(posiciones, totalCodePoints = offsets.size - 1) ?: return null
+
+        val marcado = texto.substring(offsets[inicio], offsets[fin + 1])
+        if (!marcado.startsWith('[') || !marcado.endsWith(']')) return null
+        val descripcion = marcado.removeSurrounding("[", "]").trim()
+        if (descripcion.isEmpty()) return null
+        return RangoTwitch(inicio, fin) { Segmento.Gif(id = id, descripcion = descripcion) }
+    }
+
+    /** `inicio-fin`, ambos incluidos; null si no es un rango o se sale del texto. */
+    private fun parsearPosiciones(rango: String, totalCodePoints: Int): Pair<Int, Int>? {
+        val sepGuion = rango.indexOf('-')
+        if (sepGuion <= 0) return null
+        val inicio = rango.substring(0, sepGuion).toIntOrNull() ?: return null
+        val fin = rango.substring(sepGuion + 1).toIntOrNull() ?: return null
+        return if (inicio >= 0 && fin >= inicio && fin < totalCodePoints) inicio to fin else null
+    }
 
     private fun parsearRangosTwitch(
         tagEmotes: String?,
         totalCodePoints: Int,
-    ): List<RangoEmoteTwitch> {
+    ): List<RangoTwitch> {
         if (tagEmotes.isNullOrBlank()) return emptyList()
-        val rangos = mutableListOf<RangoEmoteTwitch>()
+        val rangos = mutableListOf<RangoTwitch>()
         for (entrada in tagEmotes.split('/')) {
             val sepId = entrada.indexOf(':')
             if (sepId <= 0) continue
             val id = entrada.substring(0, sepId)
             val posiciones = entrada.substring(sepId + 1)
             for (rangoStr in posiciones.split(',')) {
-                val sepGuion = rangoStr.indexOf('-')
-                if (sepGuion <= 0) continue
-                val inicio = rangoStr.substring(0, sepGuion).toIntOrNull() ?: continue
-                val fin = rangoStr.substring(sepGuion + 1).toIntOrNull() ?: continue
-                if (inicio >= 0 && fin >= inicio && fin < totalCodePoints) {
-                    rangos.add(RangoEmoteTwitch(id = id, inicioCp = inicio, finCp = fin))
-                }
+                val (inicio, fin) = parsearPosiciones(rangoStr, totalCodePoints) ?: continue
+                rangos.add(
+                    RangoTwitch(inicio, fin) { nombre ->
+                        Segmento.Emote(nombre = nombre, url = urlEmoteTwitch(id), origen = OrigenEmote.TWITCH)
+                    },
+                )
             }
         }
-        rangos.sortBy { it.inicioCp }
         return rangos
     }
 

@@ -211,7 +211,7 @@ class MosaicoActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         iniciado = true
-        etiquetas.mostrarYReiniciar()
+        etiquetas.mostrarYReiniciar(menuAbierto = gestor.estado.value.hayMenuAbierto)
         if (gestor.estado.value.todosLosRecuadros.isEmpty()) {
             finish()
             return
@@ -899,6 +899,8 @@ class MosaicoActivity : ComponentActivity() {
         trabajoInicioPlayers = null
         trabajoAvisoDegradacion?.cancel()
         trabajoAvisoDegradacion = null
+        // Sin ese trabajo nadie quitaría el aviso al volver.
+        gestor.limpiarAvisoDegradacion()
         if (::reintentosRed.isInitialized) {
             reintentosRed.cancelarTodos()
         }

@@ -298,6 +298,13 @@ class ControladorEtiquetasMosaico(
         return !abierto
     }
 
+    /** Al entrar o volver: etiquetas a la vista y sin teclas a medias, según haya menú abierto o no. */
+    fun reanudar(menuAbiertoAhora: Boolean) {
+        menuAbierto = menuAbiertoAhora
+        teclasConsumidasParaDespertar.clear()
+        visibles = true
+    }
+
     fun ocultarPorInactividad(): Boolean {
         if (menuAbierto || !visibles) return false
         visibles = false

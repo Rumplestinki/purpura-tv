@@ -5,8 +5,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -36,6 +39,7 @@ open class ProveedorEmotes(
     }
 
     private val bloqueoCanal = Any()
+    private val mutexGlobales = Mutex()
 
     @Volatile
     private var idCanalActual: String? = null
@@ -71,14 +75,37 @@ open class ProveedorEmotes(
         data object FalloPasajero : ResultadoFuente
     }
 
-    open suspend fun cargarGlobales() = coroutineScope {
-        val tarea7Tv = async(dispatcherIo) { cargar7TvGlobal() }
-        val tareaBttv = async(dispatcherIo) { cargarBttvGlobal() }
-        val tareaFfz = async(dispatcherIo) { cargarFfzGlobal() }
+    /**
+     * Pide solo las listas globales que falten: sirven para todos los canales, así que cada una se
+     * baja una vez. Cada fuente se publica al llegar, sin esperar a las demás.
+     */
+    open suspend fun cargarGlobales(): ResultadoCargaEmotes = mutexGlobales.withLock {
+        coroutineScope {
+            val fallos = listOf(
+                async(dispatcherIo) {
+                    cargarGlobalSiFalta(globales7Tv, { cargar7TvGlobal() }) { globales7Tv = it }
+                },
+                async(dispatcherIo) {
+                    cargarGlobalSiFalta(globalesBttv, { cargarBttvGlobal() }) { globalesBttv = it }
+                },
+                async(dispatcherIo) {
+                    cargarGlobalSiFalta(globalesFfz, { cargarFfzGlobal() }) { globalesFfz = it }
+                },
+            ).awaitAll()
+            ResultadoCargaEmotes(huboFalloPasajero = fallos.any { it })
+        }
+    }
 
-        (tarea7Tv.await() as? ResultadoFuente.Cargado)?.let { globales7Tv = it.emotes }
-        (tareaBttv.await() as? ResultadoFuente.Cargado)?.let { globalesBttv = it.emotes }
-        (tareaFfz.await() as? ResultadoFuente.Cargado)?.let { globalesFfz = it.emotes }
+    /** Una lista vacía cuenta como pendiente. Devuelve `true` si hubo un fallo pasajero. */
+    private suspend fun cargarGlobalSiFalta(
+        actuales: Map<String, Segmento.Emote>,
+        descargar: suspend () -> ResultadoFuente,
+        guardar: (Map<String, Segmento.Emote>) -> Unit,
+    ): Boolean {
+        if (actuales.isNotEmpty()) return false
+        val resultado = descargar()
+        if (resultado is ResultadoFuente.Cargado) guardar(resultado.emotes)
+        return resultado is ResultadoFuente.FalloPasajero
     }
 
     open suspend fun cargarCanal(idCanal: String): ResultadoCargaEmotes {

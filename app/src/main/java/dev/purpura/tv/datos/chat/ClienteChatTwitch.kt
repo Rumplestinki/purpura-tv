@@ -60,15 +60,17 @@ class ClienteChatTwitch(
         insignias?.limpiarCanal()
         bits?.limpiarCanal()
 
-        launch(dispatcherIo) {
-            try {
-                emotes.cargarGlobales()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // El chat sigue funcionando aunque fallen los emotes globales
+        var trabajoEmotesGlobales: Job? = null
+
+        // Solo baja las fuentes que falten; el chat sigue funcionando aunque fallen
+        fun iniciarCargaEmotesGlobales() {
+            trabajoEmotesGlobales?.cancel()
+            trabajoEmotesGlobales = launch(dispatcherIo) {
+                cargarConReintentos { emotes.cargarGlobales().huboFalloPasajero }
             }
         }
+
+        iniciarCargaEmotesGlobales()
 
         if (insignias != null) {
             launch(dispatcherIo) {
@@ -270,6 +272,7 @@ class ClienteChatTwitch(
                                     )
                                 }
                                 if (yaSeConectoAntes) {
+                                    iniciarCargaEmotesGlobales()
                                     if (roomPendiente != null) {
                                         iniciarCargaInsigniasCanal(roomPendiente)
                                         iniciarCargaBitsCanal(roomPendiente)

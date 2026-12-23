@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,42 @@ import androidx.tv.material3.Text
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
+
+/** Desde dónde se dibuja la fila: primera tarjeta visible y píxeles que lleva desplazada. */
+internal data class PosicionFila(val indice: Int, val desplazamiento: Int)
+
+/** Tarjeta con el foco y a cuántos píxeles del inicio de la fila está; `margenMaximo` la deja entera a la vista. */
+internal data class TarjetaEnFila(val login: String, val margen: Int, val margenMaximo: Int)
+
+/**
+ * Posición de la fila cuando cambian los directos o su orden. `LazyRow` seguiría a la tarjeta que
+ * estaba primera, vaya donde vaya: la fila saltaría con ella o escondería las que la adelantan.
+ *
+ * - Con el foco en la fila, la tarjeta enfocada se queda en el mismo punto de la pantalla.
+ * - Sin foco, o si esa tarjeta ya no está, la fila no se mueve.
+ */
+internal fun posicionTrasCambio(
+    logins: List<String>,
+    actual: PosicionFila,
+    enfocada: TarjetaEnFila?,
+): PosicionFila {
+    val indiceEnfocada = enfocada?.let { logins.indexOf(it.login) } ?: -1
+    if (enfocada != null && indiceEnfocada >= 0) {
+        val margen = enfocada.margen.coerceIn(0, enfocada.margenMaximo.coerceAtLeast(0))
+        return PosicionFila(indiceEnfocada, -margen)
+    }
+    return actual.copy(indice = actual.indice.coerceIn(0, logins.lastIndex.coerceAtLeast(0)))
+}
+
+private fun LazyListState.tarjetaVisible(login: String): TarjetaEnFila? {
+    val info = layoutInfo
+    val tarjeta = info.visibleItemsInfo.firstOrNull { it.key == login } ?: return null
+    return TarjetaEnFila(
+        login = login,
+        margen = tarjeta.offset,
+        margenMaximo = info.viewportEndOffset - info.afterContentPadding - tarjeta.size,
+    )
+}
 
 @Composable
 fun FilaDirectos(
@@ -60,6 +97,24 @@ fun FilaDirectos(
     )
     var ultimoLoginEnfocado by remember {
         mutableStateOf(ultimoLoginInicial ?: directos.first().login)
+    }
+    // Sin estado observable: solo se consultan al llegar una lista nueva.
+    val filaConFoco = remember { booleanArrayOf(false) }
+    val clavesAnteriores = remember { arrayOf(clavesDirectos) }
+    SideEffect {
+        if (clavesAnteriores[0] == clavesDirectos) return@SideEffect
+        clavesAnteriores[0] = clavesDirectos
+        val enfocada = if (filaConFoco[0]) listState.tarjetaVisible(ultimoLoginEnfocado) else null
+        val posicion = posicionTrasCambio(
+            logins = clavesDirectos,
+            actual = PosicionFila(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset),
+            enfocada = enfocada,
+        )
+        listState.requestScrollToItem(posicion.indice, posicion.desplazamiento)
+        val indiceEnfocada = enfocada?.let { clavesDirectos.indexOf(it.login) } ?: -1
+        if (enfocada != null && indiceEnfocada >= 0) {
+            restaurador?.recordar(idFilaFoco, enfocada.login, indiceEnfocada)
+        }
     }
 
     Column(
@@ -97,6 +152,7 @@ fun FilaDirectos(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { filaConFoco[0] = it.hasFocus }
                 .focusProperties {
                     onEnter = {
                         val destino = ultimoLoginEnfocado.let { focosTarjetas[it] }

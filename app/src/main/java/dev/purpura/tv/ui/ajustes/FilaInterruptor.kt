@@ -76,7 +76,7 @@ internal fun FilaInterruptor(
             .semantics(mergeDescendants = true) {
                 role = Role.Switch
                 toggleableState = ToggleableState(activado)
-                contentDescription = titulo
+                contentDescription = "$titulo. $descripcion"
                 stateDescription = estadoTexto
             },
         shape = ClickableSurfaceDefaults.shape(shape = forma),

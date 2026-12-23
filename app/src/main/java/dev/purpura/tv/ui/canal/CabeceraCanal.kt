@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +67,7 @@ internal fun CabeceraCanal(
     val iniciales = remember(perfil.nombreVisible) { obtenerInicialesCanalPerfil(perfil.nombreVisible) }
 
     val textoSeguidores = perfil.seguidores?.let { cantidad ->
-        stringResource(R.string.canal_seguidores, formatearEspectadores(cantidad))
+        pluralStringResource(R.plurals.canal_seguidores, cantidad.coerceAtLeast(0), formatearEspectadores(cantidad))
     }
     val subtituloInfo = listOfNotNull(
         textoSeguidores,
@@ -174,8 +175,9 @@ internal fun CabeceraCanal(
                         )
                         if (perfil.espectadores > 0) {
                             Text(
-                                text = stringResource(
-                                    R.string.canal_espectadores,
+                                text = pluralStringResource(
+                                    R.plurals.canal_espectadores,
+                                    perfil.espectadores,
                                     formatearEspectadores(perfil.espectadores),
                                 ),
                                 color = TextoSecundario,

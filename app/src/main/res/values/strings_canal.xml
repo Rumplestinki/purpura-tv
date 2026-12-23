@@ -3,8 +3,14 @@
     <string name="canal_cargando">Cargando canal…</string>
     <string name="canal_cargando_mas">Cargando más…</string>
     <string name="canal_ver_directo">Ver directo</string>
-    <string name="canal_seguidores">%1$s seguidores</string>
-    <string name="canal_espectadores">%1$s espectadores</string>
+    <plurals name="canal_seguidores">
+        <item quantity="one">%1$s seguidor</item>
+        <item quantity="other">%1$s seguidores</item>
+    </plurals>
+    <plurals name="canal_espectadores">
+        <item quantity="one">%1$s espectador</item>
+        <item quantity="other">%1$s espectadores</item>
+    </plurals>
     <string name="canal_pestana_videos">Videos</string>
     <string name="canal_pestana_clips">Clips</string>
     <string name="canal_pestana_acerca">Acerca de</string>
@@ -13,7 +19,10 @@
     <string name="canal_sin_descripcion">Este canal no tiene descripción</string>
     <string name="canal_creado_el">En Twitch desde %1$s</string>
     <string name="canal_acerca_titulo">Acerca de %1$s</string>
-    <string name="canal_vistas">%1$s vistas</string>
+    <plurals name="canal_vistas">
+        <item quantity="one">%1$s vista</item>
+        <item quantity="other">%1$s vistas</item>
+    </plurals>
     <string name="canal_clip_creador">por %1$s</string>
     <string name="canal_vod_en_curso">En curso</string>
     <string name="canal_reintentar">Reintentar</string>

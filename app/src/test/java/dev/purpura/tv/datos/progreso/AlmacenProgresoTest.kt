@@ -132,6 +132,21 @@ class AlmacenProgresoTest {
     }
 
     @Test
+    fun `un directo de 10 horas no se olvida hasta que quedan menos de 5 minutos`() {
+        val almacen = AlmacenProgreso(PersistenciaEnMemoria())
+        val minuto = 60_000L
+        val duracion = 600L * minuto
+
+        listOf(29L, 5L).forEach { restante ->
+            almacen.guardar(progreso("largo", posicionMs = duracion - restante * minuto, duracionMs = duracion))
+            assertEquals(listOf("largo"), almacen.progresos.value.map { it.idVod })
+        }
+
+        almacen.guardar(progreso("largo", posicionMs = duracion - 2L * minuto, duracionMs = duracion))
+        assertTrue(almacen.progresos.value.isEmpty())
+    }
+
+    @Test
     fun `duracion desconocida cero o negativa no se guarda`() {
         val persistencia = PersistenciaEnMemoria()
         val almacen = AlmacenProgreso(persistencia)

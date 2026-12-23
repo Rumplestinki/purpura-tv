@@ -43,22 +43,22 @@ class ColoresTest {
     }
 
     @Test
-    fun textoSobreCadaAcentoCumpleContrasteWcagMinimo3() {
+    fun textoSobreCadaAcentoCumpleContrasteWcagMinimo4y5() {
         AcentoApp.entries.forEach { acento ->
             val paleta = calcularPaletaApariencia(acento = acento, fondoNegroOled = true)
             val contraste = contrasteWcag(paleta.textoSobreAcento, paleta.acento)
             assertTrue(
                 "Contraste insuficiente para ${acento.name}: $contraste",
-                contraste >= 3.0,
+                contraste >= 4.5,
             )
         }
 
         assertEquals(Color.White, elegirTextoSobreAcento(AcentoApp.VIOLETA.color))
-        assertEquals(Color.White, elegirTextoSobreAcento(AcentoApp.AZUL.color))
+        assertEquals(Color.Black, elegirTextoSobreAcento(AcentoApp.AZUL.color))
         assertEquals(Color.Black, elegirTextoSobreAcento(AcentoApp.TURQUESA.color))
         assertEquals(Color.Black, elegirTextoSobreAcento(AcentoApp.VERDE.color))
         assertEquals(Color.Black, elegirTextoSobreAcento(AcentoApp.NARANJA.color))
-        assertEquals(Color.White, elegirTextoSobreAcento(AcentoApp.ROSA.color))
+        assertEquals(Color.Black, elegirTextoSobreAcento(AcentoApp.ROSA.color))
     }
 
     @Test

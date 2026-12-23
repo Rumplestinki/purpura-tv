@@ -11,6 +11,9 @@
     <string name="siguiendo_en_vivo_ahora">En vivo ahora</string>
     <string name="siguiendo_recomendados">Recomendados</string>
     <string name="siguiendo_vacio">No sigues a nadie en vivo</string>
-    <string name="tarjeta_directo_descripcion">%1$s, en vivo, %2$s espectadores, %3$s, %4$s</string>
+    <plurals name="tarjeta_directo_descripcion">
+        <item quantity="one">%1$s, en vivo, %2$s espectador, %3$s, %4$s</item>
+        <item quantity="other">%1$s, en vivo, %2$s espectadores, %3$s, %4$s</item>
+    </plurals>
     <string name="mosaico_agregar_ya_en_mosaico">Ese canal ya está en el mosaico</string>
 </resources>

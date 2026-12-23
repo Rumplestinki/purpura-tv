@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,13 +47,17 @@ private val FondoTarjetaVideo = Color(0xFF0A0A0D)
 private val FondoDuracion = Color(0xCC000000)
 
 @Composable
+private fun textoVistas(vistas: Int): String =
+    pluralStringResource(R.plurals.canal_vistas, vistas.coerceAtLeast(0), formatearEspectadores(vistas))
+
+@Composable
 fun TarjetaVod(
     vod: Vod,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val fecha = remember(vod.fecha) { formatearFechaCortaCanal(vod.fecha) }
-    val vistasTexto = stringResource(R.string.canal_vistas, formatearEspectadores(vod.vistas))
+    val vistasTexto = textoVistas(vod.vistas)
     val meta = remember(vistasTexto, fecha) {
         if (fecha.isNotBlank()) "$vistasTexto · $fecha" else vistasTexto
     }
@@ -83,7 +88,7 @@ fun TarjetaClip(
         }
     }
     val fecha = remember(clip.fecha) { formatearFechaCortaCanal(clip.fecha) }
-    val vistasTexto = stringResource(R.string.canal_vistas, formatearEspectadores(clip.vistas))
+    val vistasTexto = textoVistas(clip.vistas)
     val creadorTexto = if (clip.creador.isNotBlank()) {
         stringResource(R.string.canal_clip_creador, clip.creador)
     } else {

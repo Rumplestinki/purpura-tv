@@ -24,6 +24,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -84,6 +86,8 @@ fun DialogoConfirmacion(
         Column(
             modifier = Modifier
                 .widthIn(min = 260.dp, max = anchoMaximo)
+                // Al abrirse, el lector de pantalla dice la pregunta y no solo el botón enfocado.
+                .semantics { paneTitle = listOfNotNull(titulo, mensaje).joinToString(" ") }
                 .background(MaterialTheme.colorScheme.surfaceVariant, formaPanel)
                 .border(
                     BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),

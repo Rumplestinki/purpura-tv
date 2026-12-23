@@ -68,6 +68,7 @@ enum class EstadoPantallaInicio {
     BIENVENIDA,
     VACIO_CON_SESION,
     SIN_CONEXION,
+    ERROR,
     CONTENIDO,
 }
 
@@ -82,10 +83,10 @@ fun resolverEstadoPantallaInicio(
     if (estadoDirectos is EstadoSiguiendo.Cargando) return EstadoPantallaInicio.CARGANDO
     if (estadoSesion != null) {
         return when (estadoSesion) {
-            is EstadoSesion.Conectado -> if (estadoDirectos is EstadoSiguiendo.SesionCaducada) {
-                EstadoPantallaInicio.BIENVENIDA
-            } else {
-                EstadoPantallaInicio.VACIO_CON_SESION
+            is EstadoSesion.Conectado -> when (estadoDirectos) {
+                is EstadoSiguiendo.SesionCaducada -> EstadoPantallaInicio.BIENVENIDA
+                is EstadoSiguiendo.Error -> EstadoPantallaInicio.ERROR
+                else -> EstadoPantallaInicio.VACIO_CON_SESION
             }
 
             EstadoSesion.Restaurando -> EstadoPantallaInicio.CARGANDO
@@ -103,9 +104,8 @@ fun resolverEstadoPantallaInicio(
         EstadoSiguiendo.SesionCaducada,
         -> EstadoPantallaInicio.BIENVENIDA
 
-        is EstadoSiguiendo.Listo,
-        is EstadoSiguiendo.Error,
-        -> EstadoPantallaInicio.VACIO_CON_SESION
+        is EstadoSiguiendo.Error -> EstadoPantallaInicio.ERROR
+        is EstadoSiguiendo.Listo -> EstadoPantallaInicio.VACIO_CON_SESION
     }
 }
 
@@ -285,14 +285,15 @@ internal fun EstadoVacioInicio(
 }
 
 @Composable
-internal fun EstadoSinConexionInicio(
+internal fun EstadoReintentarInicio(
+    mensaje: String,
     focoBoton: FocusRequester,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EstadoConAccion(
         iconoRes = R.drawable.ic_estado_aviso,
-        titulo = stringResource(R.string.sin_conexion_mensaje),
+        titulo = mensaje,
         textoBoton = stringResource(R.string.sesion_reintentar),
         focoBoton = focoBoton,
         onClickBoton = onReintentar,

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -104,8 +105,9 @@ fun TarjetaDirecto(
         onMantenerOk = onMantenerOk,
     )
     val etiquetaPaginaCanal = stringResource(R.string.canal_accion_ver_pagina)
-    val descripcion = stringResource(
-        R.string.tarjeta_directo_descripcion,
+    val descripcion = pluralStringResource(
+        R.plurals.tarjeta_directo_descripcion,
+        directo.espectadores.coerceAtLeast(0),
         directo.nombreVisible,
         espectadoresTexto,
         directo.titulo,

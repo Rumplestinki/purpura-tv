@@ -56,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -95,7 +97,8 @@ fun PantallaExplorar(
     val estado by viewModel.estado.collectAsState()
     val idCategoriaParaRestaurarFoco by viewModel.idCategoriaParaRestaurarFoco.collectAsState()
 
-    LaunchedEffect(viewModel) {
+    // También llega al entrar en la pantalla, no solo al volver a la app.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.alAbrirPantalla()
     }
 
@@ -108,6 +111,7 @@ fun PantallaExplorar(
         idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
         onFocoRestaurado = viewModel::consumirRestauracionFoco,
         onClickCategoria = onClickCategoria,
+        onEnfocarCategoria = viewModel::alEnfocarCategoria,
         onCargarMas = viewModel::cargarMasCategorias,
         onIrAAjustes = onIrAAjustes,
         onReintentar = viewModel::reintentarCategorias,
@@ -124,6 +128,7 @@ fun PantallaExplorar(
     idCategoriaParaRestaurarFoco: String? = null,
     onFocoRestaurado: () -> Unit = {},
     onClickCategoria: (Categoria) -> Unit = {},
+    onEnfocarCategoria: (Categoria) -> Unit = {},
     onCargarMas: () -> Unit = {},
     onIrAAjustes: () -> Unit = {},
     onReintentar: () -> Unit = {},
@@ -211,6 +216,7 @@ fun PantallaExplorar(
                 idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
                 onFocoRestaurado = onFocoRestaurado,
                 onClickCategoria = onClickCategoria,
+                onEnfocarCategoria = onEnfocarCategoria,
                 onCargarMas = onCargarMas,
                 modifier = modifier,
             )
@@ -227,6 +233,7 @@ private fun ContenidoExplorar(
     idCategoriaParaRestaurarFoco: String?,
     onFocoRestaurado: () -> Unit,
     onClickCategoria: (Categoria) -> Unit,
+    onEnfocarCategoria: (Categoria) -> Unit,
     onCargarMas: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -265,6 +272,8 @@ private fun ContenidoExplorar(
         claves = clavesCategorias,
         foco = { id -> focosActivos[id] },
     )
+
+    ConservarPosicionAlReordenar(gridState, clavesCategorias)
 
     val focoEnMenuAlRestaurar = remember(idCategoriaParaRestaurarFoco) {
         Snapshot.withoutReadObservation { focoEnMenu() }
@@ -357,6 +366,7 @@ private fun ContenidoExplorar(
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
                             algunaTarjetaConFoco = true
+                            onEnfocarCategoria(categoria)
                             restaurador?.recordar(FILA_CATEGORIAS, categoria.id, indice)
                             val umbralUltimaFila = (estado.categorias.size - columnas).coerceAtLeast(0)
                             if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {

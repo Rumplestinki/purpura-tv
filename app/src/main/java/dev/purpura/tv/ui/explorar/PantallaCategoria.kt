@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
@@ -65,6 +68,10 @@ fun PantallaCategoria(
 ) {
     val estado by viewModel.estadoCategoria.collectAsState()
 
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.alAbrirCategoria()
+    }
+
     PantallaCategoria(
         categoria = categoria,
         estado = estado,
@@ -73,6 +80,7 @@ fun PantallaCategoria(
         focoEnMenu = focoEnMenu,
         onClickDirecto = onClickDirecto,
         onMantenerDirecto = onMantenerDirecto,
+        onEnfocarDirecto = viewModel::alEnfocarDirecto,
         onCargarMas = viewModel::cargarMasDirectosCategoria,
         onIrAAjustes = onIrAAjustes,
         onReintentar = viewModel::reintentarCategoria,
@@ -88,6 +96,7 @@ fun PantallaCategoria(
     focoEnMenu: () -> Boolean = { false },
     onClickDirecto: (Directo) -> Unit = {},
     onMantenerDirecto: ((Directo) -> Unit)? = null,
+    onEnfocarDirecto: (Directo) -> Unit = {},
     onCargarMas: () -> Unit = {},
     onIrAAjustes: () -> Unit = {},
     onReintentar: () -> Unit = {},
@@ -223,6 +232,7 @@ fun PantallaCategoria(
                         focoInicial = focoInicial,
                         onClickDirecto = onClickDirecto,
                         onMantenerDirecto = onMantenerDirecto,
+                        onEnfocarDirecto = onEnfocarDirecto,
                         onCargarMas = onCargarMas,
                     )
                 }
@@ -237,6 +247,7 @@ private fun ContenidoDirectosCategoria(
     focoInicial: FocusRequester,
     onClickDirecto: (Directo) -> Unit,
     onMantenerDirecto: ((Directo) -> Unit)?,
+    onEnfocarDirecto: (Directo) -> Unit,
     onCargarMas: () -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
@@ -273,6 +284,9 @@ private fun ContenidoDirectosCategoria(
         foco = { login -> focosTarjetas[login] },
     )
 
+    val gridState = rememberLazyGridState()
+    ConservarPosicionAlReordenar(gridState, clavesDirectos)
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val anchoInteriorDp = (maxWidth.value - dimensiones.margenHorizontal.value * 2f)
             .coerceAtLeast(0f)
@@ -286,6 +300,7 @@ private fun ContenidoDirectosCategoria(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columnas),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = dimensiones.margenHorizontal,
@@ -316,6 +331,7 @@ private fun ContenidoDirectosCategoria(
                     contentAlignment = Alignment.TopStart,
                     modifier = Modifier.onFocusChanged { estadoFoco ->
                         if (estadoFoco.hasFocus) {
+                            onEnfocarDirecto(directo)
                             restaurador?.recordar(FILA_DIRECTOS_CATEGORIA, directo.login, indice)
                             val umbralUltimaFila = (estado.directos.size - columnas).coerceAtLeast(0)
                             if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -64,6 +65,7 @@ fun PantallaAjustes(
     gestorSesion: GestorSesion,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
 ) {
     val estado by gestorSesion.estado.collectAsState()
     val contexto = LocalContext.current
@@ -112,6 +114,7 @@ fun PantallaAjustes(
             menosRetraso = nuevo
         },
         focoInicial = focoInicial,
+        focoEnMenu = focoEnMenu,
         modifier = modifier,
     )
 }
@@ -138,6 +141,7 @@ fun ContenidoAjustes(
     acercaDe: EstadoAcercaDe = EstadoAcercaDe(),
     accionesAcercaDe: AccionesAcercaDe = AccionesAcercaDe(),
     focoInicial: FocusRequester = remember { FocusRequester() },
+    focoEnMenu: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val onCerrarSesionActual by rememberUpdatedState(onCerrarSesion)
@@ -175,31 +179,47 @@ fun ContenidoAjustes(
     val cuentaListaActual by rememberUpdatedState(cuentaColocadaEn == estado::class)
     val estadoActual by rememberUpdatedState(estado)
     val hayActualizacionActual by rememberUpdatedState(acercaDe.busqueda is BusquedaActualizacion.Disponible)
-    var focoCuentaPendiente by remember { mutableStateOf(false) }
+    var focoPendiente by remember { mutableStateOf(false) }
 
-    LaunchedEffect(focoCuentaPendiente, cuentaColocadaEn, estado::class) {
-        if (focoCuentaPendiente && cuentaColocadaEn == estado::class) {
-            focoCuentaPendiente = false
-            runCatching { focoCuenta.requestFocus() }
+    LaunchedEffect(focoPendiente, cuentaColocadaEn, estado::class) {
+        if (focoPendiente && cuentaColocadaEn == estado::class) {
+            focoPendiente = false
+            // Si mientras tanto se conectó, toca el color elegido y no «Cerrar sesión».
+            pedirFoco(focoPorDefectoActual)
         }
     }
 
+    // Se mira al componer: después, el botón que tenía el foco ya ha desaparecido.
+    val focoEnMenuAlCambiar = remember(estado::class) {
+        Snapshot.withoutReadObservation { focoEnMenu() }
+    }
+    val focoEnCuentaAlCambiar = remember(estado::class) {
+        Snapshot.withoutReadObservation { ultimoFoco == null || ultimoFoco == FocoAjustes.CUENTA }
+    }
     LaunchedEffect(estado::class) {
         if (estado !is EstadoSesion.Conectado) {
             controladorCierre.cancelar()
         }
-        val cambioDeEstado = estadoAnterior != estado::class
         val estadoPrevio = estadoAnterior
         estadoAnterior = estado::class
-        if (cambioDeEstado) {
+        if (estadoPrevio == estado::class) {
+            // Al entrar en Ajustes: lo ha pedido la persona desde el menú.
+            pedirFoco(focoInicial)
+            return@LaunchedEffect
+        }
+        if (focoEnCuentaAlCambiar) {
             ultimoFoco = null
         }
-        if (cambioDeEstado && debeEnfocarColorAlConectar(estadoPrevio, estado)) {
+        when (decidirFocoAlCambiarSesion(estadoPrevio, estado, focoEnMenuAlCambiar, focoEnCuentaAlCambiar)) {
+            FocoTrasCambioSesion.NINGUNO -> Unit
             // El foco del grupo ya está dentro (en el botón que desaparece): no basta pedírselo al grupo.
-            runCatching { focoColorElegidoActual.requestFocus() }
-        } else {
-            runCatching { focoInicial.requestFocus() }
-            if (cambioDeEstado && estado !is EstadoSesion.Conectado) focoCuentaPendiente = true
+            FocoTrasCambioSesion.COLOR_ELEGIDO -> {
+                if (!pedirFoco(focoColorElegidoActual)) focoPendiente = true
+            }
+            FocoTrasCambioSesion.CUENTA -> {
+                pedirFoco(focoInicial)
+                focoPendiente = true
+            }
         }
     }
 
@@ -208,7 +228,7 @@ fun ContenidoAjustes(
             dialogoEstuvoAbierto = true
         } else if (dialogoEstuvoAbierto) {
             dialogoEstuvoAbierto = false
-            runCatching { focoCuenta.requestFocus() }
+            pedirFoco(focoCuenta)
         }
     }
 
@@ -299,10 +319,12 @@ fun ContenidoAjustes(
                         }
                         if (destino === focoCuenta && !cuentaListaActual) {
                             // Aún sin colocar: se enfoca al colocarse, sin dejar que caiga en otro elemento.
-                            focoCuentaPendiente = true
+                            focoPendiente = true
                             cancelFocusChange()
-                        } else if (runCatching { destino.requestFocus() }.isFailure) {
-                            runCatching { focoPorDefectoActual.requestFocus() }
+                        } else if (!pedirFoco(destino) && !pedirFoco(focoPorDefectoActual)) {
+                            // Si nadie lo acepta, Compose elegiría el primer botón: «Cerrar sesión».
+                            focoPendiente = true
+                            cancelFocusChange()
                         }
                     }
                 }
@@ -441,6 +463,26 @@ fun ContenidoAjustes(
 /** Al quedar conectado el foco va al color elegido, como al entrar en Ajustes con sesión. */
 internal fun debeEnfocarColorAlConectar(anterior: KClass<out EstadoSesion>, actual: EstadoSesion): Boolean =
     actual is EstadoSesion.Conectado && anterior != EstadoSesion.Conectado::class
+
+internal enum class FocoTrasCambioSesion { NINGUNO, COLOR_ELEGIDO, CUENTA }
+
+/**
+ * Cuando la sesión cambia sola, el foco solo se mueve si estaba en la sección Cuenta, cuyo botón
+ * desaparece. En el menú, en el diálogo de salir o en otro ajuste, se queda donde está.
+ */
+internal fun decidirFocoAlCambiarSesion(
+    anterior: KClass<out EstadoSesion>,
+    actual: EstadoSesion,
+    focoEnMenu: Boolean,
+    focoEnCuenta: Boolean,
+): FocoTrasCambioSesion = when {
+    anterior == actual::class || focoEnMenu || !focoEnCuenta -> FocoTrasCambioSesion.NINGUNO
+    debeEnfocarColorAlConectar(anterior, actual) -> FocoTrasCambioSesion.COLOR_ELEGIDO
+    else -> FocoTrasCambioSesion.CUENTA
+}
+
+private fun pedirFoco(foco: FocusRequester): Boolean =
+    runCatching { foco.requestFocus() }.getOrDefault(false)
 
 private enum class FocoAjustes {
     CUENTA,

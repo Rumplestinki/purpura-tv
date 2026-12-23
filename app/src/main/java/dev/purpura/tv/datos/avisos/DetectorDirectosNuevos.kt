@@ -51,11 +51,7 @@ class DetectorDirectosNuevos(
             }
         }
 
-        val principal = nuevosPorLogin.values.maxByOrNull { it.espectadores } ?: return null
-        return AvisoDirecto(
-            directo = principal,
-            otros = nuevosPorLogin.size - 1,
-        )
+        return crearAvisoDirecto(nuevosPorLogin.values)
     }
 
     internal fun canalesRecordados(): Int = ultimaVezVistoMs.size

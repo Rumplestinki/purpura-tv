@@ -16,11 +16,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * Recoge los avisos mientras la pantalla está a la vista y decide con [decidirAviso] cuál se ve.
+ *
+ * @param canalesEnPantalla canales que ya se están viendo: nunca se anuncian.
+ * @param panelAbierto con un panel abierto el aviso se guarda; la pantalla llama a
+ * [alCambiarPanel] al abrirlo y al cerrarlo.
+ */
 class AnfitrionAvisos(
     private val avisos: Flow<AvisoDirecto>,
-    private val puedeMostrar: (AvisoDirecto) -> Boolean,
-    private val onAbrir: (Directo) -> Unit,
     private val alcance: CoroutineScope,
+    private val onAbrir: (Directo) -> Unit = {},
+    private val canalesEnPantalla: () -> Collection<String> = { emptyList() },
+    private val panelAbierto: () -> Boolean = { false },
     private val ahoraMs: () -> Long = { SystemClock.uptimeMillis() },
     private val duracionVisibleMs: Long = DURACION_VISIBLE_MS,
     private val umbralPulsacionLargaMs: Long = ControlOkAviso.UMBRAL_PULSACION_LARGA_MS,
@@ -37,6 +45,7 @@ class AnfitrionAvisos(
     private var trabajoOcultar: Job? = null
     private var trabajoPulsacionLarga: Job? = null
     private var reenviarDownRetenido: (() -> Unit)? = null
+    private var pendientes: List<DirectoPendiente> = emptyList()
 
     override fun onStart(owner: LifecycleOwner) {
         alIniciar()
@@ -49,17 +58,24 @@ class AnfitrionAvisos(
     fun alIniciar() {
         if (trabajoAvisos?.isActive == true) return
         trabajoAvisos = alcance.launch {
-            avisos.collect { aviso ->
-                if (!puedeMostrar(aviso)) return@collect
-                mostrarAviso(aviso)
-            }
+            avisos.collect { aviso -> decidirYMostrar(aviso.directos) }
         }
     }
 
     fun alDetener() {
         trabajoAvisos?.cancel()
         trabajoAvisos = null
+        pendientes = emptyList()
         ocultar()
+    }
+
+    /** Al abrir un panel se quita la tarjeta; al cerrarlo sale lo que llegó mientras tanto. */
+    fun alCambiarPanel() {
+        if (panelAbierto()) {
+            ocultar()
+        } else if (pendientes.isNotEmpty()) {
+            decidirYMostrar(nuevos = emptyList())
+        }
     }
 
     fun ocultar() {
@@ -135,6 +151,18 @@ class AnfitrionAvisos(
                 true
             }
         }
+    }
+
+    private fun decidirYMostrar(nuevos: List<Directo>) {
+        val decision = decidirAviso(
+            pendientes = pendientes,
+            nuevos = nuevos,
+            canalesEnPantalla = canalesEnPantalla(),
+            panelAbierto = panelAbierto(),
+            ahoraMs = ahoraMs(),
+        )
+        pendientes = decision.pendientes
+        decision.mostrar?.let(::mostrarAviso)
     }
 
     private fun mostrarAviso(aviso: AvisoDirecto) {

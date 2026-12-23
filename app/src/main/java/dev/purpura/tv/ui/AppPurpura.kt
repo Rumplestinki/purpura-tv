@@ -97,6 +97,9 @@ internal val SaverDestino: Saver<Destino, String> = Saver(
 internal fun debePedirFocoContenido(destino: Destino, contenidoTieneFoco: Boolean): Boolean =
     destino != Destino.Ajustes || !contenidoTieneFoco
 
+/** El punto del menú es un aviso: con los avisos apagados no sale, aunque haya versión nueva. */
+internal fun mostrarPuntoActualizacion(hayVersion: Boolean, avisar: Boolean): Boolean = hayVersion && avisar
+
 @Composable
 fun AppPurpura(
     modifier: Modifier = Modifier,
@@ -110,7 +113,8 @@ fun AppPurpura(
         ),
     )
     val versionDisponible by app.buscadorActualizaciones.disponible.collectAsState()
-    val hayActualizacion = versionDisponible != null
+    val avisarVersiones by app.almacenActualizacion.avisar.collectAsState()
+    val hayActualizacion = mostrarPuntoActualizacion(versionDisponible != null, avisarVersiones)
     // Sobrevive a que Android recree la pantalla o cierre el proceso en segundo plano.
     var destinoActual by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf(Destino.Inicio) }
     val estadoNavegacion = remember { EstadoNavegacion(destinoActual) }

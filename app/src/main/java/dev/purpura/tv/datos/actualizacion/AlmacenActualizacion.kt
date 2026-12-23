@@ -22,10 +22,16 @@ class AlmacenActualizacion internal constructor(
     /** Versión nueva recordada; `null` si no hay o si la instalada ya es igual o mayor. */
     val disponible: StateFlow<VersionDisponible?> = _disponible.asStateFlow()
 
-    fun avisarActivado(): Boolean = preferencias.getBoolean(CLAVE_AVISAR, true)
+    private val _avisar = MutableStateFlow(preferencias.getBoolean(CLAVE_AVISAR, true))
+
+    /** Si la persona quiere que se le avise de versiones nuevas. */
+    val avisar: StateFlow<Boolean> = _avisar.asStateFlow()
+
+    fun avisarActivado(): Boolean = _avisar.value
 
     fun guardarAvisar(activado: Boolean) {
         preferencias.edit().putBoolean(CLAVE_AVISAR, activado).apply()
+        _avisar.value = activado
     }
 
     fun ultimaComprobacionMs(): Long = preferencias.getLong(CLAVE_ULTIMA_COMPROBACION, 0L)

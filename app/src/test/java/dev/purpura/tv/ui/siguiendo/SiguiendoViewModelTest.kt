@@ -212,6 +212,30 @@ class SiguiendoViewModelTest {
         assertEquals(lista, viewModel.estado.value)
     }
 
+    @Test
+    fun unaRecargaAMediasNoQuitaCanalesDeUnaListaCompleta() = runTest(testDispatcher) {
+        val completa = EstadoSiguiendo.Listo(
+            enVivo = listOf(directo("canal_1", 20), directo("canal_2", 10)),
+            recomendados = emptyList(),
+        )
+        val aMedias = completa.copy(enVivo = completa.enVivo.take(1), completo = false)
+        val respuestas = ArrayDeque(listOf(aMedias, completa, aMedias))
+        val viewModel = SiguiendoViewModel(
+            estadoSesion = MutableStateFlow(EstadoSesion.Conectado(login = "usuario", userId = "77")),
+            cargarDirectos = { respuestas.removeFirst() },
+        )
+        runCurrent()
+        assertEquals(aMedias, viewModel.estado.value)
+
+        viewModel.alAbrirPantalla()
+        runCurrent()
+        assertEquals(completa, viewModel.estado.value)
+
+        viewModel.alAbrirPantalla()
+        runCurrent()
+        assertEquals(completa, viewModel.estado.value)
+    }
+
     private fun directo(login: String, espectadores: Int) = Directo(
         login = login,
         nombreVisible = login,

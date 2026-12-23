@@ -420,6 +420,22 @@ class RepositorioDirectosTest {
         val resultado = repo.cargar() as EstadoSiguiendo.Listo
 
         assertEquals(listOf("canal1"), resultado.enVivo.map { it.login })
+        assertFalse(resultado.completo)
+        // Sin publicar: una lista a medias haría avisar después de directos que ya estaban.
+        assertNull(repo.ultimosSeguidos.value)
+    }
+
+    @Test
+    fun conTodasLasPaginasLaListaEsCompletaYSePublica() = runTest {
+        val repo = repoPaginado(
+            paginas = { cursor -> if (cursor == null) pagina(1, "c2") else pagina(2, null) },
+            cursoresPedidos = mutableListOf(),
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertTrue(resultado.completo)
+        assertEquals(resultado.enVivo, repo.ultimosSeguidos.value?.enVivo)
     }
 
     @Test

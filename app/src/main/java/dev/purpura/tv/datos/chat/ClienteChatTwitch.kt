@@ -21,10 +21,11 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 class ClienteChatTwitch(
-    private val cliente: OkHttpClient,
+    cliente: OkHttpClient,
     private val credenciales: suspend () -> CredencialesChat?,
     private val emotes: ProveedorEmotes,
     private val historial: HistorialChat? = null,
@@ -36,7 +37,16 @@ class ClienteChatTwitch(
     private val bits: ProveedorBits? = null,
     /** Login de la sesión, leído en cada mensaje por si cambia la cuenta. */
     private val miLogin: () -> String? = { null },
+    intervaloPingMs: Long = INTERVALO_PING_MS,
 ) {
+    /**
+     * Sin pings, una conexión que muere sin avisar deja el chat congelado: OkHttp no pone límite de
+     * lectura a un WebSocket. Si Twitch no contesta a un ping, falla y se reconecta.
+     */
+    private val clienteSocket = cliente.newBuilder()
+        .pingInterval(intervaloPingMs, TimeUnit.MILLISECONDS)
+        .build()
+
     private sealed interface EventoSocket {
         data object Abierto : EventoSocket
         data class Lineas(val lineas: List<String>) : EventoSocket
@@ -245,7 +255,7 @@ class ClienteChatTwitch(
                     }
                 }
 
-                val webSocket = cliente.newWebSocket(peticion, listener)
+                val webSocket = clienteSocket.newWebSocket(peticion, listener)
                 var solicitarCierreNormal = false
 
                 try {
@@ -442,6 +452,7 @@ class ClienteChatTwitch(
         const val URL_IRC_TWITCH = "wss://irc-ws.chat.twitch.tv:443"
         private const val CAP_REQ = "CAP REQ :twitch.tv/tags twitch.tv/commands"
         private const val CODIGO_CIERRE_NORMAL = 1000
+        private const val INTERVALO_PING_MS = 30_000L
         private const val MIN_ANONIMO = 10_000
         private const val MAX_ANONIMO_EXCLUSIVO = 100_000
         internal const val ESPERA_MAX_EMOTES_CANAL_MS = 2_500L

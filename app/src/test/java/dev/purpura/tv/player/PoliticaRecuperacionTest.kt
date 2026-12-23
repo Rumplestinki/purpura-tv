@@ -5,7 +5,10 @@ import dev.purpura.tv.player.stream.OrigenStream
 import dev.purpura.tv.player.stream.ResultadoStream
 import dev.purpura.tv.player.stream.StreamResolver
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -16,6 +19,160 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PoliticaRecuperacionTest {
+
+    private class ResolvedorGuionizado(
+        private val ahoraMs: () -> Long,
+        private val respuesta: suspend (intento: Int) -> ResultadoStream,
+    ) : StreamResolver {
+        val momentos = mutableListOf<Long>()
+        override suspend fun resolver(origen: OrigenStream): ResultadoStream {
+            momentos.add(ahoraMs())
+            return respuesta(momentos.size)
+        }
+    }
+
+    private val directo = OrigenStream.Directo("canal_uno")
+    private val sinRed = ResultadoStream.Error("Sin red", esDeRed = true)
+
+    @Test
+    fun laPrimeraPeticionSinRedSeReintentaHastaQueVuelve() = runTest {
+        val disponible = ResultadoStream.Disponible("https://example.invalid/a.m3u8", emptyList())
+        val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { if (it < 3) sinRed else disponible }
+
+        assertEquals(disponible, resolvedor.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 1_000L, 3_000L), resolvedor.momentos)
+    }
+
+    @Test
+    fun laPrimeraPeticionSeRindeAntesDeTreintaSegundos() = runTest {
+        val inmediato = ResolvedorGuionizado({ testScheduler.currentTime }) { sinRed }
+        assertEquals(sinRed, inmediato.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 1_000L, 3_000L, 8_000L, 18_000L, 28_000L), inmediato.momentos)
+
+        // Si cada intento tarda 15 s en fallar no se encadenan los cinco.
+        val inicio = testScheduler.currentTime
+        val lento = ResolvedorGuionizado({ testScheduler.currentTime - inicio }) {
+            delay(15_000L)
+            sinRed
+        }
+        assertEquals(sinRed, lento.resolverConReintentos(directo) { testScheduler.currentTime })
+        assertEquals(listOf(0L, 16_000L), lento.momentos)
+    }
+
+    @Test
+    fun unErrorQueNoEsDeRedVaDirecto() = runTest {
+        val resultados = listOf(
+            ResultadoStream.Error("Login de canal inválido"),
+            ResultadoStream.Desconectado,
+            ResultadoStream.Restringido,
+        )
+        for (resultado in resultados) {
+            val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { resultado }
+            assertEquals(resultado, resolvedor.resolverConReintentos(directo) { testScheduler.currentTime })
+            assertEquals(1, resolvedor.momentos.size)
+        }
+    }
+
+    @Test
+    fun salirCancelaLaEsperaDeLaPrimeraPeticion() = runTest {
+        val resolvedor = ResolvedorGuionizado({ testScheduler.currentTime }) { sinRed }
+        var recibido: ResultadoStream? = null
+        val trabajo = launch {
+            recibido = resolvedor.resolverConReintentos(directo) { testScheduler.currentTime }
+        }
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertEquals(2, resolvedor.momentos.size)
+
+        trabajo.cancel()
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertEquals(2, resolvedor.momentos.size)
+        assertEquals(null, recibido)
+    }
+
+    private fun controladorFin(
+        scope: CoroutineScope,
+        terminales: MutableList<ResultadoTerminalRecuperacion>,
+        nuevas: MutableList<Long> = mutableListOf(),
+        ahoraMs: () -> Long,
+        respuesta: () -> ResultadoStream,
+    ) = ControladorRecuperacion(
+        scope = scope,
+        resolvedor = object : StreamResolver {
+            override suspend fun resolver(origen: OrigenStream): ResultadoStream = respuesta()
+        },
+        origenActual = { OrigenStream.Directo("canal_uno") },
+        onReintentarMismaUrl = { _, _ -> },
+        onNuevaUrlDisponible = { _, _ -> nuevas.add(ahoraMs()) },
+        onErrorTerminal = { _, resultado -> terminales.add(resultado) },
+        politica = PoliticaRecuperacion(ahoraMs = ahoraMs),
+    )
+
+    @Test
+    fun alTerminarElDirectoSiElCanalYaNoEstaAcabaEnDesconectado() = runTest {
+        val terminales = mutableListOf<ResultadoTerminalRecuperacion>()
+        val controlador = controladorFin(this, terminales, ahoraMs = { testScheduler.currentTime }) {
+            ResultadoStream.Desconectado
+        }
+
+        controlador.alTerminarDirecto()
+        assertTrue(controlador.reconectando.value)
+        runCurrent()
+
+        assertEquals(listOf(ResultadoTerminalRecuperacion.Desconectado), terminales)
+        assertFalse(controlador.reconectando.value)
+    }
+
+    @Test
+    fun siElDirectoSoloSeCayoEntregaLaUrlNueva() = runTest {
+        val terminales = mutableListOf<ResultadoTerminalRecuperacion>()
+        val nuevas = mutableListOf<Long>()
+        val controlador = controladorFin(this, terminales, nuevas, { testScheduler.currentTime }) {
+            ResultadoStream.Disponible("https://example.invalid/nuevo.m3u8", emptyList())
+        }
+
+        controlador.alTerminarDirecto()
+        runCurrent()
+
+        assertEquals(listOf(0L), nuevas)
+        assertTrue(terminales.isEmpty())
+    }
+
+    @Test
+    fun siTwitchSigueDandoLaListaCerradaPreguntaCadaVezMenosYAcabaEnDesconectado() = runTest {
+        val terminales = mutableListOf<ResultadoTerminalRecuperacion>()
+        val nuevas = mutableListOf<Long>()
+        val controlador = controladorFin(this, terminales, nuevas, { testScheduler.currentTime }) {
+            ResultadoStream.Disponible("https://example.invalid/cerrada.m3u8", emptyList())
+        }
+
+        repeat(RETRASOS_FIN_DIRECTO_MS.size + 1) {
+            controlador.alTerminarDirecto()
+            advanceTimeBy(30_000L)
+            runCurrent()
+        }
+
+        assertEquals(listOf(0L, 35_000L, 70_000L, 110_000L, 150_000L), nuevas)
+        assertEquals(listOf(ResultadoTerminalRecuperacion.Desconectado), terminales)
+    }
+
+    @Test
+    fun salirMientrasSePreguntaPorUnDirectoTerminadoNoHaceNada() = runTest {
+        val terminales = mutableListOf<ResultadoTerminalRecuperacion>()
+        val controlador = controladorFin(this, terminales, ahoraMs = { testScheduler.currentTime }) {
+            ResultadoStream.Desconectado
+        }
+
+        controlador.alTerminarDirecto()
+        controlador.cancelar()
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertTrue(terminales.isEmpty())
+        assertFalse(controlador.reconectando.value)
+    }
 
     @Test
     fun dosParadasEnSesentaSegundosDevuelvenElRetrasoNormal() {

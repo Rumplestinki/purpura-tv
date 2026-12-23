@@ -6,6 +6,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -55,12 +57,13 @@ class ResolvedorTwitchGql(
 
                     ResultadoToken.NoDisponible -> ResultadoStream.Desconectado
                     ResultadoToken.Restringido -> ResultadoStream.Restringido
-                    is ResultadoToken.Error -> ResultadoStream.Error(resultadoToken.motivo)
+                    is ResultadoToken.Error ->
+                        ResultadoStream.Error(resultadoToken.motivo, resultadoToken.esDeRed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el directo (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el directo (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -84,12 +87,13 @@ class ResolvedorTwitchGql(
 
                     ResultadoToken.NoDisponible -> ResultadoStream.NoEncontrado
                     ResultadoToken.Restringido -> ResultadoStream.Restringido
-                    is ResultadoToken.Error -> ResultadoStream.Error(resultadoToken.motivo)
+                    is ResultadoToken.Error ->
+                        ResultadoStream.Error(resultadoToken.motivo, resultadoToken.esDeRed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el video (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el video (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -108,7 +112,7 @@ class ResolvedorTwitchGql(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                ResultadoStream.Error("Error de red al resolver el clip (${e.javaClass.simpleName})")
+                ResultadoStream.Error("Error de red al resolver el clip (${e.javaClass.simpleName})", esDeRed = true)
             } catch (_: SerializationException) {
                 ResultadoStream.Error("Respuesta JSON inválida desde Twitch")
             }
@@ -133,7 +137,7 @@ class ResolvedorTwitchGql(
                 platform = PLATFORM_GQL,
             ),
         )
-        return ejecutarPeticionToken(carga) { datos -> datos.streamPlaybackAccessToken }
+        return ejecutarPeticionToken(carga, CLAVE_TOKEN_DIRECTO)
     }
 
     private fun obtenerTokenAccesoVod(vodId: String): ResultadoToken {
@@ -154,12 +158,12 @@ class ResolvedorTwitchGql(
                 platform = PLATFORM_GQL,
             ),
         )
-        return ejecutarPeticionToken(carga) { datos -> datos.videoPlaybackAccessToken }
+        return ejecutarPeticionToken(carga, CLAVE_TOKEN_VOD)
     }
 
     private fun ejecutarPeticionToken(
         carga: PeticionPlaybackAccessToken,
-        extractor: (DatosPlaybackAccessToken) -> TokenAccesoReproduccion?,
+        clave: String,
     ): ResultadoToken {
         val cuerpoJson = json.encodeToString(carga)
         val peticion = Request.Builder()
@@ -170,7 +174,7 @@ class ResolvedorTwitchGql(
 
         cliente.newCall(peticion).execute().use { respuesta ->
             if (!respuesta.isSuccessful) {
-                return ResultadoToken.Error("Error HTTP ${respuesta.code} al solicitar token GQL")
+                return ResultadoToken.Error("Error HTTP ${respuesta.code} al solicitar token GQL", esDeRed = respuesta.code >= 500)
             }
 
             val cuerpo = respuesta.body.string()
@@ -181,17 +185,20 @@ class ResolvedorTwitchGql(
                 return ResultadoToken.Error("Error GQL: $mensajeError")
             }
 
-            val datos = respuestaGql.data
-                ?: return ResultadoToken.Error("Respuesta GQL sin campo data")
+            // Solo un `null` explícito significa «no está en vivo». Si falta la clave o algún campo,
+            // Twitch cambió la respuesta: decir «desconectado» en todos los canales sería falso.
+            val elemento = respuestaGql.data?.get(clave)
+                ?: return ResultadoToken.Error(MENSAJE_RESPUESTA_CAMBIADA)
+            if (elemento is JsonNull) return ResultadoToken.NoDisponible
 
-            val token = extractor(datos)
-            if (token != null && estaRestringido(token)) {
+            val token = json.decodeFromJsonElement<TokenAccesoReproduccion>(elemento)
+            if (estaRestringido(token)) {
                 return ResultadoToken.Restringido
             }
-            val value = token?.value
-            val signature = token?.signature
+            val value = token.value
+            val signature = token.signature
             if (value.isNullOrBlank() || signature.isNullOrBlank()) {
-                return ResultadoToken.NoDisponible
+                return ResultadoToken.Error(MENSAJE_RESPUESTA_CAMBIADA)
             }
 
             return ResultadoToken.Ok(value = value, signature = signature)
@@ -223,11 +230,12 @@ class ResolvedorTwitchGql(
             .build()
 
         cliente.newCall(peticion).execute().use { respuesta ->
-            if (respuesta.code == 404) {
-                return ResultadoStream.Desconectado
+            when (respuesta.code) {
+                403 -> return ResultadoStream.Restringido
+                404 -> return ResultadoStream.Desconectado
             }
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher", esDeRed = respuesta.code >= 500)
             }
 
             val contenidoPlaylist = respuesta.body.string()
@@ -267,7 +275,7 @@ class ResolvedorTwitchGql(
                 404 -> return ResultadoStream.NoEncontrado
             }
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al consultar Usher", esDeRed = respuesta.code >= 500)
             }
 
             val contenidoPlaylist = respuesta.body.string()
@@ -301,7 +309,7 @@ class ResolvedorTwitchGql(
 
         cliente.newCall(peticion).execute().use { respuesta ->
             if (!respuesta.isSuccessful) {
-                return ResultadoStream.Error("Error HTTP ${respuesta.code} al solicitar token del clip")
+                return ResultadoStream.Error("Error HTTP ${respuesta.code} al solicitar token del clip", esDeRed = respuesta.code >= 500)
             }
 
             val cuerpo = respuesta.body.string()
@@ -405,7 +413,7 @@ class ResolvedorTwitchGql(
         data class Ok(val value: String, val signature: String) : ResultadoToken
         data object NoDisponible : ResultadoToken
         data object Restringido : ResultadoToken
-        data class Error(val motivo: String) : ResultadoToken
+        data class Error(val motivo: String, val esDeRed: Boolean = false) : ResultadoToken
     }
 
     companion object {
@@ -420,7 +428,11 @@ class ResolvedorTwitchGql(
         const val HASH_VIDEO_ACCESS_TOKEN_CLIP =
             "36b89d2507fce29e5ca551df756d27c1cfe079e2609642b4390aa4c35796eb11"
         const val VERSION_PERSISTED_QUERY = 1
+        const val MENSAJE_RESPUESTA_CAMBIADA =
+            "Twitch cambió algo y la app necesita actualizarse."
 
+        private const val CLAVE_TOKEN_DIRECTO = "streamPlaybackAccessToken"
+        private const val CLAVE_TOKEN_VOD = "videoPlaybackAccessToken"
         private const val CABECERA_CLIENT_ID = "Client-ID"
         private const val PLAYER_TYPE = "embed"
         private const val PLATFORM_GQL = "site"

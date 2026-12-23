@@ -31,7 +31,8 @@ sealed interface ResultadoStream {
 
     data object NoEncontrado : ResultadoStream
 
-    data class Error(val motivo: String) : ResultadoStream
+    /** @property esDeRed fallo pasajero (sin conexión, tiempo agotado o 5xx) que conviene reintentar. */
+    data class Error(val motivo: String, val esDeRed: Boolean = false) : ResultadoStream
 }
 
 data class VarianteStream(

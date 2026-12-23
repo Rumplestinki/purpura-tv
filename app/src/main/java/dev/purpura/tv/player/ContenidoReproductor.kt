@@ -120,6 +120,8 @@ internal fun ContenidoReproductor(
                 onEstablecerPausa = mandos::establecerPausa,
                 onAvanzar = { mandos.desplazar(SALTO_TIEMPO_MS) },
                 onRetroceder = { mandos.desplazar(-SALTO_TIEMPO_MS) },
+                onSaltarA = mandos::saltarA,
+                leerPosicionActual = mandos::leerPosicionActual,
                 onActividadTecla = capa::registrarActividad,
                 onAtrasCapa = capa::atras,
                 viewModelChat = vmChat,

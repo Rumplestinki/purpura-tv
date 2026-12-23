@@ -79,7 +79,15 @@ class ReproductorActivity : ComponentActivity() {
         AlmacenProgreso.obtener(applicationContext)
     }
 
-    private val estadoCapa = EstadoCapaReproductor(ahoraMs = SystemClock::elapsedRealtime)
+    private val capa: ControlCapaReproductor by lazy {
+        ControlCapaReproductor(
+            alcance = lifecycleScope,
+            puedeMostrarse = { estado is EstadoReproductor.Reproduciendo },
+            controlaTiempo = { origenActual.permiteControlTiempo },
+            refrescarProgreso = ::sincronizarProgresoInstantaneo,
+            alCambiar = { if (::anfitrionAvisos.isInitialized) anfitrionAvisos.alCambiarPanel() },
+        )
+    }
 
     private val controlCambioCanal: ControlCambioCanal by lazy {
         val app = applicationContext as? PurpuraApp
@@ -133,7 +141,6 @@ class ReproductorActivity : ComponentActivity() {
     private var estado by mutableStateOf<EstadoReproductor>(EstadoReproductor.Cargando)
     private var almacenandoBuffer by mutableStateOf(false)
     private var reproductorActivo by mutableStateOf<ExoPlayer?>(null)
-    private var capaVisible by mutableStateOf(false)
     private var sesionMedios: MediaSession? = null
 
     // Reflejo del player para decidir si se muestra «En pausa» en un directo.
@@ -144,9 +151,6 @@ class ReproductorActivity : ComponentActivity() {
     // Lo escribe la UI; lo lee dispatchKeyEvent para que el panel de escribir no cambie de canal.
     @Volatile
     private var panelEscribirAbierto = false
-    private var listaCalidadAbierta by mutableStateOf(false)
-    private var listaChatAbierta by mutableStateOf(false)
-    private var silenciado by mutableStateOf(false)
     private var opcionesDeCalidad by mutableStateOf(opcionesCalidad(emptyList()))
     private var calidadSeleccionada by mutableStateOf<OpcionCalidad>(OpcionCalidad.Auto)
 
@@ -156,8 +160,6 @@ class ReproductorActivity : ComponentActivity() {
     private var duracionMs by mutableLongStateOf(0L)
     private var reproduciendoAhora by mutableStateOf(true)
     private var trabajoResolucion: Job? = null
-    private var trabajoAutoOcultado: Job? = null
-    private var trabajoProgreso: Job? = null
     private var trabajoGuardadoProgreso: Job? = null
     private var trabajoAvisoContinuar: Job? = null
     private lateinit var anfitrionAvisos: AnfitrionAvisos
@@ -238,7 +240,7 @@ class ReproductorActivity : ComponentActivity() {
                         posicionReanudacionVodMs = 0L
                         reproduccionVodIniciada = false
                     }
-                    mostrarCapa()
+                    capa.mostrar()
                 }
             }
         }
@@ -306,7 +308,7 @@ class ReproductorActivity : ComponentActivity() {
         anfitrionAvisos = AnfitrionAvisos(
             avisos = app?.vigilanteDirectos?.avisos ?: emptyFlow(),
             canalesEnPantalla = { listOfNotNull((origenActual as? OrigenStream.Directo)?.login) },
-            panelAbierto = { panelEscribirAbierto || listaCalidadAbierta || listaChatAbierta },
+            panelAbierto = { panelEscribirAbierto || capa.hayListaAbierta },
             onAbrir = { directo ->
                 abrirNuevoIntent(
                     intent(
@@ -366,18 +368,18 @@ class ReproductorActivity : ComponentActivity() {
                             player = reproductorActivo,
                             almacenandoBuffer = almacenandoBuffer,
                             reconectando = reconectando,
-                            capaVisible = capaVisible,
-                            listaCalidadAbierta = listaCalidadAbierta,
-                            listaChatAbierta = listaChatAbierta,
+                            capaVisible = capa.capaVisible,
+                            listaCalidadAbierta = capa.listaCalidadAbierta,
+                            listaChatAbierta = capa.listaChatAbierta,
                             opcionesCalidad = opcionesDeCalidad,
                             calidadSeleccionada = calidadSeleccionada,
                             posicionMs = posicionActualMs,
                             duracionMs = duracionMs,
                             reproduciendo = playWhenReadyActual && estadoPlayback != Player.STATE_ENDED,
-                            silenciado = silenciado,
+                            silenciado = capa.silenciado,
                             avisoContinuando = avisoContinuando,
                             avisoCanal = avisoCanal,
-                            onMostrarCapa = ::mostrarCapa,
+                            onMostrarCapa = capa::mostrar,
                             onAbrirListaCalidad = ::abrirListaCalidad,
                             onAbrirListaChat = ::abrirListaChat,
                             onSeleccionarCalidad = ::seleccionarCalidad,
@@ -386,14 +388,14 @@ class ReproductorActivity : ComponentActivity() {
                             onEstablecerPausa = ::establecerPausa,
                             onAvanzar = { desplazarPosicion(SALTO_TIEMPO_MS) },
                             onRetroceder = { desplazarPosicion(-SALTO_TIEMPO_MS) },
-                            onActividadTecla = ::registrarActividadCapa,
-                            onAtrasCapa = ::manejarAtrasCapa,
+                            onActividadTecla = capa::registrarActividad,
+                            onAtrasCapa = capa::atras,
                             viewModelChat = vmChat,
                             onPanelEscribirAbierto = { abierto ->
                                 panelEscribirAbierto = abierto
                                 anfitrionAvisos.alCambiarPanel()
                             },
-                            onOcultarCapa = ::ocultarCapa,
+                            onOcultarCapa = capa::ocultar,
                             onReintentar = ::iniciarResolucion,
                             onCerrar = {
                                 controlRecuperacion.cancelar()
@@ -407,8 +409,8 @@ class ReproductorActivity : ComponentActivity() {
                                 playbackState = estadoPlayback,
                                 playWhenReady = playWhenReadyActual,
                                 suppressionReason = supresionActual,
-                                capaVisible = capaVisible,
-                                listaCalidadAbierta = listaCalidadAbierta || listaChatAbierta,
+                                capaVisible = capa.capaVisible,
+                                listaCalidadAbierta = capa.hayListaAbierta,
                             ),
                             onReanudarDirecto = ::reanudarDirecto,
                         )
@@ -457,8 +459,8 @@ class ReproductorActivity : ComponentActivity() {
             repeatCount = event.repeatCount,
             origen = origenActual,
             estadoReproductor = estado,
-            capaVisible = capaVisible,
-            listaCalidadAbierta = listaCalidadAbierta || listaChatAbierta,
+            capaVisible = capa.capaVisible,
+            listaCalidadAbierta = capa.hayListaAbierta,
         )
         return when (decision) {
             DecisionTeclaCanal.Ignorar -> super.dispatchKeyEvent(event)
@@ -490,7 +492,7 @@ class ReproductorActivity : ComponentActivity() {
             addListener(listenerReproductor)
             addAnalyticsListener(listenerAnchoBanda)
             setPlaybackSpeed(velocidadVideo.factor)
-            volume = estadoCapa.volumenReproductor()
+            volume = capa.volumen
         }
         estadoPlayback = player.playbackState
         playWhenReadyActual = player.playWhenReady
@@ -533,17 +535,11 @@ class ReproductorActivity : ComponentActivity() {
         controlRecuperacion.cancelar()
         pendienteReaplicarCalidad = false
         controlCambioCanal.cancelar()
-        trabajoAutoOcultado?.cancel()
-        trabajoAutoOcultado = null
-        trabajoProgreso?.cancel()
-        trabajoProgreso = null
+        capa.cancelarTemporizadores()
         cancelarGuardadoPeriodicoVod()
         ocultarAvisoContinuar()
         reproduccionVodIniciada = false
-        estadoCapa.ocultar()
-        capaVisible = false
-        listaCalidadAbierta = false
-        listaChatAbierta = false
+        capa.cerrarSinAvisar()
         almacenandoBuffer = false
         actualizarPantallaEncendida(false)
         reproductorActivo = null
@@ -650,8 +646,7 @@ class ReproductorActivity : ComponentActivity() {
         ultimoMotivoErrorRecuperacion = ""
         trabajoResolucion?.cancel()
         trabajoResolucion = null
-        trabajoProgreso?.cancel()
-        trabajoProgreso = null
+        capa.cancelarSeguimientoProgreso()
         cancelarGuardadoPeriodicoVod()
         ocultarAvisoContinuar()
         reproduccionVodIniciada = false
@@ -662,8 +657,7 @@ class ReproductorActivity : ComponentActivity() {
         posicionActualMs = if (origenActual is OrigenStream.Vod) posicionReanudacionVodMs else 0L
         duracionMs = 0L
         actualizarPantallaEncendida(false)
-        estadoCapa.ocultar()
-        sincronizarEstadoCapa()
+        capa.ocultar()
         formatoActual = FormatoStream.HLS
         calidadSeleccionada = OpcionCalidad.Auto
         opcionesDeCalidad = opcionesCalidad(emptyList())
@@ -764,7 +758,7 @@ class ReproductorActivity : ComponentActivity() {
         } else {
             player.setMediaItem(mediaItem)
         }
-        player.volume = estadoCapa.volumenReproductor()
+        player.volume = capa.volumen
         player.playWhenReady = reproducirAlPreparar
         playWhenReadyActual = reproducirAlPreparar
         player.prepare()
@@ -842,7 +836,7 @@ class ReproductorActivity : ComponentActivity() {
         if (volverAlDirecto) {
             player.seekToDefaultPosition()
         }
-        player.volume = estadoCapa.volumenReproductor()
+        player.volume = capa.volumen
         player.playWhenReady = seguirReproduciendo
         player.prepare()
     }
@@ -899,35 +893,22 @@ class ReproductorActivity : ComponentActivity() {
         almacenandoBuffer = false
         reproduciendoAhora = false
         actualizarPantallaEncendida(false)
-        estadoCapa.ocultar()
-        sincronizarEstadoCapa()
+        capa.ocultar()
         estado = nuevoEstado
-    }
-
-    private fun mostrarCapa() {
-        if (estado !is EstadoReproductor.Reproduciendo) return
-        sincronizarProgresoInstantaneo()
-        if (estadoCapa.pulsarOk()) {
-            sincronizarEstadoCapa()
-        }
     }
 
     private fun abrirListaCalidad() {
         if (opcionesDeCalidad.isEmpty()) return
-        estadoCapa.abrirListaCalidad()
-        sincronizarEstadoCapa()
+        capa.abrirListaCalidad()
     }
 
     private fun abrirListaChat() {
         if (!origenActual.soportaChat) return
-        estadoCapa.abrirListaChat()
-        sincronizarEstadoCapa()
+        capa.abrirListaChat()
     }
 
     private fun alternarSilencio() {
-        silenciado = estadoCapa.alternarSilencio()
-        reproductorActivo?.volume = estadoCapa.volumenReproductor()
-        programarAutoOcultado()
+        capa.alternarSilencio { volumen -> reproductorActivo?.volume = volumen }
     }
 
     private fun seleccionarCalidad(opcion: OpcionCalidad) {
@@ -949,8 +930,7 @@ class ReproductorActivity : ComponentActivity() {
             aplicarOpcionCalidad(player, opcion)
         }
         calidadSeleccionada = opcion
-        estadoCapa.alElegirCalidad()
-        sincronizarEstadoCapa()
+        capa.alElegirCalidad()
     }
 
     private fun ciclarVelocidad() {
@@ -969,12 +949,7 @@ class ReproductorActivity : ComponentActivity() {
                 reanudarDirecto()
                 playWhenReadyActual = true
             }
-            if (!estadoCapa.capaVisible) {
-                estadoCapa.pulsarOk()
-                sincronizarEstadoCapa()
-            } else {
-                registrarActividadCapa()
-            }
+            capa.mostrarORegistrarActividad()
             return
         }
         if (!origenActual.permiteControlTiempo) return
@@ -997,12 +972,7 @@ class ReproductorActivity : ComponentActivity() {
             }
         }
         sincronizarProgresoInstantaneo()
-        if (!estadoCapa.capaVisible) {
-            estadoCapa.pulsarOk()
-            sincronizarEstadoCapa()
-        } else {
-            registrarActividadCapa()
-        }
+        capa.mostrarORegistrarActividad()
     }
 
     private fun establecerPausa(reproducir: Boolean) {
@@ -1022,12 +992,7 @@ class ReproductorActivity : ComponentActivity() {
             capturarYGuardarProgresoVod(player)
         }
         sincronizarProgresoInstantaneo()
-        if (!estadoCapa.capaVisible) {
-            estadoCapa.pulsarOk()
-            sincronizarEstadoCapa()
-        } else {
-            registrarActividadCapa()
-        }
+        capa.mostrarORegistrarActividad()
     }
 
     private fun desplazarPosicion(deltaMs: Long) {
@@ -1048,35 +1013,7 @@ class ReproductorActivity : ComponentActivity() {
         if (duracion > 0L) {
             duracionMs = duracion
         }
-        registrarActividadCapa()
-    }
-
-    private fun registrarActividadCapa() {
-        if (!estadoCapa.capaVisible) return
-        estadoCapa.registrarInteraccion()
-        programarAutoOcultado()
-    }
-
-    private fun ocultarCapa() {
-        estadoCapa.ocultar()
-        sincronizarEstadoCapa()
-    }
-
-    private fun manejarAtrasCapa(): Boolean {
-        val consumido = estadoCapa.atras()
-        if (consumido) {
-            sincronizarEstadoCapa()
-        }
-        return consumido
-    }
-
-    private fun sincronizarEstadoCapa() {
-        capaVisible = estadoCapa.capaVisible
-        listaCalidadAbierta = estadoCapa.listaCalidadAbierta
-        listaChatAbierta = estadoCapa.listaChatAbierta
-        if (::anfitrionAvisos.isInitialized) anfitrionAvisos.alCambiarPanel()
-        programarAutoOcultado()
-        actualizarSeguimientoProgreso()
+        capa.registrarActividad()
     }
 
     private fun sincronizarProgresoInstantaneo() {
@@ -1087,36 +1024,6 @@ class ReproductorActivity : ComponentActivity() {
             duracionMs = duracion
         }
         posicionActualMs = player.currentPosition.coerceAtLeast(0L)
-    }
-
-    private fun actualizarSeguimientoProgreso() {
-        trabajoProgreso?.cancel()
-        trabajoProgreso = null
-        if (!estadoCapa.capaVisible || !origenActual.permiteControlTiempo) return
-        trabajoProgreso = lifecycleScope.launch {
-            while (estadoCapa.capaVisible && origenActual.permiteControlTiempo) {
-                sincronizarProgresoInstantaneo()
-                delay(INTERVALO_PROGRESO_MS)
-            }
-        }
-    }
-
-    private fun programarAutoOcultado() {
-        trabajoAutoOcultado?.cancel()
-        trabajoAutoOcultado = null
-        if (!estadoCapa.capaVisible || estadoCapa.hayListaAbierta) return
-        trabajoAutoOcultado = lifecycleScope.launch {
-            while (estadoCapa.capaVisible && !estadoCapa.hayListaAbierta) {
-                val esperaMs = estadoCapa.tiempoRestanteOcultadoMs()
-                if (esperaMs <= 0L) {
-                    if (estadoCapa.evaluarTemporizador()) {
-                        sincronizarEstadoCapa()
-                    }
-                    break
-                }
-                delay(esperaMs)
-            }
-        }
     }
 
     private fun actualizarGuardadoPeriodicoVod(reproduciendo: Boolean) {
@@ -1182,7 +1089,6 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val INTERVALO_PROGRESO_MS = 500L
         private const val INTERVALO_GUARDADO_PROGRESO_MS = 10_000L
         private const val DURACION_AVISO_CONTINUAR_MS = 3_500L
 

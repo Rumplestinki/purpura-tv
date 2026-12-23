@@ -134,10 +134,13 @@ class MosaicoActivity : ComponentActivity() {
                         onAlternarSonido = ::alternarSonido,
                         onSiguientePosicion = ::rotarPosicionSecundarios,
                         onAlternarChat = ::alternarChat,
-                        onAbrirSelectorCalidad = { login -> gestor.abrirSelectorCalidad(login) },
+                        onAbrirSelectorCalidad = { login, paraLosDemas ->
+                            gestor.abrirSelectorCalidad(login, paraLosDemas)
+                        },
                         onCerrarSelectorCalidad = { gestor.cerrarSelectorCalidad() },
                         onSeleccionarCalidadPrincipal = ::seleccionarCalidadPrincipal,
                         onSeleccionarCalidadSecundario = ::seleccionarCalidadSecundario,
+                        onSeleccionarCalidadDemas = ::seleccionarCalidadDemas,
                         onCerrar = ::finish,
                     )
                     AvisoEnMosaico(
@@ -382,6 +385,13 @@ class MosaicoActivity : ComponentActivity() {
         detectorTirones.registrarCambioCalidad(SystemClock.elapsedRealtime())
         estabilidad.reiniciar()
         players.aplicarCalidad(login)
+    }
+
+    /** Misma calidad para todos los demás. No cierra el menú ni la tira: eso lo decide la pantalla. */
+    private fun seleccionarCalidadDemas(calidad: CalidadSecundario) {
+        val cambiados = gestor.seleccionarCalidadDemas(calidad)
+        players.aplicarCalidadesPendientes()
+        if (cambiados.isNotEmpty()) estabilidad.reiniciar()
     }
 
     private fun liberarTodosLosPlayers() {

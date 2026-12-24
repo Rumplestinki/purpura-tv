@@ -1,6 +1,7 @@
 package dev.purpura.tv.ui.comun
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
@@ -84,6 +85,7 @@ internal fun desplazamientoPestana(
  * Fila de pestañas. [arriba] y [abajo] dicen a dónde va el foco: `Default` deja decidir a Compose y
  * `Cancel` no lo deja salir por ahí.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun <T> BarraPestanas(
     pestanas: List<Pestana<T>>,

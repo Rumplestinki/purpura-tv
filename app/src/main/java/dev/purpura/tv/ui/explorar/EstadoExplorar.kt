@@ -35,7 +35,7 @@ data class EleccionCategorias(
     val orden: OrdenCategorias = OrdenCategorias.MAS_ESPECTADORES,
 )
 
-/** La misma para la pestaña de canales y para la página de una categoría. */
+/** Filtros de una lista de canales: la de la pestaña o la de una categoría. */
 @Immutable
 data class EleccionCanales(
     val idioma: IdiomaDirecto? = null,

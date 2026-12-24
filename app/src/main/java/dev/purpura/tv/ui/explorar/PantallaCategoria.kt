@@ -40,7 +40,7 @@ fun PantallaCategoria(
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModel.canalesCategoria.estado.collectAsState()
-    val eleccion by viewModel.eleccionCanales.collectAsState()
+    val eleccion by viewModel.eleccionCategoriaAbierta.collectAsState()
     val disponibles by viewModel.canalesCategoria.filtrosDisponibles.collectAsState()
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {

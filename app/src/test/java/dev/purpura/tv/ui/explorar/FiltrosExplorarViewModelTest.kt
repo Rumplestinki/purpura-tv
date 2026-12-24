@@ -212,21 +212,64 @@ class FiltrosExplorarViewModelTest {
     }
 
     @Test
-    fun losFiltrosDeCanalesSeCompartenConLaCategoriaYLaPestanaSePoneAlDia() = runTest(testDispatcher) {
-        val viewModel = crear()
-        viewModel.seleccionarPestana(PestanaExplorar.CANALES)
+    fun unaCategoriaEmpiezaSinLaEtiquetaNiElOrdenDeLaPestana() = runTest(testDispatcher) {
+        val viewModel = crear(idioma = IdiomaDirecto.ESPANOL)
+        viewModel.abrirAcceso(AccesoExplorar.ESPORTS, "")
+        viewModel.elegirOrdenCanales(OrdenDirectos.RECIENTES)
         runCurrent()
+
+        viewModel.abrirCategoria(categoria("1"))
+        runCurrent()
+        val limpio = FiltroDirectos(idCategoria = "1", idioma = IdiomaDirecto.ESPANOL)
+        assertEquals(limpio, filtrosDirectos.last())
+
+        // Y tampoco hereda lo elegido en la categoría anterior.
+        viewModel.elegirOrdenCanales(OrdenDirectos.MENOS_ESPECTADORES)
+        viewModel.cerrarCategoria()
+        viewModel.abrirCategoria(categoria("2"))
+        runCurrent()
+        assertEquals(limpio.copy(idCategoria = "2"), filtrosDirectos.last())
+    }
+
+    @Test
+    fun loElegidoEnUnaCategoriaNoTocaLaPestanaNiLaRecarga() = runTest(testDispatcher) {
+        val viewModel = crear()
+        viewModel.abrirAcceso(AccesoExplorar.ESPORTS, "")
+        runCurrent()
+        val eleccion = viewModel.eleccionCanales.value
+        val lista = viewModel.canales.estado.value
         viewModel.abrirCategoria(categoria("1"))
         runCurrent()
 
-        viewModel.elegirOrdenCanales(OrdenDirectos.RECIENTES)
+        viewModel.elegirCanales(EleccionCanales(etiqueta = "Drops", orden = OrdenDirectos.RECIENTES))
         runCurrent()
-        assertEquals(FiltroDirectos(idCategoria = "1", orden = OrdenDirectos.RECIENTES), filtrosDirectos.last())
-        assertEquals(3, filtrosDirectos.size)
+        assertEquals(FiltroDirectos("1", null, "Drops", OrdenDirectos.RECIENTES), filtrosDirectos.last())
+        val pedidas = filtrosDirectos.size
 
         viewModel.cerrarCategoria()
         runCurrent()
-        assertEquals(FiltroDirectos(orden = OrdenDirectos.RECIENTES), filtrosDirectos.last())
+        assertEquals(eleccion, viewModel.eleccionCanales.value)
+        assertEquals(lista, viewModel.canales.estado.value)
+        assertEquals(pedidas, filtrosDirectos.size)
+    }
+
+    @Test
+    fun elIdiomaElegidoEnUnaCategoriaSeGuardaYPoneAlDiaLaPestana() = runTest(testDispatcher) {
+        val viewModel = crear()
+        viewModel.abrirAcceso(AccesoExplorar.ESPORTS, "")
+        viewModel.abrirCategoria(categoria("1"))
+        runCurrent()
+
+        viewModel.elegirCanales(EleccionCanales(idioma = IdiomaDirecto.ESPANOL, etiqueta = "Drops"))
+        runCurrent()
+        assertEquals(listOf<IdiomaDirecto?>(IdiomaDirecto.ESPANOL), idiomasGuardados)
+
+        viewModel.cerrarCategoria()
+        runCurrent()
+        assertEquals(
+            FiltroDirectos(idioma = IdiomaDirecto.ESPANOL, etiqueta = ETIQUETA_ESPORTS),
+            filtrosDirectos.last(),
+        )
     }
 
     @Test

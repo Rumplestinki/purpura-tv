@@ -62,7 +62,14 @@ class ExplorarViewModel internal constructor(
     val eleccionCategorias: StateFlow<EleccionCategorias> = _eleccionCategorias.asStateFlow()
 
     private val _eleccionCanales = MutableStateFlow(EleccionCanales(idioma = idiomaInicial))
+
+    /** La de la pestaña «Canales en vivo». */
     val eleccionCanales: StateFlow<EleccionCanales> = _eleccionCanales.asStateFlow()
+
+    private val _eleccionCategoriaAbierta = MutableStateFlow(_eleccionCanales.value)
+
+    /** La de la categoría abierta: solo comparte el idioma con la pestaña y empieza limpia cada vez. */
+    val eleccionCategoriaAbierta: StateFlow<EleccionCanales> = _eleccionCategoriaAbierta.asStateFlow()
 
     private val _webDisponible = MutableStateFlow(true)
 
@@ -112,7 +119,7 @@ class ExplorarViewModel internal constructor(
     /** Al volver con una categoría abierta. */
     fun alAbrirCategoria() {
         val categoria = _categoriaSeleccionada.value ?: return
-        canalesCategoria.mostrar(_eleccionCanales.value.aFiltro(categoria.id))
+        canalesCategoria.mostrar(_eleccionCategoriaAbierta.value.aFiltro(categoria.id))
     }
 
     fun seleccionarPestana(pestana: PestanaExplorar) {
@@ -152,28 +159,34 @@ class ExplorarViewModel internal constructor(
         categorias.recargar(eleccion)
     }
 
-    /** Vale para la lista que se esté viendo: la pestaña o la categoría abierta. */
+    /** Cambia la lista que se esté viendo: la de la pestaña o la de la categoría abierta. */
     fun elegirCanales(eleccion: EleccionCanales) {
-        val anterior = _eleccionCanales.value
+        val anterior = eleccionALaVista()
         if (eleccion == anterior) return
-        _eleccionCanales.value = eleccion
         if (eleccion.idioma != anterior.idioma) guardarIdioma(eleccion.idioma)
         val categoria = _categoriaSeleccionada.value
         if (categoria != null) {
+            _eleccionCategoriaAbierta.value = eleccion
+            // El idioma vale para todo Explorar; la pestaña recarga al volver a ella.
+            _eleccionCanales.value = _eleccionCanales.value.copy(idioma = eleccion.idioma)
             canalesCategoria.recargar(eleccion.aFiltro(categoria.id))
         } else {
+            _eleccionCanales.value = eleccion
             canales.recargar(eleccion.aFiltro())
         }
     }
 
+    private fun eleccionALaVista(): EleccionCanales =
+        if (_categoriaSeleccionada.value != null) _eleccionCategoriaAbierta.value else _eleccionCanales.value
+
     fun elegirOrdenCategorias(orden: OrdenCategorias) =
         elegirCategorias(_eleccionCategorias.value.copy(orden = orden))
 
-    fun elegirOrdenCanales(orden: OrdenDirectos) = elegirCanales(_eleccionCanales.value.copy(orden = orden))
+    fun elegirOrdenCanales(orden: OrdenDirectos) = elegirCanales(eleccionALaVista().copy(orden = orden))
 
     fun quitarFiltrosCategorias() = elegirCategorias(_eleccionCategorias.value.copy(etiquetas = emptyList()))
 
-    fun quitarFiltrosCanales() = elegirCanales(_eleccionCanales.value.copy(idioma = null, etiqueta = null))
+    fun quitarFiltrosCanales() = elegirCanales(eleccionALaVista().copy(idioma = null, etiqueta = null))
 
     /** Las etiquetas solo hacen falta al abrir su panel: así no retrasan las carátulas. */
     fun pedirEtiquetas() {
@@ -207,14 +220,16 @@ class ExplorarViewModel internal constructor(
         val cargadas = (categorias.estado.value as? EstadoLista.Listo)?.elementos.orEmpty()
         _categoriaSeleccionada.value = completarCategoria(categoria, cargadas)
         canalesCategoria.claveEnfocada = null
-        canalesCategoria.recargar(_eleccionCanales.value.aFiltro(categoria.id))
+        val eleccion = EleccionCanales(idioma = _eleccionCanales.value.idioma)
+        _eleccionCategoriaAbierta.value = eleccion
+        canalesCategoria.recargar(eleccion.aFiltro(categoria.id))
     }
 
     fun cerrarCategoria() {
         canalesCategoria.cancelar()
         _retornoFoco.value = retornoAlCerrar
         _categoriaSeleccionada.value = null
-        // Los filtros de canales son los mismos: si cambiaron dentro, la pestaña se pone al día.
+        // Si dentro cambió el idioma, la pestaña se pone al día; si no, sigue como estaba.
         mostrarPestana()
     }
 

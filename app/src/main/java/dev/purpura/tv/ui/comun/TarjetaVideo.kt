@@ -158,7 +158,7 @@ fun TarjetaVideo(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
             ) {
-                LineaTarjeta(titulo, TextoClaro, estilos.titulo, estilos.altoTitulo)
+                TituloTarjeta(titulo, TextoClaro, estilos.titulo, estilos.altoTitulo)
                 if (canal != null) {
                     NombreCanal(nombre = canal.nombre, esPartner = canal.esPartner, estilos = estilos)
                 }
@@ -297,6 +297,37 @@ private fun PreviewTarjetasVideo() {
                     linea = "Clip de 雑談",
                 )
                 EsqueletoTarjetaVideo(conCanal = true, conLinea = true)
+            }
+        }
+    }
+}
+
+/** Título corto (no se mueve) y largo (con el foco espera 1 s y se desliza), uno junto al otro. */
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 640, heightDp = 260)
+@Composable
+private fun PreviewTitulosCortoYLargo() {
+    PurpuraTvTheme {
+        ProveedorDimensionesPantalla {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TarjetaVideo(
+                    titulo = "Grand Theft Auto V",
+                    miniaturaUrl = null,
+                    duracion = "1:02:03",
+                    vistas = "10 vistas",
+                    hace = "ayer",
+                    onClick = {},
+                )
+                TarjetaVideo(
+                    titulo = "VEIN STREAMER UNIVERSITY: la gran final de la temporada con todos los invitados",
+                    miniaturaUrl = null,
+                    duracion = "9:23:48",
+                    vistas = "1.189.087 vistas",
+                    hace = "hace 13 días",
+                    onClick = {},
+                )
             }
         }
     }

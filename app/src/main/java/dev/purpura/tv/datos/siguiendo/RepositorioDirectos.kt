@@ -9,8 +9,6 @@ import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.perfiles.PerfilesCanales
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +25,6 @@ internal interface FuenteDirectosHelix {
         userId: String,
         cursor: String? = null,
     ): ResultadoHelix<PaginaDirectos>
-    suspend fun directosPopulares(accessToken: String): ResultadoHelix<PaginaDirectos>
 }
 
 class RepositorioDirectos internal constructor(
@@ -60,10 +57,6 @@ class RepositorioDirectos internal constructor(
                 userId: String,
                 cursor: String?,
             ): ResultadoHelix<PaginaDirectos> = clienteHelix.directosSeguidos(accessToken, userId, cursor)
-
-            override suspend fun directosPopulares(
-                accessToken: String,
-            ): ResultadoHelix<PaginaDirectos> = clienteHelix.directosPopulares(accessToken)
         },
         mensajeErrorGenerico = mensajeErrorGenerico,
         mensajeLimiteExcedido = mensajeLimiteExcedido,
@@ -74,31 +67,19 @@ class RepositorioDirectos internal constructor(
     val ultimosSeguidos: StateFlow<InstantaneaSeguidos?> = _ultimosSeguidos.asStateFlow()
 
     suspend fun cargar(): EstadoSiguiendo {
-        return when (val consulta = consultarConRenovacion(incluirPopulares = true)) {
+        return when (val consulta = consultarConRenovacion()) {
             ConsultaInicial.SinSesion -> EstadoSiguiendo.SinSesion
             ConsultaInicial.SesionCaducada -> EstadoSiguiendo.SesionCaducada
             ConsultaInicial.SinRed -> EstadoSiguiendo.Error(mensajeErrorGenerico)
             is ConsultaInicial.Resultado -> when (val seguidos = consulta.seguidos) {
                 is ResultadoHelix.Ok -> {
-                    val populares = (consulta.populares as? ResultadoHelix.Ok)?.datos?.directos.orEmpty()
-                    val (enVivo, completo, bloqueCache) = completarYPublicarSeguidos(
+                    val (enVivo, completo) = completarYPublicarSeguidos(
                         token = consulta.tokenEnUso,
                         userId = consulta.userId,
                         primeraPagina = seguidos.datos,
-                        // Las fotos de las dos listas se piden juntas: una sola espera.
-                        antesDePublicar = { perfiles?.preparar(consulta.tokenEnUso, it + populares) },
+                        antesDePublicar = { perfiles?.preparar(consulta.tokenEnUso, it) },
                     )
-                    val loginsEnVivo = enVivo.mapTo(HashSet()) { it.login.lowercase() }
-                    val recomendados = populares
-                        .filter { it.login.lowercase() !in loginsEnVivo }
-                        .distinctBy { it.login.lowercase() }
-                        .map { it.conCacheMiniatura(bloqueCache) }
-                        .conPerfilesGuardados()
-                    EstadoSiguiendo.Listo(
-                        enVivo = enVivo,
-                        recomendados = recomendados,
-                        completo = completo,
-                    )
+                    EstadoSiguiendo.Listo(enVivo = enVivo, completo = completo)
                 }
 
                 ResultadoHelix.NoAutorizado -> EstadoSiguiendo.SesionCaducada
@@ -110,7 +91,7 @@ class RepositorioDirectos internal constructor(
 
     /** Lo llama el vigilante cada poco: las fotos salen de memoria, sin peticiones de más. */
     suspend fun refrescarSeguidos() {
-        val consulta = consultarConRenovacion(incluirPopulares = false) as? ConsultaInicial.Resultado
+        val consulta = consultarConRenovacion() as? ConsultaInicial.Resultado
             ?: return
         val seguidos = consulta.seguidos as? ResultadoHelix.Ok ?: return
         completarYPublicarSeguidos(
@@ -120,7 +101,7 @@ class RepositorioDirectos internal constructor(
         )
     }
 
-    private suspend fun consultarConRenovacion(incluirPopulares: Boolean): ConsultaInicial {
+    private suspend fun consultarConRenovacion(): ConsultaInicial {
         val sesion = proveedorSesion.estadoActual as? EstadoSesion.Conectado
             ?: return ConsultaInicial.SinSesion
 
@@ -130,45 +111,21 @@ class RepositorioDirectos internal constructor(
         }
 
         var tokenEnUso: String = tokenInicial
-        var (resSeguidos, resPopulares) = if (incluirPopulares) {
-            consultarEnParalelo(tokenInicial, sesion.userId)
-        } else {
-            fuenteHelix.directosSeguidos(tokenInicial, sesion.userId) to null
-        }
+        var resSeguidos = fuenteHelix.directosSeguidos(tokenInicial, sesion.userId)
 
-        val seguidosNoAutorizado = resSeguidos is ResultadoHelix.NoAutorizado
-        val popularesNoAutorizado = resPopulares is ResultadoHelix.NoAutorizado
-        if (seguidosNoAutorizado || popularesNoAutorizado) {
+        if (resSeguidos is ResultadoHelix.NoAutorizado) {
             val tokenRenovado = proveedorSesion.renovarToken(tokenInicial)
             if (tokenRenovado.isNullOrBlank()) {
-                if (seguidosNoAutorizado) {
-                    return sinToken()
-                }
-            } else {
-                val (nuevoSeguidos, nuevoPopulares) = coroutineScope {
-                    val segDeferred = if (seguidosNoAutorizado) {
-                        async { fuenteHelix.directosSeguidos(tokenRenovado, sesion.userId) }
-                    } else {
-                        null
-                    }
-                    val popDeferred = if (popularesNoAutorizado) {
-                        async { fuenteHelix.directosPopulares(tokenRenovado) }
-                    } else {
-                        null
-                    }
-                    (segDeferred?.await() ?: resSeguidos) to (popDeferred?.await() ?: resPopulares)
-                }
-                tokenEnUso = tokenRenovado
-                resSeguidos = nuevoSeguidos
-                resPopulares = nuevoPopulares
+                return sinToken()
             }
+            resSeguidos = fuenteHelix.directosSeguidos(tokenRenovado, sesion.userId)
+            tokenEnUso = tokenRenovado
         }
 
         return ConsultaInicial.Resultado(
             userId = sesion.userId,
             tokenEnUso = tokenEnUso,
             seguidos = resSeguidos,
-            populares = resPopulares,
         )
     }
 
@@ -204,7 +161,7 @@ class RepositorioDirectos internal constructor(
                 tomadaEnMs = ahora,
             )
         }
-        return SeguidosCargados(enVivo, completo, bloqueCache)
+        return SeguidosCargados(enVivo, completo)
     }
 
     private sealed interface ConsultaInicial {
@@ -215,7 +172,6 @@ class RepositorioDirectos internal constructor(
             val userId: String,
             val tokenEnUso: String,
             val seguidos: ResultadoHelix<PaginaDirectos>,
-            val populares: ResultadoHelix<PaginaDirectos>?,
         ) : ConsultaInicial
     }
 
@@ -239,15 +195,6 @@ class RepositorioDirectos internal constructor(
         return PaginasRestantes(extra, completo = true)
     }
 
-    private suspend fun consultarEnParalelo(
-        token: String,
-        userId: String,
-    ): Pair<ResultadoHelix<PaginaDirectos>, ResultadoHelix<PaginaDirectos>> = coroutineScope {
-        val seguidosDeferred = async { fuenteHelix.directosSeguidos(token, userId) }
-        val popularesDeferred = async { fuenteHelix.directosPopulares(token) }
-        seguidosDeferred.await() to popularesDeferred.await()
-    }
-
     private fun List<Directo>.conPerfilesGuardados(): List<Directo> = perfiles?.completar(this) ?: this
 
     private fun Directo.conCacheMiniatura(bloqueCache: Long): Directo {
@@ -260,7 +207,6 @@ class RepositorioDirectos internal constructor(
     private data class SeguidosCargados(
         val enVivo: List<Directo>,
         val completo: Boolean,
-        val bloqueCache: Long,
     )
 
     private data class PaginasRestantes(val directos: List<Directo>, val completo: Boolean)

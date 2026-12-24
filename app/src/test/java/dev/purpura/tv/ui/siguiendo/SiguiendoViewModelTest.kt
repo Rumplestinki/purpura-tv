@@ -43,7 +43,6 @@ class SiguiendoViewModelTest {
         )
         val esperado = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_a", 1_500)),
-            recomendados = listOf(directo("canal_b", 800)),
         )
         val viewModel = SiguiendoViewModel(
             estadoSesion = estadoSesion,
@@ -63,7 +62,6 @@ class SiguiendoViewModelTest {
         var llamadas = 0
         val esperado = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_conectado", 3_000)),
-            recomendados = emptyList(),
         )
         val viewModel = SiguiendoViewModel(
             estadoSesion = estadoSesion,
@@ -91,11 +89,9 @@ class SiguiendoViewModelTest {
         )
         val primeraCarga = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_1", 1_000)),
-            recomendados = emptyList(),
         )
         val segundaCarga = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_1", 2_500)),
-            recomendados = listOf(directo("canal_2", 900)),
         )
         var llamadas = 0
         val viewModel = SiguiendoViewModel(
@@ -138,7 +134,6 @@ class SiguiendoViewModelTest {
         )
         val primeraCarga = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_1", 1_000)),
-            recomendados = emptyList(),
         )
         var llamadas = 0
         val viewModel = SiguiendoViewModel(
@@ -164,8 +159,8 @@ class SiguiendoViewModelTest {
 
     @Test
     fun alVolverTrasHorasRecargaYaSinEsperarAlIntervaloNiMostrarCargando() = runTest(testDispatcher) {
-        val vieja = EstadoSiguiendo.Listo(enVivo = listOf(directo("terminado", 10)), recomendados = emptyList())
-        val nueva = EstadoSiguiendo.Listo(enVivo = listOf(directo("actual", 20)), recomendados = emptyList())
+        val vieja = EstadoSiguiendo.Listo(enVivo = listOf(directo("terminado", 10)))
+        val nueva = EstadoSiguiendo.Listo(enVivo = listOf(directo("actual", 20)))
         val respuesta = CompletableDeferred<EstadoSiguiendo>()
         var llamadas = 0
         val viewModel = SiguiendoViewModel(
@@ -194,7 +189,7 @@ class SiguiendoViewModelTest {
 
     @Test
     fun volverSinRedNoBorraLaListaAunqueParezcaSesionCaducada() = runTest(testDispatcher) {
-        val lista = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_1", 10)), recomendados = emptyList())
+        val lista = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_1", 10)))
         var llamadas = 0
         val viewModel = SiguiendoViewModel(
             estadoSesion = MutableStateFlow(EstadoSesion.Conectado(login = "usuario", userId = "77")),
@@ -216,7 +211,6 @@ class SiguiendoViewModelTest {
     fun unaRecargaAMediasNoQuitaCanalesDeUnaListaCompleta() = runTest(testDispatcher) {
         val completa = EstadoSiguiendo.Listo(
             enVivo = listOf(directo("canal_1", 20), directo("canal_2", 10)),
-            recomendados = emptyList(),
         )
         val aMedias = completa.copy(enVivo = completa.enVivo.take(1), completo = false)
         val respuestas = ArrayDeque(listOf(aMedias, completa, aMedias))
@@ -247,7 +241,7 @@ class SiguiendoViewModelTest {
     @Test
     fun sinConexionDaErrorYNoSinSesionYAlConectarCarga() = runTest(testDispatcher) {
         val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
-        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)), recomendados = emptyList())
+        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)))
         var reintentos = 0
         val viewModel = SiguiendoViewModel(
             estadoSesion = sesion,
@@ -270,7 +264,7 @@ class SiguiendoViewModelTest {
     @Test
     fun sinConexionNoBorraElContenidoQueYaEstabaEnPantalla() = runTest(testDispatcher) {
         val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
-        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)), recomendados = emptyList())
+        val listo = EstadoSiguiendo.Listo(enVivo = listOf(directo("canal_a", 10)))
         val viewModel = SiguiendoViewModel(estadoSesion = sesion, cargarDirectos = { listo })
         runCurrent()
 

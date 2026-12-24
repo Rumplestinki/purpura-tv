@@ -85,6 +85,7 @@ internal class CargaPortada(
     private var cursorBolsa: String? = null
     private var bolsaAgotada = false
     private var globalesPedidos = false
+    private var delCarrusel: Set<String> = emptySet()
 
     suspend fun ejecutar(): Portada {
         val arriba = conFotos(cargarPrimeraPantalla())
@@ -112,7 +113,11 @@ internal class CargaPortada(
         if (idsMios.isNotEmpty() && cuantosEnIdioma(componer(listOf(gustarte)), gustarte) < POCOS_EN_IDIOMA) {
             sumarDeCategorias(idsMios, soloIdioma = false)
         }
+        if (bolsa.count { it.esDeIdioma(idioma) } < POCOS_EN_IDIOMA) sumarGlobales()
 
+        // Antes que las filas: así no repiten lo que ya se ve en el carrusel.
+        val destacados = elegirDestacados(bolsa, idsMios.toSet(), idioma, clavesSeguidos)
+        delCarrusel = destacados.mapTo(HashSet()) { it.clave }
         val filas = filasConPais(gustarte)
             ?: componer(
                 listOf(
@@ -120,11 +125,7 @@ internal class CargaPortada(
                     PlanFila(MotivoFila.EnTuIdioma(idioma), soloIdioma = true, acepta = { true }),
                 ),
             )
-        if (bolsa.count { it.esDeIdioma(idioma) } < POCOS_EN_IDIOMA) sumarGlobales()
-        return Portada(
-            destacados = elegirDestacados(bolsa, idsMios.toSet(), idioma, clavesSeguidos),
-            filas = filas,
-        )
+        return Portada(destacados = destacados, filas = filas)
     }
 
     /** `null` si el país no tiene tabla o no llega al mínimo ni con toda la bolsa. */
@@ -264,7 +265,7 @@ internal class CargaPortada(
     }
 
     private fun componer(planes: List<PlanFila>, usados: Set<String> = emptySet()) =
-        componerFilas(bolsa, planes, idioma, excluidos = clavesSeguidos + usados)
+        componerFilas(bolsa, planes, idioma, excluidos = clavesSeguidos + usados, delCarrusel = delCarrusel)
 
     private fun cuantosEnIdioma(filas: List<FilaPortada.DeDirectos>, plan: PlanFila): Int =
         filas.firstOrNull { it.motivo == plan.motivo }?.directos?.count { it.esDeIdioma(idioma) } ?: 0

@@ -16,7 +16,8 @@ class SeleccionPortadaTest {
         bolsa: List<Directo>,
         vararg planes: PlanFila,
         excluidos: Set<String> = emptySet(),
-    ) = componerFilas(ordenarBolsa(bolsa), planes.toList(), "es", excluidos)
+        delCarrusel: Set<String> = emptySet(),
+    ) = componerFilas(ordenarBolsa(bolsa), planes.toList(), "es", excluidos, delCarrusel)
 
     @Test
     fun unCanalSaleSoloEnLaPrimeraFilaQueLoAcepta() {
@@ -39,6 +40,32 @@ class SeleccionPortadaTest {
 
         assertEquals(listOf("tendencia"), filas.map { it.id })
         assertEquals(4, filas.single().directos.size)
+    }
+
+    @Test
+    fun unCanalDelCarruselNoSaleEnLasFilas() {
+        val filas = componer(directos("a", 6, "1"), todo, delCarrusel = setOf("a-1", "a-2"))
+
+        assertEquals(listOf("a-3", "a-4", "a-5", "a-6"), filas.single().logins)
+    }
+
+    @Test
+    fun siSinElCarruselLaFilaNoLlegaAlMinimoSeCompletaAlFinalConLoJusto() {
+        val filas = componer(directos("a", 6, "1"), todo, delCarrusel = setOf("a-1", "a-2", "a-3"))
+        assertEquals(listOf("a-4", "a-5", "a-6", "a-1"), filas.single().logins)
+
+        assertTrue(componer(directos("a", 3, "1"), todo, delCarrusel = setOf("a-1")).isEmpty())
+    }
+
+    @Test
+    fun loConservadoTampocoRepiteElCarruselNuevo() {
+        val previa = Portada(filas = listOf(fila("1", "a"), fila("2", "b", cuantos = 4)))
+        val nueva = Portada(destacados = directos("a", 1) + directos("b", 1))
+
+        val portada = fusionarPortadas(previa, nueva, conservar = true, seguidos = emptySet())
+
+        assertEquals(listOf("a-2", "a-3", "a-4", "a-5", "a-6"), portada.filas[0].logins)
+        assertEquals(listOf("b-2", "b-3", "b-4", "b-1"), portada.filas[1].logins)
     }
 
     @Test

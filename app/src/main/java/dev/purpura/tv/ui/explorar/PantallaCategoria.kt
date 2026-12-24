@@ -172,21 +172,17 @@ internal fun PantallaCategoria(
             )
         }
 
-        val abierto = panel
-        if (abierto != null) {
-            PanelFiltro(
-                boton = abierto,
-                categorias = EleccionCategorias(),
-                canales = eleccion,
-                etiquetas = null,
-                directos = directos,
-                onCategorias = {},
-                onCanales = acciones.onCanales,
-                onCerrar = {
-                    destinoTrasPanel(abierto, clavesCabecera)?.let(focos::pedir)
-                    panel = null
-                },
-            )
-        }
+        PanelAbierto(
+            panel = { panel },
+            categorias = filtros.categorias,
+            canales = eleccion,
+            etiquetas = { null },
+            estadoCanales = estado,
+            acciones = acciones,
+            onCerrar = { boton ->
+                destinoTrasPanel(boton, clavesCabecera)?.let(focos::pedir)
+                panel = null
+            },
+        )
     }
 }

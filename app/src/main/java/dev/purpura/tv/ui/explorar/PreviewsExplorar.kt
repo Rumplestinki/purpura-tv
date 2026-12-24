@@ -42,7 +42,7 @@ private val Directos = List(10) {
 private fun Vista(datos: DatosExplorar, panel: BotonFiltro? = null) {
     PurpuraTvTheme {
         ProveedorDimensionesPantalla {
-            PantallaExplorar(datos = datos, acciones = AccionesExplorar(), panelInicial = panel)
+            PantallaExplorar(datos = datos, acciones = AccionesExplorar(), panelInicial = panel, etiquetas = { Etiquetas })
         }
     }
 }
@@ -67,7 +67,6 @@ private fun PreviewPanelEtiquetas() = Vista(
     datos = DatosExplorar(
         categorias = EstadoLista.Listo(Categorias),
         eleccionCategorias = EleccionCategorias(etiquetas = Etiquetas.take(3)),
-        etiquetas = Etiquetas,
     ),
     panel = BotonFiltro.ETIQUETAS,
 )

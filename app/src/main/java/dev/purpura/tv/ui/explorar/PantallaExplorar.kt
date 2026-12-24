@@ -44,7 +44,6 @@ internal data class DatosExplorar(
     val filtrosCategorias: FiltrosDisponibles = FiltrosDisponibles.TODOS,
     val filtrosCanales: FiltrosDisponibles = FiltrosDisponibles.TODOS,
     val webDisponible: Boolean = true,
-    val etiquetas: List<EtiquetaCatalogo>? = null,
 )
 
 internal class AccionesExplorar(
@@ -85,9 +84,9 @@ fun PantallaExplorar(
         filtrosCategorias = viewModel.categorias.filtrosDisponibles.collectAsState().value,
         filtrosCanales = viewModel.canales.filtrosDisponibles.collectAsState().value,
         webDisponible = viewModel.webDisponible.collectAsState().value,
-        etiquetas = viewModel.etiquetas.collectAsState().value,
     )
     val retornoFoco by viewModel.retornoFoco.collectAsState()
+    val etiquetas = viewModel.etiquetas.collectAsState()
 
     // También llega al entrar en la pantalla, no solo al volver a la app.
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
@@ -142,6 +141,7 @@ fun PantallaExplorar(
         focoEnMenu = focoEnMenu,
         gridState = gridState,
         retornoFoco = retornoFoco,
+        etiquetas = { etiquetas.value },
     )
 }
 
@@ -155,6 +155,7 @@ internal fun PantallaExplorar(
     gridState: LazyGridState = rememberLazyGridState(),
     retornoFoco: RetornoFoco? = null,
     panelInicial: BotonFiltro? = null,
+    etiquetas: () -> List<EtiquetaCatalogo>? = { null },
 ) {
     val enCategorias = datos.pestana == PestanaExplorar.CATEGORIAS
     val claveEstado = claveDe(if (enCategorias) datos.categorias else datos.canales)
@@ -304,24 +305,44 @@ internal fun PantallaExplorar(
             }
         }
 
-        val abierto = panel
-        if (abierto != null) {
-            PanelFiltro(
-                boton = abierto,
-                categorias = datos.eleccionCategorias,
-                canales = datos.eleccionCanales,
-                etiquetas = datos.etiquetas,
-                directos = (datos.canales as? EstadoLista.Listo)?.elementos.orEmpty(),
-                onCategorias = acciones.onCategorias,
-                onCanales = acciones.onCanales,
-                onCerrar = {
-                    // Primero el foco: si el panel desaparece con él puesto, Compose lo manda al menú.
-                    destinoTrasPanel(abierto, clavesCabecera)?.let(focos::pedir)
-                    panel = null
-                },
-            )
-        }
+        PanelAbierto(
+            panel = { panel },
+            categorias = datos.eleccionCategorias,
+            canales = datos.eleccionCanales,
+            etiquetas = etiquetas,
+            estadoCanales = datos.canales,
+            acciones = acciones,
+            onCerrar = { boton ->
+                // Primero el foco: si el panel desaparece con él puesto, Compose lo manda al menú.
+                destinoTrasPanel(boton, clavesCabecera)?.let(focos::pedir)
+                panel = null
+            },
+        )
     }
+}
+
+/** Aparte, para que abrir un panel o recibir sus etiquetas no recomponga la rejilla. */
+@Composable
+internal fun PanelAbierto(
+    panel: () -> BotonFiltro?,
+    categorias: EleccionCategorias,
+    canales: EleccionCanales,
+    etiquetas: () -> List<EtiquetaCatalogo>?,
+    estadoCanales: EstadoLista<Directo>,
+    acciones: AccionesExplorar,
+    onCerrar: (BotonFiltro) -> Unit,
+) {
+    val boton = panel() ?: return
+    PanelFiltro(
+        boton = boton,
+        categorias = categorias,
+        canales = canales,
+        etiquetas = etiquetas(),
+        directos = (estadoCanales as? EstadoLista.Listo)?.elementos.orEmpty(),
+        onCategorias = acciones.onCategorias,
+        onCanales = acciones.onCanales,
+        onCerrar = { onCerrar(boton) },
+    )
 }
 
 /** Sin sesión no hay nada que explorar: ocupa toda la pantalla, como antes. */

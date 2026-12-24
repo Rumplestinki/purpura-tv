@@ -28,8 +28,8 @@ internal const val ANCHO_MENU_CERRADO_MIN_DP = 68f
 internal const val ANCHO_MENU_CERRADO_MAX_DP = 80f
 internal const val ANCHO_MENU_ABIERTO_MIN_DP = 176f
 internal const val ANCHO_MENU_ABIERTO_MAX_DP = 240f
-internal const val SEPARACION_TARJETAS_MIN_DP = 12f
-internal const val SEPARACION_TARJETAS_MAX_DP = 20f
+internal const val SEPARACION_TARJETAS_MIN_DP = 7f
+internal const val SEPARACION_TARJETAS_MAX_DP = 9f
 internal const val ANCHO_TARJETA_MIN_DP = 120f
 internal const val ANCHO_TARJETA_MAX_DP = 280f
 internal const val TAMANO_QR_MIN_DP = 120f
@@ -93,7 +93,9 @@ fun calcularDimensionesPantalla(
     val anchoMenuCerrado = (anchoF * 0.075f).coerceIn(ANCHO_MENU_CERRADO_MIN_DP, ANCHO_MENU_CERRADO_MAX_DP)
     val anchoMenuAbierto = (anchoF * 0.22f).coerceIn(ANCHO_MENU_ABIERTO_MIN_DP, ANCHO_MENU_ABIERTO_MAX_DP)
 
-    val separacionTarjetas = (anchoF * 0.017f).coerceIn(SEPARACION_TARJETAS_MIN_DP, SEPARACION_TARJETAS_MAX_DP)
+    // Lo justo para que el marco de la tarjeta enfocada (borde y aumento) no toque a la vecina;
+    // `TarjetaTwitch` ya suma su relleno interior entre miniatura y miniatura.
+    val separacionTarjetas = (anchoF * 0.0067f).coerceIn(SEPARACION_TARJETAS_MIN_DP, SEPARACION_TARJETAS_MAX_DP)
     val anchoDisponibleFila = (anchoF - anchoMenuCerrado - margenHorizontal).coerceAtLeast(160f)
 
     val esTelefonoVertical = anchoF < altoF && anchoF < UMBRAL_ANCHO_COLUMNA_DP

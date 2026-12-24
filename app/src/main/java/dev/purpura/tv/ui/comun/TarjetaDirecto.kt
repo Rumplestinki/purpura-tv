@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -34,10 +33,8 @@ import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
-import dev.purpura.tv.ui.theme.TextoSecundario
 
 private val RojoEnVivo = Color(0xFFE91916)
-private val FondoEspectadores = Color(0xCC000000)
 
 @Composable
 fun TarjetaDirecto(
@@ -103,7 +100,7 @@ fun TarjetaDirecto(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.height(estilos.altoTitulo),
                 )
-                NombreCanal(directo = directo, estilos = estilos)
+                NombreCanal(nombre = directo.nombreVisible, esPartner = directo.esPartner, estilos = estilos)
                 Text(
                     text = directo.categoria,
                     color = GrisCategoria,
@@ -127,7 +124,6 @@ fun TarjetaDirecto(
 @Composable
 private fun MiniaturaDirecto(directo: Directo) {
     val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
-    val tamanoTexto = rememberEstilosTarjeta().etiqueta.fontSize
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,62 +139,21 @@ private fun MiniaturaDirecto(directo: Directo) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Text(
-            text = stringResource(R.string.insignia_en_vivo),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(6.dp)
-                .background(RojoEnVivo, RoundedCornerShape(3.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            color = Color.White,
-            fontSize = tamanoTexto,
-            lineHeight = tamanoTexto * 1.2f,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
+        RotuloMiniatura(
+            texto = stringResource(R.string.insignia_en_vivo),
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            fondo = RojoEnVivo,
+            colorTexto = Color.White,
+            peso = FontWeight.Bold,
         )
-        Text(
-            text = pluralStringResource(
+        RotuloMiniatura(
+            texto = pluralStringResource(
                 R.plurals.canal_espectadores,
                 directo.espectadores.coerceAtLeast(0),
                 formatearEspectadoresCompleto(directo.espectadores),
             ),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp)
-                .background(FondoEspectadores, RoundedCornerShape(3.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            color = TextoClaro,
-            fontSize = tamanoTexto,
-            lineHeight = tamanoTexto * 1.2f,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
         )
-    }
-}
-
-@Composable
-private fun NombreCanal(directo: Directo, estilos: EstilosTarjeta) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(estilos.altoCanal),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = directo.nombreVisible,
-            color = TextoSecundario,
-            style = estilos.canal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (directo.esPartner) {
-            InsigniaSocio(
-                tamano = estilos.altoCanal * 0.8f,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
     }
 }
 

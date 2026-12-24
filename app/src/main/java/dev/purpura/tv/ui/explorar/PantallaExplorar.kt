@@ -5,16 +5,13 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,8 +22,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,11 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,30 +50,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.RegistrarFilaFoco
+import dev.purpura.tv.ui.comun.TarjetaCategoria
 import dev.purpura.tv.ui.comun.escalar
+import dev.purpura.tv.ui.comun.separacionRejilla
+import dev.purpura.tv.ui.comun.tarjetaEnRejilla
 import dev.purpura.tv.ui.theme.AcentoPurpura
-import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
-import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private val FondoTarjetaCategoria = Color(0xFF0A0A0D)
 private const val FILA_CATEGORIAS = "explorar_categorias"
 
 @Composable
@@ -325,7 +311,7 @@ private fun ContenidoExplorar(
                 horizontal = dimensiones.margenHorizontal,
                 vertical = dimensiones.margenVertical,
             ),
-            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionRejilla),
             verticalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
         ) {
             item(
@@ -378,7 +364,7 @@ private fun ContenidoExplorar(
                     TarjetaCategoria(
                         categoria = categoria,
                         onClick = { onClickCategoria(categoria) },
-                        modifier = Modifier.focusRequester(focoTarjeta),
+                        modifier = Modifier.tarjetaEnRejilla().focusRequester(focoTarjeta),
                     )
                 }
             }
@@ -402,99 +388,6 @@ private fun ContenidoExplorar(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun TarjetaCategoria(
-    categoria: Categoria,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val contexto = LocalContext.current
-    val formaTarjeta = RoundedCornerShape(12.dp)
-    val urlCaratula = categoria.caratulaUrl?.takeIf { it.isNotBlank() }
-    val solicitudCaratula = remember(contexto, urlCaratula) {
-        urlCaratula?.let { url ->
-            ImageRequest.Builder(contexto)
-                .data(url)
-                .crossfade(false)
-                .build()
-        }
-    }
-    var falloCargaCaratula by remember(urlCaratula) { mutableStateOf(false) }
-
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { contentDescription = categoria.nombre },
-        shape = CardDefaults.shape(shape = formaTarjeta),
-        colors = CardDefaults.colors(
-            containerColor = FondoTarjetaCategoria,
-            focusedContainerColor = SuperficieOscura,
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.05f),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(3.dp, AcentoPurpura),
-                shape = formaTarjeta,
-            ),
-        ),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .background(SuperficieOscura),
-            ) {
-                if (solicitudCaratula != null) {
-                    AsyncImage(
-                        model = solicitudCaratula,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { falloCargaCaratula = false },
-                        onError = { falloCargaCaratula = true },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                if (solicitudCaratula == null || falloCargaCaratula) {
-                    val inicial = remember(categoria.nombre) { obtenerInicialCategoria(categoria.nombre) }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(52.dp)
-                            .background(AcentoTenue, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = inicial,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = 24.sp,
-                                lineHeight = 28.sp,
-                            ),
-                            color = AcentoPurpuraClaro,
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = categoria.nombre,
-                color = TextoClaro,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
         }
     }
 }
@@ -552,9 +445,6 @@ internal suspend fun aplicarPeticionFoco(peticion: PeticionFoco, foco: FocusRequ
         runCatching { foco.requestFocus() }
     }
 }
-
-internal fun obtenerInicialCategoria(nombre: String): String =
-    nombre.trim().firstOrNull()?.uppercase() ?: "?"
 
 @Composable
 internal fun IndicadorCargaExplorar(

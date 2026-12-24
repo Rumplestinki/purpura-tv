@@ -44,9 +44,9 @@ fun EsqueletoTarjetaDirecto(modifier: Modifier = Modifier) {
         ) {
             Box(modifier = Modifier.size(avatarTarjeta(dimensiones.anchoTarjeta)).background(SuperficieOscura, CircleShape))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta)) {
-                Barra(estilos.altoTitulo, 0.9f)
-                Barra(estilos.altoCanal, 0.55f)
-                Barra(estilos.altoCategoria, 0.7f)
+                BarraEsqueleto(estilos.altoTitulo, 0.9f)
+                BarraEsqueleto(estilos.altoCanal, 0.55f)
+                BarraEsqueleto(estilos.altoCategoria, 0.7f)
                 Row(modifier = Modifier.height(estilos.altoEtiquetas), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -61,7 +61,7 @@ fun EsqueletoTarjetaDirecto(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Barra(alto: Dp, fraccion: Float) {
+internal fun BarraEsqueleto(alto: Dp, fraccion: Float) {
     Box(modifier = Modifier.height(alto), contentAlignment = Alignment.CenterStart) {
         Box(
             modifier = Modifier

@@ -19,7 +19,6 @@ import dev.purpura.tv.datos.catalogo.PaginaCatalogo
 import dev.purpura.tv.datos.catalogo.PreferenciaIdiomaDirectos
 import dev.purpura.tv.datos.catalogo.RepositorioCatalogo
 import dev.purpura.tv.datos.explorar.ResultadoExplorar
-import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +26,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Qué pestaña, categoría y filtros hay elegidos. Las listas las lleva [CargadorLista]. */
+/**
+ * Qué pestaña, categoría y filtros hay elegidos. Las listas las lleva [CargadorLista].
+ *
+ * Con [categoriaPropia] sirve a la página de esa categoría: ya nace abierta y las pestañas no cargan.
+ */
 class ExplorarViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
     private val cargarCategorias: suspend (FiltroCategorias, CursorCatalogo?) -> ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>>,
@@ -35,14 +38,16 @@ class ExplorarViewModel internal constructor(
     private val cargarEtiquetas: suspend () -> List<EtiquetaCatalogo> = { emptyList() },
     private val ahoraMs: () -> Long,
     private val reintentarConexion: () -> Unit = {},
-    idiomaInicial: IdiomaDirecto? = null,
+    private val leerIdioma: () -> IdiomaDirecto? = { null },
     private val guardarIdioma: (IdiomaDirecto?) -> Unit = {},
+    private val categoriaPropia: CategoriaCatalogo? = null,
 ) : ViewModel() {
 
     constructor(
         gestorSesion: GestorSesion,
         repositorio: RepositorioCatalogo,
         preferenciaIdioma: PreferenciaIdiomaDirectos,
+        categoriaPropia: CategoriaCatalogo? = null,
     ) : this(
         estadoSesion = gestorSesion.estado,
         cargarCategorias = repositorio::categorias,
@@ -51,8 +56,9 @@ class ExplorarViewModel internal constructor(
         // Cuenta también el tiempo con la tele en reposo.
         ahoraMs = SystemClock::elapsedRealtime,
         reintentarConexion = gestorSesion::reintentarConexion,
-        idiomaInicial = preferenciaIdioma.leer(),
+        leerIdioma = preferenciaIdioma::leer,
         guardarIdioma = preferenciaIdioma::guardar,
+        categoriaPropia = categoriaPropia,
     )
 
     private val _pestana = MutableStateFlow(PestanaExplorar.CATEGORIAS)
@@ -61,7 +67,7 @@ class ExplorarViewModel internal constructor(
     private val _eleccionCategorias = MutableStateFlow(EleccionCategorias())
     val eleccionCategorias: StateFlow<EleccionCategorias> = _eleccionCategorias.asStateFlow()
 
-    private val _eleccionCanales = MutableStateFlow(EleccionCanales(idioma = idiomaInicial))
+    private val _eleccionCanales = MutableStateFlow(EleccionCanales(idioma = leerIdioma()))
 
     /** La de la pestaña «Canales en vivo». */
     val eleccionCanales: StateFlow<EleccionCanales> = _eleccionCanales.asStateFlow()
@@ -81,7 +87,7 @@ class ExplorarViewModel internal constructor(
     /** `null` mientras se piden; vacía si no están disponibles. */
     val etiquetas: StateFlow<List<EtiquetaCatalogo>?> = _etiquetas.asStateFlow()
 
-    private val _categoriaSeleccionada = MutableStateFlow<CategoriaCatalogo?>(null)
+    private val _categoriaSeleccionada = MutableStateFlow(categoriaPropia)
     val categoriaSeleccionada: StateFlow<CategoriaCatalogo?> = _categoriaSeleccionada.asStateFlow()
 
     private val _retornoFoco = MutableStateFlow<RetornoFoco?>(null)
@@ -106,7 +112,7 @@ class ExplorarViewModel internal constructor(
     )
 
     internal val canales = crearCargadorDirectos()
-    internal val canalesCategoria = crearCargadorDirectos()
+    internal val canalesCategoria = crearCargadorDirectos(alCargarPrimera = ::completarCabecera)
 
     init {
         viewModelScope.launch {
@@ -114,7 +120,11 @@ class ExplorarViewModel internal constructor(
         }
     }
 
-    fun alAbrirPantalla() = mostrarPestana()
+    fun alAbrirPantalla() {
+        // La página de una categoría pudo cambiarlo mientras tanto.
+        _eleccionCanales.value = _eleccionCanales.value.copy(idioma = leerIdioma())
+        mostrarPestana()
+    }
 
     /** Al volver con una categoría abierta. */
     fun alAbrirCategoria() {
@@ -211,9 +221,6 @@ class ExplorarViewModel internal constructor(
 
     fun abrirCategoria(categoria: CategoriaCatalogo) = abrir(categoria, RetornoFoco.Tarjeta(categoria.id))
 
-    /** Desde Buscar o Inicio, que solo conocen su nombre y su carátula. */
-    fun abrirCategoria(categoria: Categoria) = abrirCategoria(categoria.aCatalogo())
-
     private fun abrir(categoria: CategoriaCatalogo, retorno: RetornoFoco) {
         retornoAlCerrar = retorno
         _retornoFoco.value = null
@@ -272,6 +279,10 @@ class ExplorarViewModel internal constructor(
             canalesCategoria.alPerderSesion(sesion)
             return
         }
+        if (categoriaPropia != null) {
+            alAbrirCategoria()
+            return
+        }
         // Si ya hay lista, puede que al volver no hubiera red todavía: se mira ahora si es vieja.
         categorias.mostrar(_eleccionCategorias.value)
         if (_pestana.value == PestanaExplorar.CANALES) mostrarPestana()
@@ -290,14 +301,26 @@ class ExplorarViewModel internal constructor(
         return ResultadoExplorar.Ok(pagina.copy(elementos = ordenarRecomendadas(pagina.elementos, idsSeguidas)))
     }
 
-    private fun crearCargadorDirectos() = CargadorLista(
+    /**
+     * La página de una categoría pinta primero sus canales; los espectadores y etiquetas de la
+     * cabecera salen de la lista de categorías, que solo los trae con la web disponible.
+     */
+    private fun completarCabecera(disponibles: FiltrosDisponibles) {
+        if (categoriaPropia == null || disponibles != FiltrosDisponibles.TODOS) return
+        categorias.mostrar(_eleccionCategorias.value)
+    }
+
+    private fun crearCargadorDirectos(alCargarPrimera: (FiltrosDisponibles) -> Unit = {}) = CargadorLista(
         alcance = viewModelScope,
         estadoSesion = estadoSesion,
         filtroInicial = _eleccionCanales.value.aFiltro(),
         ahoraMs = ahoraMs,
         clave = { directo: Directo -> directo.login.lowercase() },
         cumpleFiltro = ::cumpleFiltroCanales,
-        alCargarPrimera = { disponibles, _ -> anotarDisponibles(disponibles) },
+        alCargarPrimera = { disponibles, _ ->
+            anotarDisponibles(disponibles)
+            alCargarPrimera(disponibles)
+        },
         pedir = { filtro, cursor -> cargarDirectos(filtro, cursor) },
     )
 
@@ -310,11 +333,12 @@ class ExplorarViewModel internal constructor(
             gestorSesion: GestorSesion,
             repositorio: RepositorioCatalogo,
             preferenciaIdioma: PreferenciaIdiomaDirectos,
+            categoriaPropia: CategoriaCatalogo? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 if (modelClass.isAssignableFrom(ExplorarViewModel::class.java)) {
-                    return ExplorarViewModel(gestorSesion, repositorio, preferenciaIdioma) as T
+                    return ExplorarViewModel(gestorSesion, repositorio, preferenciaIdioma, categoriaPropia) as T
                 }
                 throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
             }

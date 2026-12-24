@@ -44,6 +44,9 @@ import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 
+/** Lo justo para que «311,4 mil espectadores» quepa con siete carátulas por fila. */
+private val TextoLinea = 11.5.sp
+
 private val RosaNuevo = Color(0xFFFF75E6)
 
 /** Ancho con el que la carátula mide lo previsto en `anchoCategoriaBusqueda`. */
@@ -53,7 +56,7 @@ internal val DimensionesPantalla.anchoTarjetaCategoria: Dp
 /**
  * Carátula 3:4 con el nombre debajo. [linea], [etiquetas] y [esNueva] son opcionales; con
  * [reservarLinea] y [reservarEtiquetas] su hueco se guarda aunque falten, para que toda la rejilla
- * mida igual.
+ * mida igual. [lineaLeida] es lo que dice el lector de pantalla si [linea] va abreviada.
  *
  * En una fila mide `anchoTarjetaCategoria`; en una rejilla, pásale `Modifier.tarjetaEnRejilla()`.
  */
@@ -63,6 +66,7 @@ fun TarjetaCategoria(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     linea: String = "",
+    lineaLeida: String = linea,
     etiquetas: List<String> = emptyList(),
     esNueva: Boolean = false,
     reservarLinea: Boolean = false,
@@ -73,8 +77,8 @@ fun TarjetaCategoria(
     val visibles = remember(etiquetas) {
         etiquetas.filter { it.isNotBlank() }.take(MAXIMO_ETIQUETAS_TARJETA)
     }
-    val descripcion = remember(categoria.nombre, linea, esNueva, textoNueva) {
-        unirDescripcion(categoria.nombre, if (esNueva) textoNueva else "", linea)
+    val descripcion = remember(categoria.nombre, lineaLeida, esNueva, textoNueva) {
+        unirDescripcion(categoria.nombre, if (esNueva) textoNueva else "", lineaLeida)
     }
 
     TarjetaTwitch(
@@ -89,7 +93,8 @@ fun TarjetaCategoria(
         ) {
             TituloTarjeta(categoria.nombre, TextoClaro, estilos.titulo, estilos.altoTitulo)
             if (reservarLinea || linea.isNotBlank()) {
-                LineaTarjeta(linea, GrisCategoria, estilos.categoria, estilos.altoCategoria)
+                val estiloLinea = remember(estilos) { estilos.categoria.copy(fontSize = TextoLinea) }
+                LineaTarjeta(linea, GrisCategoria, estiloLinea, estilos.altoCategoria)
             }
             if (reservarEtiquetas || visibles.isNotEmpty()) {
                 FilaEtiquetas(
@@ -181,7 +186,7 @@ private fun PreviewTarjetasCategoria() {
                 TarjetaCategoria(
                     categoria = Categoria("1", "The Legend of Zelda: Ocarina of Time", null),
                     onClick = {},
-                    linea = "350.177 espectadores",
+                    linea = "350,2 mil espectadores",
                     etiquetas = listOf("Aventura", "Una etiqueta larguísima"),
                     esNueva = true,
                 )

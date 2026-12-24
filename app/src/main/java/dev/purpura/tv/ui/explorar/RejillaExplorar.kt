@@ -321,7 +321,8 @@ internal fun modeloCategorias(
             categoria = remember(categoria) { categoria.aCategoria() },
             onClick = { onClick(categoria) },
             modifier = modifier,
-            linea = textoEspectadores(categoria.espectadores),
+            linea = textoEspectadoresCorto(categoria.espectadores),
+            lineaLeida = textoEspectadores(categoria.espectadores),
             etiquetas = remember(categoria.etiquetas) {
                 categoria.etiquetas.take(MAXIMO_ETIQUETAS_TARJETA).map { it.nombre }
             },

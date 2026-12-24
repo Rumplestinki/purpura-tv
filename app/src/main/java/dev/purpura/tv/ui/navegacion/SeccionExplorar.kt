@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.purpura.tv.PurpuraApp
 import dev.purpura.tv.datos.catalogo.PreferenciaIdiomaDirectos
-import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.portada.categoriasFrecuentes
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
@@ -23,16 +22,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 
-/**
- * [reiniciarExplorar] y [categoriaPendiente] viven en la app para sobrevivir a cambiar de sección.
- */
+/** [reiniciarExplorar] vive en la app para sobrevivir a cambiar de sección. */
 @Composable
 internal fun SeccionExplorar(
     accesos: AccesosSeccion,
     siguiendoViewModel: SiguiendoViewModel,
     reiniciarExplorar: Int,
-    categoriaPendiente: Categoria?,
-    onCategoriaPendienteConsumida: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PurpuraApp
     val preferenciaIdioma = remember(app) { PreferenciaIdiomaDirectos(app) }
@@ -59,13 +54,6 @@ internal fun SeccionExplorar(
             .map { listo -> categoriasFrecuentes(listo.enVivo).map { it.id } }
             .distinctUntilChanged()
             .collect(viewModel::actualizarCategoriasSeguidas)
-    }
-
-    LaunchedEffect(viewModel, categoriaPendiente) {
-        if (categoriaPendiente != null) {
-            viewModel.abrirCategoria(categoriaPendiente)
-            onCategoriaPendienteConsumida()
-        }
     }
 
     DisposableEffect(viewModel) {

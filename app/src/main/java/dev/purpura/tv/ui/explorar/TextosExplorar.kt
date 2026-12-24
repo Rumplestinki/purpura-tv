@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.catalogo.IdiomaDirecto
 import dev.purpura.tv.datos.catalogo.OrdenDirectos
+import dev.purpura.tv.ui.comun.formatearEspectadores
 import dev.purpura.tv.ui.comun.formatearEspectadoresCompleto
 
 @StringRes
@@ -98,12 +99,21 @@ internal fun textoBoton(
 /** Vacío si no se sabe cuántos hay (la categoría viene de la API oficial). */
 @Composable
 internal fun textoEspectadores(espectadores: Int?): String =
+    textoEspectadores(espectadores, ::formatearEspectadoresCompleto)
+
+/** «66,6 mil espectadores»: la cifra entera no cabe bajo una carátula. */
+@Composable
+internal fun textoEspectadoresCorto(espectadores: Int?): String =
+    textoEspectadores(espectadores, ::formatearEspectadores)
+
+@Composable
+private fun textoEspectadores(espectadores: Int?, formatear: (Int) -> String): String =
     if (espectadores == null) {
         ""
     } else {
         pluralStringResource(
             R.plurals.explorar_espectadores,
             espectadores,
-            formatearEspectadoresCompleto(espectadores),
+            formatear(espectadores),
         )
     }

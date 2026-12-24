@@ -2,6 +2,10 @@ package dev.purpura.tv.ui.comun
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.MarqueeSpacing
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,16 +14,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import android.provider.Settings
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +42,7 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
@@ -117,25 +132,31 @@ internal fun TarjetaTwitch(
     ancho: Dp = LocalDimensionesPantalla.current.anchoTarjeta,
     contenido: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        onClick = onClick,
-        onLongClick = null,
-        modifier = modifier.width(ancho),
-        shape = CardDefaults.shape(shape = FormaTarjeta),
-        colors = CardDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = SuperficieOscura,
-        ),
-        scale = CardDefaults.scale(focusedScale = ESCALA_FOCO_TARJETA),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(GrosorFocoTarjeta, AcentoPurpura),
-                shape = FormaTarjeta,
+    val fuenteInteraccion = remember { MutableInteractionSource() }
+    // Solo se pasa el `State`, no su valor: leerlo aquí recompondría toda la tarjeta con cada foco.
+    val enfocada = fuenteInteraccion.collectIsFocusedAsState()
+    CompositionLocalProvider(LocalTarjetaEnfocada provides enfocada) {
+        Card(
+            onClick = onClick,
+            onLongClick = null,
+            modifier = modifier.width(ancho),
+            shape = CardDefaults.shape(shape = FormaTarjeta),
+            colors = CardDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = SuperficieOscura,
             ),
-        ),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(RellenoTarjeta)) {
-            contenido()
+            scale = CardDefaults.scale(focusedScale = ESCALA_FOCO_TARJETA),
+            border = CardDefaults.border(
+                focusedBorder = Border(
+                    border = BorderStroke(GrosorFocoTarjeta, AcentoPurpura),
+                    shape = FormaTarjeta,
+                ),
+            ),
+            interactionSource = fuenteInteraccion,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(RellenoTarjeta)) {
+                contenido()
+            }
         }
     }
 }
@@ -179,5 +200,105 @@ internal fun LineaTarjeta(texto: String, color: Color, estilo: TextStyle, alto: 
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.height(alto),
+    )
+}
+
+private object NuncaEnfocada : State<Boolean> {
+    override val value: Boolean = false
+}
+
+/** Si la tarjeta que contiene al componente tiene el foco; fuera de una tarjeta, nunca. */
+private val LocalTarjetaEnfocada = staticCompositionLocalOf<State<Boolean>> { NuncaEnfocada }
+
+internal const val ESPERA_TITULO_MS = 1000L
+internal const val VUELTAS_TITULO = 2
+private const val MARGEN_FIN_TITULO_MS = 300L
+private const val VELOCIDAD_TITULO_DP_POR_SEG = 40
+private const val ESPACIO_TITULO_DP = 32
+
+/** Sin animaciones en el sistema (escala 0, o ajuste raro negativo) el título no se desliza. */
+internal fun animacionesActivas(escala: Float): Boolean = escala > 0f
+
+/** Cuánto dura todo el desplazamiento: cada vuelta recorre el texto más el hueco, y hace una pausa. */
+internal fun duracionDesplazamientoMs(
+    anchoTextoPx: Float,
+    espacioPx: Float,
+    velocidadPxPorSeg: Float,
+    vueltas: Int,
+    pausaMs: Long,
+): Long {
+    if (velocidadPxPorSeg <= 0f || vueltas <= 0) return 0L
+    val recorridoMs = ((anchoTextoPx + espacioPx) / velocidadPxPorSeg * 1000f).toLong()
+    return vueltas * (recorridoMs + pausaMs) + MARGEN_FIN_TITULO_MS
+}
+
+/** Solo se desliza un título que no cabe, con foco y con las animaciones del sistema encendidas. */
+internal fun debeDesplazarTitulo(enfocada: Boolean, desborda: Boolean, animaciones: Boolean): Boolean =
+    enfocada && desborda && animaciones
+
+private class DesbordeTitulo {
+    var desborda = false
+}
+
+private fun escalaAnimacionesSistema(contexto: android.content.Context): Float =
+    Settings.Global.getFloat(contexto.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+
+/**
+ * Título de una tarjeta: una línea con puntos suspensivos; si la tarjeta tiene el foco y no cabe,
+ * espera [ESPERA_TITULO_MS], se desliza [VUELTAS_TITULO] veces y se queda quieto en el principio.
+ *
+ * Solo este componente lee el foco, así que al moverlo se recomponen los dos títulos implicados y nada más.
+ */
+@Composable
+internal fun TituloTarjeta(texto: String, color: Color, estilo: TextStyle, alto: Dp) {
+    val enfocada by LocalTarjetaEnfocada.current
+    var desplazando by remember(texto) { mutableStateOf(false) }
+    val desborde = remember(texto) { DesbordeTitulo() }
+    val contexto = LocalContext.current
+    val densidad = LocalDensity.current
+    val medidor = rememberTextMeasurer()
+
+    LaunchedEffect(enfocada, texto, estilo) {
+        desplazando = false
+        if (!enfocada) return@LaunchedEffect
+        delay(ESPERA_TITULO_MS)
+        val animaciones = animacionesActivas(escalaAnimacionesSistema(contexto))
+        if (!debeDesplazarTitulo(enfocada = true, desborda = desborde.desborda, animaciones = animaciones)) {
+            return@LaunchedEffect
+        }
+        val anchoTexto = medidor.measure(texto, estilo, softWrap = false, maxLines = 1).size.width
+        val duracion = with(densidad) {
+            duracionDesplazamientoMs(
+                anchoTextoPx = anchoTexto.toFloat(),
+                espacioPx = ESPACIO_TITULO_DP.dp.toPx(),
+                velocidadPxPorSeg = VELOCIDAD_TITULO_DP_POR_SEG.dp.toPx(),
+                vueltas = VUELTAS_TITULO,
+                pausaMs = ESPERA_TITULO_MS,
+            )
+        }
+        desplazando = true
+        delay(duracion)
+        desplazando = false
+    }
+
+    val desplazamiento = if (enfocada && desplazando) {
+        Modifier.basicMarquee(
+            iterations = VUELTAS_TITULO,
+            initialDelayMillis = 0,
+            repeatDelayMillis = ESPERA_TITULO_MS.toInt(),
+            spacing = MarqueeSpacing(ESPACIO_TITULO_DP.dp),
+            velocity = VELOCIDAD_TITULO_DP_POR_SEG.dp,
+        )
+    } else {
+        Modifier
+    }
+    Text(
+        text = texto,
+        color = color,
+        style = estilo,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!desplazando) desborde.desborda = it.didOverflowWidth },
+        modifier = Modifier.height(alto).then(desplazamiento),
     )
 }

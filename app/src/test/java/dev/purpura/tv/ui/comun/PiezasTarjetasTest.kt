@@ -3,6 +3,7 @@ package dev.purpura.tv.ui.comun
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,5 +71,36 @@ class PiezasTarjetasTest {
                     aumento + borde <= d.separacionTarjetas.value,
                 )
             }
+    }
+
+    @Test
+    fun `el titulo solo se desliza si tiene foco, no cabe y hay animaciones`() {
+        assertTrue(debeDesplazarTitulo(enfocada = true, desborda = true, animaciones = true))
+        assertFalse(debeDesplazarTitulo(enfocada = false, desborda = true, animaciones = true))
+        assertFalse(debeDesplazarTitulo(enfocada = true, desborda = false, animaciones = true))
+        assertFalse(debeDesplazarTitulo(enfocada = true, desborda = true, animaciones = false))
+    }
+
+    @Test
+    fun `con las animaciones apagadas en el sistema no hay desplazamiento`() {
+        assertFalse(animacionesActivas(0f))
+        assertFalse(animacionesActivas(-1f))
+        assertTrue(animacionesActivas(1f))
+        assertTrue(animacionesActivas(0.5f))
+    }
+
+    @Test
+    fun `la duracion suma las vueltas con su pausa y un margen`() {
+        // Cada vuelta: (300 + 100) px a 200 px/s = 2000 ms, más 1000 ms de pausa; dos vueltas y 300 ms de margen.
+        assertEquals(
+            6300L,
+            duracionDesplazamientoMs(300f, 100f, 200f, vueltas = 2, pausaMs = 1000L),
+        )
+    }
+
+    @Test
+    fun `la duracion es cero si no hay velocidad ni vueltas`() {
+        assertEquals(0L, duracionDesplazamientoMs(300f, 100f, 0f, vueltas = 2, pausaMs = 1000L))
+        assertEquals(0L, duracionDesplazamientoMs(300f, 100f, 200f, vueltas = 0, pausaMs = 1000L))
     }
 }

@@ -87,7 +87,7 @@ fun TarjetaCategoria(
             modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
         ) {
-            LineaTarjeta(categoria.nombre, TextoClaro, estilos.titulo, estilos.altoTitulo)
+            TituloTarjeta(categoria.nombre, TextoClaro, estilos.titulo, estilos.altoTitulo)
             if (reservarLinea || linea.isNotBlank()) {
                 LineaTarjeta(linea, GrisCategoria, estilos.categoria, estilos.altoCategoria)
             }

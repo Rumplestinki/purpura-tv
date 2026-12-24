@@ -92,14 +92,7 @@ fun TarjetaDirecto(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
             ) {
-                Text(
-                    text = directo.titulo,
-                    color = TextoClaro,
-                    style = estilos.titulo,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.height(estilos.altoTitulo),
-                )
+                TituloTarjeta(directo.titulo, TextoClaro, estilos.titulo, estilos.altoTitulo)
                 NombreCanal(nombre = directo.nombreVisible, esPartner = directo.esPartner, estilos = estilos)
                 Text(
                     text = directo.categoria,

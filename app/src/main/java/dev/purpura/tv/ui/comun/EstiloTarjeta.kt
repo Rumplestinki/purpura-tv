@@ -236,9 +236,15 @@ internal fun duracionDesplazamientoMs(
 internal fun debeDesplazarTitulo(enfocada: Boolean, desborda: Boolean, animaciones: Boolean): Boolean =
     enfocada && desborda && animaciones
 
+/** Lo último que midió el texto sin desplazar: si se cortó y cuánto ancho tenía el hueco. */
 private class DesbordeTitulo {
     var desborda = false
+    var anchoHuecoPx = 0
 }
+
+/** El texto en una sola línea no cabe si supera el ancho del hueco (con redondeo de un píxel). */
+internal fun textoNoCabe(anchoTextoPx: Float, anchoHuecoPx: Float): Boolean =
+    anchoHuecoPx > 0f && anchoTextoPx > anchoHuecoPx + 1f
 
 private fun escalaAnimacionesSistema(contexto: android.content.Context): Float =
     Settings.Global.getFloat(contexto.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -263,10 +269,12 @@ internal fun TituloTarjeta(texto: String, color: Color, estilo: TextStyle, alto:
         if (!enfocada) return@LaunchedEffect
         delay(ESPERA_TITULO_MS)
         val animaciones = animacionesActivas(escalaAnimacionesSistema(contexto))
-        if (!debeDesplazarTitulo(enfocada = true, desborda = desborde.desborda, animaciones = animaciones)) {
+        if (!animaciones || !desborde.desborda) return@LaunchedEffect
+        val anchoTexto = medidor.measure(texto, estilo, softWrap = false, maxLines = 1).size.width
+        val cabe = !textoNoCabe(anchoTexto.toFloat(), desborde.anchoHuecoPx.toFloat())
+        if (!debeDesplazarTitulo(enfocada = true, desborda = !cabe, animaciones = animaciones)) {
             return@LaunchedEffect
         }
-        val anchoTexto = medidor.measure(texto, estilo, softWrap = false, maxLines = 1).size.width
         val duracion = with(densidad) {
             duracionDesplazamientoMs(
                 anchoTextoPx = anchoTexto.toFloat(),
@@ -298,7 +306,13 @@ internal fun TituloTarjeta(texto: String, color: Color, estilo: TextStyle, alto:
         style = estilo,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!desplazando) desborde.desborda = it.didOverflowWidth },
+        onTextLayout = {
+            if (!desplazando) {
+                // Con una línea y puntos suspensivos el ancho no se pasa: lo que se corta es el alto.
+                desborde.desborda = it.hasVisualOverflow
+                desborde.anchoHuecoPx = it.size.width
+            }
+        },
         modifier = Modifier.height(alto).then(desplazamiento),
     )
 }

@@ -103,4 +103,12 @@ class PiezasTarjetasTest {
         assertEquals(0L, duracionDesplazamientoMs(300f, 100f, 0f, vueltas = 2, pausaMs = 1000L))
         assertEquals(0L, duracionDesplazamientoMs(300f, 100f, 200f, vueltas = 0, pausaMs = 1000L))
     }
+
+    @Test
+    fun `el texto no cabe solo si supera el ancho del hueco`() {
+        assertTrue(textoNoCabe(anchoTextoPx = 400f, anchoHuecoPx = 300f))
+        assertFalse(textoNoCabe(anchoTextoPx = 300f, anchoHuecoPx = 300f))
+        assertFalse(textoNoCabe(anchoTextoPx = 300.5f, anchoHuecoPx = 300f))
+        assertFalse(textoNoCabe(anchoTextoPx = 400f, anchoHuecoPx = 0f))
+    }
 }

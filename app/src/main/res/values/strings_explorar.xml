@@ -9,8 +9,62 @@
     <string name="explorar_vacio">No hay categorías disponibles en este momento</string>
     <string name="explorar_error_generico">No se pudieron cargar las categorías. Inténtalo de nuevo.</string>
     <string name="explorar_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
-    <string name="explorar_categoria_cargando">Cargando directos de la categoría</string>
-    <string name="explorar_categoria_cargando_mas">Cargando más directos</string>
-    <string name="explorar_categoria_vacio">No hay directos en vivo en esta categoría</string>
-    <string name="explorar_categoria_error_generico">No se pudieron cargar los directos de esta categoría. Inténtalo de nuevo.</string>
+    <string name="explorar_canales_cargando">Cargando canales en vivo</string>
+    <string name="explorar_canales_cargando_mas">Cargando más canales</string>
+    <string name="explorar_canales_vacio">No hay canales en vivo en este momento</string>
+    <string name="explorar_categoria_vacio">No hay canales en vivo en esta categoría</string>
+    <string name="explorar_categoria_error_generico">No se pudieron cargar los canales en vivo. Inténtalo de nuevo.</string>
+
+    <plurals name="explorar_espectadores">
+        <item quantity="one">%1$s espectador</item>
+        <item quantity="other">%1$s espectadores</item>
+    </plurals>
+
+    <string name="explorar_acceso_irl">IRL</string>
+    <string name="explorar_acceso_musica">Música y DJ</string>
+    <string name="explorar_acceso_creative">Creative</string>
+    <string name="explorar_acceso_esports">Esports</string>
+    <string name="explorar_categoria_musica">Música</string>
+
+    <string name="explorar_pestana_categorias">Categorías</string>
+    <string name="explorar_pestana_canales">Canales en vivo</string>
+
+    <string name="explorar_filtro_etiquetas">Etiquetas</string>
+    <string name="explorar_filtro_etiquetas_elegidas">Etiquetas: %1$s</string>
+    <string name="explorar_filtro_etiquetas_y_mas">Etiquetas: %1$s y %2$d más</string>
+    <string name="explorar_filtro_idioma">Idioma</string>
+    <string name="explorar_filtro_idioma_elegido">Idioma: %1$s</string>
+    <string name="explorar_filtro_etiqueta">Etiqueta</string>
+    <string name="explorar_filtro_etiqueta_elegida">Etiqueta: %1$s</string>
+    <string name="explorar_filtro_orden">Ordenar por</string>
+    <string name="explorar_filtro_orden_elegido">Ordenar por: %1$s</string>
+    <string name="explorar_filtro_quitar">Quitar filtros</string>
+    <string name="explorar_nada_con_filtros">Nada con estos filtros</string>
+
+    <string name="explorar_orden_mas_espectadores">Más espectadores</string>
+    <string name="explorar_orden_menos_espectadores">Menos espectadores</string>
+    <string name="explorar_orden_recientes">Recientes</string>
+    <string name="explorar_orden_recomendado">Recomendado para ti</string>
+
+    <string name="explorar_panel_listo">Listo</string>
+    <string name="explorar_panel_cargando">Cargando etiquetas…</string>
+    <string name="explorar_panel_sin_etiquetas">Las etiquetas no están disponibles ahora</string>
+    <string name="explorar_panel_cualquier_etiqueta">Cualquiera</string>
+    <string name="explorar_panel_escribir_etiqueta">Escribir otra etiqueta</string>
+
+    <string name="explorar_idioma_todos">Todos</string>
+    <string name="explorar_idioma_espanol">Español</string>
+    <string name="explorar_idioma_ingles">Inglés</string>
+    <string name="explorar_idioma_portugues">Portugués</string>
+    <string name="explorar_idioma_frances">Francés</string>
+    <string name="explorar_idioma_aleman">Alemán</string>
+    <string name="explorar_idioma_italiano">Italiano</string>
+    <string name="explorar_idioma_catalan">Catalán</string>
+    <string name="explorar_idioma_japones">Japonés</string>
+    <string name="explorar_idioma_coreano">Coreano</string>
+    <string name="explorar_idioma_chino">Chino</string>
+    <string name="explorar_idioma_ruso">Ruso</string>
+    <string name="explorar_idioma_polaco">Polaco</string>
+    <string name="explorar_idioma_turco">Turco</string>
+    <string name="explorar_idioma_arabe">Árabe</string>
 </resources>

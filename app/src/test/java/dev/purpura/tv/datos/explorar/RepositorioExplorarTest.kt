@@ -4,8 +4,12 @@ import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
+import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.perfiles.PerfilesCanales
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,6 +178,53 @@ class RepositorioExplorarTest {
         nombre = nombre,
         caratulaUrl = "https://img.example/cat-$id.jpg",
     )
+
+    @Test
+    fun directosPorCategoriaTraenFotoYSocio() = runTest {
+        val resultado = repoConPerfiles(perfilesFalsos { perfilesDe(it) })
+            .directosPorCategoria("509658") as ResultadoExplorar.Ok
+
+        val directo = resultado.datos.directos.single()
+        assertEquals("foto-1", directo.avatarUrl)
+        assertTrue(directo.esPartner)
+    }
+
+    @Test
+    fun siLosPerfilesFallanOTardanLaCategoriaSaleSinFoto() = runTest {
+        val fallos = listOf<suspend () -> ResultadoHelix<Map<String, PerfilBreve>>>(
+            { ResultadoHelix.Error("fallo") },
+            { ResultadoHelix.NoAutorizado },
+            { ResultadoHelix.LimiteExcedido(30) },
+            { awaitCancellation() },
+        )
+        val esperado = repoConPerfiles(null).directosPorCategoria("509658")
+        assertTrue(esperado is ResultadoExplorar.Ok)
+
+        for (fallo in fallos) {
+            assertEquals(esperado, repoConPerfiles(perfilesFalsos { fallo() }).directosPorCategoria("509658"))
+        }
+    }
+
+    private fun repoConPerfiles(perfiles: PerfilesCanales?) = RepositorioExplorar(
+        proveedorSesion = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok")),
+        ),
+        fuenteHelix = HelixExplorarFalso(
+            respuestaDirectos = { _, _, _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("uno", 10, null).copy(idCanal = "1")), null))
+            },
+        ),
+        ahoraMs = { 600_000L },
+        perfiles = perfiles,
+    )
+
+    private fun TestScope.perfilesFalsos(
+        responder: suspend (List<String>) -> ResultadoHelix<Map<String, PerfilBreve>>,
+    ) = PerfilesCanales(fuente = { _, ids -> responder(ids) }, alcance = backgroundScope)
+
+    private fun perfilesDe(ids: List<String>) =
+        ResultadoHelix.Ok(ids.associateWith { PerfilBreve("canal$it", "foto-$it", esPartner = true) })
 
     private fun directo(
         login: String,

@@ -2,10 +2,14 @@ package dev.purpura.tv.datos.siguiendo
 
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.helix.PaginaDirectos
+import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.perfiles.PerfilesCanales
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -568,6 +572,83 @@ class RepositorioDirectosTest {
         assertEquals(previa, repo.ultimosSeguidos.value)
         assertEquals(0, helix.llamadasPopulares)
     }
+
+    @Test
+    fun cargarPoneFotoYSocioEnLasDosListasConUnaSolaPeticion() = runTest {
+        val lotes = mutableListOf<List<String>>()
+        val repo = repoConPerfiles(
+            perfilesFalsos {
+                lotes += it
+                perfilesDe(it)
+            },
+        )
+
+        val resultado = repo.cargar() as EstadoSiguiendo.Listo
+
+        assertEquals(listOf(listOf("1", "2")), lotes)
+        assertEquals("foto-1", resultado.enVivo.single().avatarUrl)
+        assertEquals("foto-2", resultado.recomendados.single().avatarUrl)
+        assertTrue((resultado.enVivo + resultado.recomendados).all { it.esPartner })
+    }
+
+    @Test
+    fun siLosPerfilesFallanOTardanLasListasSalenSinFoto() = runTest {
+        val fallos = listOf<suspend () -> ResultadoHelix<Map<String, PerfilBreve>>>(
+            { ResultadoHelix.Error("fallo") },
+            { ResultadoHelix.NoAutorizado },
+            { ResultadoHelix.LimiteExcedido(30) },
+            { awaitCancellation() },
+        )
+        val esperado = repoConPerfiles(null).cargar() as EstadoSiguiendo.Listo
+        assertEquals(1, esperado.enVivo.size)
+
+        for (fallo in fallos) {
+            assertEquals(esperado, repoConPerfiles(perfilesFalsos { fallo() }).cargar())
+        }
+    }
+
+    @Test
+    fun refrescarSeguidosUsaSoloLasFotosGuardadas() = runTest {
+        var peticiones = 0
+        val perfiles = perfilesFalsos {
+            peticiones++
+            perfilesDe(it)
+        }
+        val repo = repoConPerfiles(perfiles)
+
+        repo.refrescarSeguidos()
+        assertEquals(0, peticiones)
+        assertNull(repo.ultimosSeguidos.value?.enVivo?.single()?.avatarUrl)
+
+        perfiles.obtener("token_ok", listOf("1"))
+        repo.refrescarSeguidos()
+        assertEquals(1, peticiones)
+        assertEquals("foto-1", repo.ultimosSeguidos.value?.enVivo?.single()?.avatarUrl)
+    }
+
+    private fun repoConPerfiles(perfiles: PerfilesCanales?) = RepositorioDirectos(
+        proveedorSesion = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("token_ok", "token_ok")),
+        ),
+        fuenteHelix = HelixFalso(
+            respuestaSeguidos = { _, _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("seguido", 10).copy(idCanal = "1")), null))
+            },
+            respuestaPopulares = { _ ->
+                ResultadoHelix.Ok(PaginaDirectos(listOf(directo("popular", 20).copy(idCanal = "2")), null))
+            },
+        ),
+        ahoraMs = { 600_000L },
+        perfiles = perfiles,
+    )
+
+    private fun TestScope.perfilesFalsos(
+        responder: suspend (List<String>) -> ResultadoHelix<Map<String, PerfilBreve>>,
+    ) = PerfilesCanales(fuente = { _, ids -> responder(ids) }, alcance = backgroundScope)
+
+    private fun perfilesDe(ids: List<String>) =
+        ResultadoHelix.Ok(ids.associateWith { PerfilBreve("canal$it", "foto-$it", esPartner = true) })
 
     private fun directo(
         login: String,

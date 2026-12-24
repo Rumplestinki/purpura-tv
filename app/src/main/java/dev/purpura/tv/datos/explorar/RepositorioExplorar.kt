@@ -7,6 +7,7 @@ import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.perfiles.PerfilesCanales
 
 sealed interface ResultadoExplorar<out T> {
     data class Ok<T>(val datos: T) : ResultadoExplorar<T>
@@ -37,6 +38,7 @@ class RepositorioExplorar internal constructor(
     private val mensajeErrorCategorias: String = MENSAJE_ERROR_CATEGORIAS,
     private val mensajeErrorDirectos: String = MENSAJE_ERROR_DIRECTOS,
     private val mensajeLimiteExcedido: String = MENSAJE_LIMITE_EXCEDIDO,
+    private val perfiles: PerfilesCanales? = null,
 ) {
 
     constructor(
@@ -77,6 +79,7 @@ class RepositorioExplorar internal constructor(
         mensajeErrorCategorias = mensajeErrorCategorias,
         mensajeErrorDirectos = mensajeErrorDirectos,
         mensajeLimiteExcedido = mensajeLimiteExcedido,
+        perfiles = clienteHelix.perfiles,
     )
 
     suspend fun categoriasTop(cursor: String? = null): ResultadoExplorar<PaginaCategorias> =
@@ -95,14 +98,15 @@ class RepositorioExplorar internal constructor(
                 accessToken = token,
                 idCategoria = idCategoria,
                 cursor = cursor,
-            )
+            ).also { resultado ->
+                if (resultado is ResultadoHelix.Ok) perfiles?.preparar(token, resultado.datos.directos)
+            }
         }.mapearOk { pagina ->
             val bloqueCache = calcularBloqueCacheMiniatura(ahoraMs())
-            pagina.copy(
-                directos = pagina.directos
-                    .distinctBy { it.login.lowercase() }
-                    .map { it.conCacheMiniatura(bloqueCache) },
-            )
+            val directos = pagina.directos
+                .distinctBy { it.login.lowercase() }
+                .map { it.conCacheMiniatura(bloqueCache) }
+            pagina.copy(directos = perfiles?.completar(directos) ?: directos)
         }
 
     private suspend fun <T> ejecutarConToken(

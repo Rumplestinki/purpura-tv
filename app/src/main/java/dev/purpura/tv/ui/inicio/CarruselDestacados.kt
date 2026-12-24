@@ -82,6 +82,8 @@ private fun rememberMedidasCarrusel(): MedidasCarrusel {
 /**
  * Los destacados, de uno en uno. Es un solo elemento enfocable: izquierda y derecha cambian el del
  * centro. No avanza solo, porque cambiaría lo que abre OK justo al pulsarlo.
+ *
+ * Sin [destacados] es el hueco de la carga: mide lo mismo y ya recibe el foco, que conserva al llenarse.
  */
 @Composable
 internal fun CarruselDestacados(
@@ -91,12 +93,11 @@ internal fun CarruselDestacados(
     onAbrirCanal: (Directo) -> Unit,
     modificadorFoco: Modifier = Modifier,
 ) {
-    if (destacados.isEmpty()) return
     val medidas = rememberMedidasCarrusel()
     val logins = remember(destacados) { destacados.map { it.login } }
     val indice = estado.indiceEn(logins)
-    SideEffect { estado.fijar(logins) }
-    val directo = destacados[indice]
+    SideEffect { if (logins.isNotEmpty()) estado.fijar(logins) }
+    val directo = destacados.getOrNull(indice)
 
     Column(
         modifier = Modifier.fillMaxWidth().height(medidas.altoTotal),
@@ -112,9 +113,13 @@ internal fun CarruselDestacados(
             TarjetaDestacado(
                 directo = directo,
                 medidas = medidas,
-                posicion = stringResource(R.string.inicio_destacado_posicion, indice + 1, destacados.size),
-                onClick = { onAbrirDirecto(directo) },
-                onMantenerOk = { onAbrirCanal(directo) },
+                posicion = if (directo != null) {
+                    stringResource(R.string.inicio_destacado_posicion, indice + 1, destacados.size)
+                } else {
+                    ""
+                },
+                onClick = { directo?.let(onAbrirDirecto) },
+                onMantenerOk = { directo?.let(onAbrirCanal) },
                 modifier = Modifier
                     .align(Alignment.Center)
                     .onPreviewKeyEvent { evento ->
@@ -142,21 +147,25 @@ internal fun CarruselDestacados(
 
 @Composable
 private fun TarjetaDestacado(
-    directo: Directo,
+    directo: Directo?,
     medidas: MedidasCarrusel,
     posicion: String,
     onClick: () -> Unit,
     onMantenerOk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val descripcion = pluralStringResource(
-        R.plurals.tarjeta_directo_descripcion,
-        directo.espectadores.coerceAtLeast(0),
-        directo.nombreVisible,
-        formatearEspectadores(directo.espectadores),
-        directo.titulo,
-        directo.categoria,
-    )
+    val descripcion = if (directo != null) {
+        pluralStringResource(
+            R.plurals.tarjeta_directo_descripcion,
+            directo.espectadores.coerceAtLeast(0),
+            directo.nombreVisible,
+            formatearEspectadores(directo.espectadores),
+            directo.titulo,
+            directo.categoria,
+        )
+    } else {
+        stringResource(R.string.inicio_cargando_directos)
+    }
     Card(
         onClick = onClick,
         modifier = modifier
@@ -164,7 +173,9 @@ private fun TarjetaDestacado(
             .height(medidas.altoTarjeta)
             .pulsacionOk(
                 onCorta = onClick,
-                onLarga = resolverAccionLargaDirecto(directo.idCanal, onMantenerOk),
+                onLarga = resolverAccionLargaDirecto(directo?.idCanal, onMantenerOk),
+                // Un OK pulsado sobre el hueco no abre lo que llegue antes de soltarlo.
+                habilitado = directo != null,
                 etiquetaLarga = stringResource(R.string.canal_accion_ver_pagina),
             )
             .semantics(mergeDescendants = true) {
@@ -185,6 +196,7 @@ private fun TarjetaDestacado(
             ),
         ),
     ) {
+        if (directo == null) return@Card
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.width(medidas.anchoMiniatura).fillMaxHeight()) {
                 MiniaturaDestacado(directo, medidas, Modifier.fillMaxSize())
@@ -313,26 +325,5 @@ private fun PuntosCarrusel(total: Int, actual: Int) {
                 )
             }
         }
-    }
-}
-
-/** Mide lo mismo que el carrusel: al llegar los destacados, nada se mueve. */
-@Composable
-internal fun EsqueletoCarrusel() {
-    val medidas = rememberMedidasCarrusel()
-    val descripcion = stringResource(R.string.inicio_cargando_directos)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(medidas.altoTotal)
-            .semantics { contentDescription = descripcion },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(medidas.anchoCentro)
-                .height(medidas.altoTarjeta)
-                .background(SuperficieOscura, FormaTarjeta),
-        )
     }
 }

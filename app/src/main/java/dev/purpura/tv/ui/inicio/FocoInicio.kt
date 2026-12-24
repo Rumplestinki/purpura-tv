@@ -29,44 +29,11 @@ class FilasInicio(filas: List<FilaFoco> = emptyList()) {
 sealed interface DestinoFocoInicio {
     data class Tarjeta(val fila: String, val id: String) : DestinoFocoInicio
     data object EstadoVacio : DestinoFocoInicio
-    data object IndicadorCarga : DestinoFocoInicio
 }
 
-fun calcularFocoInicial(
-    filas: FilasInicio,
-    cargando: Boolean = false,
-): DestinoFocoInicio {
-    val primeraFila = filas.filas.firstOrNull() ?: return destinoSinFilas(cargando)
+fun calcularFocoInicial(filas: FilasInicio): DestinoFocoInicio {
+    val primeraFila = filas.filas.firstOrNull() ?: return DestinoFocoInicio.EstadoVacio
     return DestinoFocoInicio.Tarjeta(fila = primeraFila.id, id = primeraFila.ids.first())
-}
-
-private fun destinoSinFilas(cargando: Boolean): DestinoFocoInicio =
-    if (cargando) DestinoFocoInicio.IndicadorCarga else DestinoFocoInicio.EstadoVacio
-
-fun debeRegistrarMenuAbiertoEnCarga(
-    soloCargando: Boolean,
-    cargaTuvoFoco: Boolean,
-    focoEnMenu: Boolean,
-): Boolean = soloCargando && cargaTuvoFoco && focoEnMenu
-
-fun debeMantenerAnclaCarga(
-    soloCargando: Boolean,
-    estabaSoloCargando: Boolean,
-    usuarioMovioFocoEnCarga: Boolean,
-): Boolean = soloCargando || (estabaSoloCargando && !usuarioMovioFocoEnCarga)
-
-fun calcularFocoAlLlegarContenidoInicial(
-    estabaSoloCargando: Boolean,
-    usuarioMovioFoco: Boolean,
-    focoEnMenu: Boolean,
-    filas: FilasInicio,
-    cargando: Boolean,
-    cargaTuvoFoco: Boolean = true,
-): DestinoFocoInicio? {
-    if (!estabaSoloCargando) return null
-    if (filas.estaVacio && cargando) return null
-    if (usuarioMovioFoco || (focoEnMenu && cargaTuvoFoco)) return null
-    return calcularFocoInicial(filas = filas, cargando = cargando)
 }
 
 fun calcularFocoTrasCambioDatos(
@@ -74,7 +41,6 @@ fun calcularFocoTrasCambioDatos(
     filasActuales: FilasInicio,
     tarjetaEnfocada: DestinoFocoInicio.Tarjeta?,
     ultimoIdPorFila: Map<String, String> = emptyMap(),
-    cargando: Boolean = false,
 ): DestinoFocoInicio? {
     if (tarjetaEnfocada == null) return null
     if (tarjetaEnfocada.id in filasActuales.idsDe(tarjetaEnfocada.fila)) return null
@@ -83,7 +49,6 @@ fun calcularFocoTrasCambioDatos(
         filasActuales = filasActuales,
         tarjetaPerdida = tarjetaEnfocada,
         ultimoIdPorFila = ultimoIdPorFila,
-        cargando = cargando,
     )
 }
 
@@ -101,7 +66,6 @@ fun calcularFocoTrasQuitarVod(
     filas: FilasInicio,
     idEliminado: String,
     ultimoIdPorFila: Map<String, String> = emptyMap(),
-    cargando: Boolean = false,
 ): DestinoFocoInicio {
     val idsActuales = filas.idsDe(FILA_CONTINUAR_VIENDO)
     val indice = idsActuales.indexOf(idEliminado)
@@ -117,7 +81,6 @@ fun calcularFocoTrasQuitarVod(
         filasAnteriores = filas,
         filasActuales = filas.con(FILA_CONTINUAR_VIENDO, emptyList()),
         ultimoIdPorFila = ultimoIdPorFila,
-        cargando = cargando,
     )
 }
 
@@ -127,17 +90,15 @@ fun calcularFocoAlVolver(
     tarjetaAbierta: DestinoFocoInicio.Tarjeta?,
     ultimaTarjetaEnfocada: DestinoFocoInicio.Tarjeta?,
     ultimoIdPorFila: Map<String, String> = emptyMap(),
-    cargando: Boolean = false,
 ): DestinoFocoInicio {
     val referencia = tarjetaAbierta ?: ultimaTarjetaEnfocada
-        ?: return calcularFocoInicial(filas = filasActuales, cargando = cargando)
+        ?: return calcularFocoInicial(filas = filasActuales)
     if (referencia.id in filasActuales.idsDe(referencia.fila)) return referencia
     return resolverFallbackDesdeTarjeta(
         filasAnteriores = filasAnteriores,
         filasActuales = filasActuales,
         tarjetaPerdida = referencia,
         ultimoIdPorFila = ultimoIdPorFila,
-        cargando = cargando,
     )
 }
 
@@ -154,8 +115,9 @@ private fun resolverFallbackDesdeTarjeta(
     filasActuales: FilasInicio,
     tarjetaPerdida: DestinoFocoInicio.Tarjeta,
     ultimoIdPorFila: Map<String, String>,
-    cargando: Boolean,
 ): DestinoFocoInicio {
+    // Tras «Reintentar» se empieza por arriba, donde vuelve a cargar el carrusel.
+    if (tarjetaPerdida.fila == FILA_REINTENTAR) return calcularFocoInicial(filasActuales)
     val idsActualesFila = filasActuales.idsDe(tarjetaPerdida.fila)
     if (idsActualesFila.isNotEmpty()) {
         val idVecino = buscarVecino(
@@ -170,7 +132,6 @@ private fun resolverFallbackDesdeTarjeta(
         filasAnteriores = filasAnteriores,
         filasActuales = filasActuales,
         ultimoIdPorFila = ultimoIdPorFila,
-        cargando = cargando,
     )
 }
 
@@ -194,9 +155,8 @@ private fun seleccionarFilaMasCercana(
     filasAnteriores: FilasInicio,
     filasActuales: FilasInicio,
     ultimoIdPorFila: Map<String, String>,
-    cargando: Boolean,
 ): DestinoFocoInicio {
-    if (filasActuales.estaVacio) return destinoSinFilas(cargando)
+    if (filasActuales.estaVacio) return DestinoFocoInicio.EstadoVacio
     val posiciones = filasAnteriores.filas.withIndex().associate { (i, fila) -> fila.id to i }
     val origen = posiciones[filaOrigen]
     val destino = filasActuales.filas

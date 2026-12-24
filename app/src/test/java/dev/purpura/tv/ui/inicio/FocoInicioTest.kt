@@ -128,131 +128,50 @@ class FocoInicioTest {
             ),
         )
         assertEquals(
-            DestinoFocoInicio.IndicadorCarga,
-            calcularFocoInicial(filas = filas(), cargando = true),
+            DestinoFocoInicio.EstadoVacio,
+            calcularFocoInicial(filas = filas()),
         )
+    }
+
+    /** La columna mientras carga y tras cada forma de terminar, con videos a medias. */
+    private fun deColumna(vararg filas: String) = FilasInicio(
+        filas.map { FilaFoco(it, listOf(if (it == FILA_CONTINUAR_VIENDO) "vod1" else it)) },
+    )
+    private val huecoDelCarrusel = DestinoFocoInicio.Tarjeta(FILA_DESTACADOS, FILA_DESTACADOS)
+    private val primerVideo = DestinoFocoInicio.Tarjeta(FILA_CONTINUAR_VIENDO, "vod1")
+
+    @Test
+    fun `al abrir con videos a medias el foco empieza en el carrusel y ahi sigue al llegar`() {
+        val cargando = deColumna(FILA_DESTACADOS, FILA_CONTINUAR_VIENDO)
+        val completa = deColumna(FILA_DESTACADOS, FILA_CONTINUAR_VIENDO, GUSTARTE)
+
+        assertEquals(huecoDelCarrusel, calcularFocoInicial(cargando))
+        assertNull(calcularFocoTrasCambioDatos(cargando, completa, huecoDelCarrusel))
+        // Quien ya bajó a «Continuar viendo» se queda ahí.
+        assertNull(calcularFocoTrasCambioDatos(cargando, completa, primerVideo))
+    }
+
+    @Test
+    fun `sin destacados o sin internet el foco pasa a Continuar viendo`() {
+        val cargando = deColumna(FILA_DESTACADOS, FILA_CONTINUAR_VIENDO)
+        listOf(
+            deColumna(FILA_CONTINUAR_VIENDO, GUSTARTE),
+            deColumna(FILA_CONTINUAR_VIENDO, FILA_REINTENTAR),
+        ).forEach { assertEquals(primerVideo, calcularFocoTrasCambioDatos(cargando, it, huecoDelCarrusel)) }
         assertEquals(
             DestinoFocoInicio.EstadoVacio,
-            calcularFocoInicial(filas = filas(), cargando = false),
+            calcularFocoTrasCambioDatos(deColumna(FILA_DESTACADOS), FilasInicio(), huecoDelCarrusel),
         )
     }
 
     @Test
-    fun `al llegar contenido inicial enfoca primera tarjeta solo si el usuario no movio el foco`() {
-        val filasConDirectos = filas(enDirecto = listOf("live1", "live2"))
+    fun `al pulsar Reintentar el foco vuelve al carrusel`() {
         assertEquals(
-            DestinoFocoInicio.Tarjeta(GUSTARTE, "live1"),
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = false,
-                focoEnMenu = false,
-                filas = filasConDirectos,
-                cargando = false,
-            ),
-        )
-        assertEquals(
-            DestinoFocoInicio.EstadoVacio,
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = false,
-                focoEnMenu = false,
-                filas = filas(),
-                cargando = false,
-            ),
-        )
-        assertNull(
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = true,
-                focoEnMenu = false,
-                filas = filasConDirectos,
-                cargando = false,
-            ),
-        )
-        assertNull(
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = false,
-                focoEnMenu = true,
-                filas = filasConDirectos,
-                cargando = false,
-            ),
-        )
-        assertNull(
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = false,
-                usuarioMovioFoco = false,
-                focoEnMenu = false,
-                filas = filas(
-                    continuarViendo = listOf("vod1"),
-                    enDirecto = listOf("live1"),
-                ),
-                cargando = false,
-            ),
-        )
-    }
-
-    @Test
-    fun `arranque en frio enfoca primera tarjeta frente a foco inicial del menu pero respeta apertura manual`() {
-        val filasConDirectos = filas(enDirecto = listOf("live1", "live2"))
-
-        // Arranque en frio: el menu tomo foco por defecto antes de que la carga recibiera foco
-        assertFalse(
-            debeRegistrarMenuAbiertoEnCarga(
-                soloCargando = true,
-                cargaTuvoFoco = false,
-                focoEnMenu = true,
-            ),
-        )
-        assertEquals(
-            DestinoFocoInicio.Tarjeta(GUSTARTE, "live1"),
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = false,
-                focoEnMenu = true,
-                filas = filasConDirectos,
-                cargando = false,
-                cargaTuvoFoco = false,
-            ),
-        )
-        assertTrue(
-            debeMantenerAnclaCarga(
-                soloCargando = false,
-                estabaSoloCargando = true,
-                usuarioMovioFocoEnCarga = false,
-            ),
-        )
-
-        // Apertura manual del menu mientras carga: la carga ya tuvo foco y el usuario fue al menu
-        assertTrue(
-            debeRegistrarMenuAbiertoEnCarga(
-                soloCargando = true,
-                cargaTuvoFoco = true,
-                focoEnMenu = true,
-            ),
-        )
-        assertNull(
-            calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = true,
-                focoEnMenu = true,
-                filas = filasConDirectos,
-                cargando = false,
-                cargaTuvoFoco = true,
-            ),
-        )
-        assertFalse(
-            debeMantenerAnclaCarga(
-                soloCargando = false,
-                estabaSoloCargando = true,
-                usuarioMovioFocoEnCarga = true,
-            ),
-        )
-        assertFalse(
-            debeRegistrarMenuAbiertoEnCarga(
-                soloCargando = false,
-                cargaTuvoFoco = true,
-                focoEnMenu = true,
+            huecoDelCarrusel,
+            calcularFocoTrasCambioDatos(
+                filasAnteriores = deColumna(FILA_CONTINUAR_VIENDO, FILA_REINTENTAR),
+                filasActuales = deColumna(FILA_DESTACADOS, FILA_CONTINUAR_VIENDO),
+                tarjetaEnfocada = DestinoFocoInicio.Tarjeta(FILA_REINTENTAR, FILA_REINTENTAR),
             ),
         )
     }
@@ -402,20 +321,10 @@ class FocoInicioTest {
         )
 
         assertEquals(
-            DestinoFocoInicio.IndicadorCarga,
-            calcularFocoTrasQuitarVod(
-                filas = filas(continuarViendo = listOf("vod1")),
-                idEliminado = "vod1",
-                cargando = true,
-            ),
-        )
-
-        assertEquals(
             DestinoFocoInicio.EstadoVacio,
             calcularFocoTrasQuitarVod(
                 filas = filas(continuarViendo = listOf("vod1")),
                 idEliminado = "vod1",
-                cargando = false,
             ),
         )
     }

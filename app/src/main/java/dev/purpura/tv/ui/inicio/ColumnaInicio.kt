@@ -17,7 +17,6 @@ private const val FILAS_ESQUELETO_INICIALES = 2
 enum class FasePortada { CARGANDO, LISTA, VACIA, SIN_SESION, SIN_CONEXION, ERROR }
 
 enum class EstadoPantallaInicio {
-    CARGANDO,
     BIENVENIDA,
     VACIO_CON_SESION,
     SIN_CONEXION,
@@ -38,10 +37,13 @@ internal sealed interface ElementoInicio {
         override val idsFoco get() = listOf(FILA_DESTACADOS)
     }
 
-    /** Con la clave del carrusel: cuando llega, ocupa su sitio sin mover lo demás. */
+    /**
+     * El carrusel sin datos. Con su misma clave y su foco: al llegar los destacados, nada se mueve y
+     * el foco sigue ahí.
+     */
     data object EsqueletoDestacados : ElementoInicio {
         override val clave get() = FILA_DESTACADOS
-        override val idsFoco get() = emptyList<String>()
+        override val idsFoco get() = listOf(FILA_DESTACADOS)
     }
 
     data class ContinuarViendo(val progresos: List<ProgresoVod>) : ElementoInicio {
@@ -128,15 +130,14 @@ internal fun construirColumna(
 internal fun filasDeFoco(columna: List<ElementoInicio>): FilasInicio =
     FilasInicio(columna.map { FilaFoco(it.clave, it.idsFoco) })
 
-internal fun resolverEstadoPantallaInicio(filas: FilasInicio, fase: FasePortada): EstadoPantallaInicio =
-    if (!filas.estaVacio) {
-        EstadoPantallaInicio.CONTENIDO
-    } else {
-        when (fase) {
-            FasePortada.CARGANDO -> EstadoPantallaInicio.CARGANDO
-            FasePortada.SIN_SESION -> EstadoPantallaInicio.BIENVENIDA
-            FasePortada.SIN_CONEXION -> EstadoPantallaInicio.SIN_CONEXION
-            FasePortada.ERROR -> EstadoPantallaInicio.ERROR
-            FasePortada.LISTA, FasePortada.VACIA -> EstadoPantallaInicio.VACIO_CON_SESION
-        }
+/** Con algo en la columna se ve la columna, también mientras carga. */
+internal fun resolverEstadoPantallaInicio(filas: FilasInicio, fase: FasePortada): EstadoPantallaInicio = when {
+    !filas.estaVacio -> EstadoPantallaInicio.CONTENIDO
+    else -> when (fase) {
+        FasePortada.CARGANDO -> EstadoPantallaInicio.CONTENIDO
+        FasePortada.SIN_SESION -> EstadoPantallaInicio.BIENVENIDA
+        FasePortada.SIN_CONEXION -> EstadoPantallaInicio.SIN_CONEXION
+        FasePortada.ERROR -> EstadoPantallaInicio.ERROR
+        FasePortada.LISTA, FasePortada.VACIA -> EstadoPantallaInicio.VACIO_CON_SESION
     }
+}

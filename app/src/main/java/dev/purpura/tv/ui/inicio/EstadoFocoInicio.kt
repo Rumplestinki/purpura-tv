@@ -47,15 +47,12 @@ private const val INTENTOS_FOCO = 5
 internal class EstadoFocoInicio(
     val listStateColumna: LazyListState,
     filasIniciales: FilasInicio,
-    cargandoInicial: Boolean,
 ) {
     private val estadosFila: MutableMap<String, EstadoFilaInicio> = mutableMapOf()
 
     /** Claves de todo lo que hay en la columna, también lo que no recibe el foco. */
     var clavesColumna: List<String> = emptyList()
         private set
-
-    val focoAnclaCarga: FocusRequester = FocusRequester()
 
     val ultimoIdPorFila: MutableMap<String, String> = mutableMapOf()
 
@@ -69,9 +66,6 @@ internal class EstadoFocoInicio(
     var filasAlAbrir: FilasInicio? = null
     var resumeAlAbrir: Int = 0
     var filasAnteriores: FilasInicio = filasIniciales
-    var estabaSoloCargando: Boolean by mutableStateOf(filasIniciales.estaVacio && cargandoInicial)
-    var usuarioMovioFocoEnCarga: Boolean by mutableStateOf(false)
-    var cargaRecibioFoco: Boolean by mutableStateOf(false)
 
     var enPrimerPlano: Boolean by mutableStateOf(true)
     var contadorResume: Int by mutableIntStateOf(0)
@@ -79,11 +73,6 @@ internal class EstadoFocoInicio(
     fun estadoDe(fila: String): EstadoFilaInicio = estadosFila.getOrPut(fila) { EstadoFilaInicio() }
 
     fun ordenDe(fila: String): Int = clavesColumna.indexOf(fila)
-
-    fun registrarFocoEnCarga() {
-        cargaRecibioFoco = true
-        usuarioMovioFocoEnCarga = false
-    }
 
     fun alCambiarFocoFila(fila: String, tieneFoco: Boolean) {
         if (tieneFoco) {
@@ -152,9 +141,8 @@ internal class EstadoFocoInicio(
         focoInicial: FocusRequester,
     ) {
         when (destino) {
-            DestinoFocoInicio.EstadoVacio,
-            DestinoFocoInicio.IndicadorCarga,
-            -> aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoInicial)
+            DestinoFocoInicio.EstadoVacio ->
+                aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoInicial)
 
             is DestinoFocoInicio.Tarjeta -> enfocarTarjeta(destino, filasActuales)
         }
@@ -230,16 +218,12 @@ internal fun Modifier.focoFilaUnica(
 }
 
 @Composable
-internal fun rememberEstadoFocoInicio(
-    filasIniciales: FilasInicio,
-    cargandoInicial: Boolean,
-): EstadoFocoInicio {
+internal fun rememberEstadoFocoInicio(filasIniciales: FilasInicio): EstadoFocoInicio {
     val listStateColumna = rememberLazyListState()
     return remember(listStateColumna) {
         EstadoFocoInicio(
             listStateColumna = listStateColumna,
             filasIniciales = filasIniciales,
-            cargandoInicial = cargandoInicial,
         )
     }
 }
@@ -248,7 +232,6 @@ internal fun rememberEstadoFocoInicio(
 internal fun EfectosFocoInicio(
     estadoFoco: EstadoFocoInicio,
     filasActuales: FilasInicio,
-    cargando: Boolean,
     focoInicial: FocusRequester,
     focoEnMenu: () -> Boolean,
     solicitarFocoAlIniciar: Boolean,
@@ -262,7 +245,6 @@ internal fun EfectosFocoInicio(
     val ventanaEnfocada = LocalWindowInfo.current.isWindowFocused
     val enPrimerPlano = estadoFoco.enPrimerPlano
     val contadorResume = estadoFoco.contadorResume
-    val soloCargando = filasActuales.estaVacio && cargando
     val focoEnMenuActual by rememberUpdatedState(focoEnMenu)
 
     DisposableEffect(lifecycleOwner, estadoFoco) {
@@ -286,22 +268,6 @@ internal fun EfectosFocoInicio(
         }
     }
 
-    LaunchedEffect(soloCargando, estadoFoco.cargaRecibioFoco) {
-        snapshotFlow { focoEnMenuActual() }
-            .distinctUntilChanged()
-            .collect { enMenu ->
-                if (
-                    debeRegistrarMenuAbiertoEnCarga(
-                        soloCargando = soloCargando,
-                        cargaTuvoFoco = estadoFoco.cargaRecibioFoco,
-                        focoEnMenu = enMenu,
-                    )
-                ) {
-                    estadoFoco.usuarioMovioFocoEnCarga = true
-                }
-            }
-    }
-
     if (solicitarFocoAlIniciar) {
         LaunchedEffect(focoInicial) {
             withFrameNanos { }
@@ -313,7 +279,6 @@ internal fun EfectosFocoInicio(
         destinoFocoPendiente,
         idVodEsperandoEliminar,
         filasActuales,
-        cargando,
         dialogoAbierto,
         enPrimerPlano,
         ventanaEnfocada,
@@ -327,25 +292,13 @@ internal fun EfectosFocoInicio(
             is DestinoFocoInicio.Tarjeta -> if (destino.id in filasActuales.idsDe(destino.fila)) {
                 destino
             } else {
-                calcularFocoInicial(filas = filasActuales, cargando = cargando)
+                calcularFocoInicial(filas = filasActuales)
             }
 
-            DestinoFocoInicio.EstadoVacio,
-            DestinoFocoInicio.IndicadorCarga,
-            -> calcularFocoInicial(filas = filasActuales, cargando = cargando)
+            DestinoFocoInicio.EstadoVacio -> calcularFocoInicial(filas = filasActuales)
         }
         estadoFoco.enfocar(destinoEfectivo, filasActuales, focoInicial)
         estadoFoco.filasAnteriores = filasActuales
-        val ahoraSoloCargando = filasActuales.estaVacio && cargando
-        estadoFoco.estabaSoloCargando = ahoraSoloCargando
-        if (ahoraSoloCargando) {
-            val enMenu = focoEnMenuActual()
-            estadoFoco.cargaRecibioFoco = !enMenu
-            estadoFoco.usuarioMovioFocoEnCarga = enMenu
-        } else {
-            estadoFoco.cargaRecibioFoco = false
-            estadoFoco.usuarioMovioFocoEnCarga = false
-        }
         onPendienteConsumido()
     }
 
@@ -354,11 +307,10 @@ internal fun EfectosFocoInicio(
         enPrimerPlano,
         ventanaEnfocada,
         filasActuales,
-        cargando,
     ) {
         Snapshot.withoutReadObservation { focoEnMenu() }
     }
-    LaunchedEffect(contadorResume, enPrimerPlano, ventanaEnfocada, filasActuales, cargando) {
+    LaunchedEffect(contadorResume, enPrimerPlano, ventanaEnfocada, filasActuales) {
         val abierta = estadoFoco.tarjetaAbierta ?: return@LaunchedEffect
         if (contadorResume <= estadoFoco.resumeAlAbrir) return@LaunchedEffect
         if (!enPrimerPlano || !ventanaEnfocada || focoEnMenuAlReanudar || dialogoAbierto) return@LaunchedEffect
@@ -368,7 +320,6 @@ internal fun EfectosFocoInicio(
             tarjetaAbierta = abierta,
             ultimaTarjetaEnfocada = estadoFoco.ultimaTarjeta,
             ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-            cargando = cargando,
         )
         estadoFoco.enfocar(destino, filasActuales, focoInicial)
         estadoFoco.tarjetaAbierta = null
@@ -378,7 +329,6 @@ internal fun EfectosFocoInicio(
 
     val focoEnMenuAlCambiarFilas = remember(
         filasActuales,
-        cargando,
         enPrimerPlano,
         ventanaEnfocada,
         dialogoAbierto,
@@ -388,7 +338,6 @@ internal fun EfectosFocoInicio(
     }
     LaunchedEffect(
         filasActuales,
-        cargando,
         enPrimerPlano,
         ventanaEnfocada,
         dialogoAbierto,
@@ -401,29 +350,6 @@ internal fun EfectosFocoInicio(
             destinoFocoPendiente != null ||
             estadoFoco.tarjetaAbierta != null
         ) {
-            return@LaunchedEffect
-        }
-        if (filasActuales.estaVacio && cargando) {
-            estadoFoco.estabaSoloCargando = true
-            estadoFoco.filasAnteriores = filasActuales
-            return@LaunchedEffect
-        }
-        if (estadoFoco.estabaSoloCargando) {
-            val destino = calcularFocoAlLlegarContenidoInicial(
-                estabaSoloCargando = true,
-                usuarioMovioFoco = estadoFoco.usuarioMovioFocoEnCarga,
-                focoEnMenu = focoEnMenuAlCambiarFilas,
-                filas = filasActuales,
-                cargando = cargando,
-                cargaTuvoFoco = estadoFoco.cargaRecibioFoco,
-            )
-            if (destino != null) {
-                estadoFoco.enfocar(destino, filasActuales, focoInicial)
-            }
-            estadoFoco.estabaSoloCargando = false
-            estadoFoco.usuarioMovioFocoEnCarga = false
-            estadoFoco.cargaRecibioFoco = false
-            estadoFoco.filasAnteriores = filasActuales
             return@LaunchedEffect
         }
         if (estadoFoco.filasAnteriores != filasActuales) {
@@ -440,7 +366,6 @@ internal fun EfectosFocoInicio(
                     filasActuales = filasActuales,
                     tarjetaEnfocada = estadoFoco.ultimaTarjeta,
                     ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-                    cargando = cargando,
                 )
                 if (destino != null) {
                     estadoFoco.enfocar(destino, filasActuales, focoInicial)
@@ -451,7 +376,6 @@ internal fun EfectosFocoInicio(
 
     LaunchedEffect(
         filasActuales,
-        cargando,
         contenidoTieneFoco,
         dialogoAbierto,
         enPrimerPlano,
@@ -489,7 +413,6 @@ internal fun EfectosFocoInicio(
                         tarjetaAbierta = null,
                         ultimaTarjetaEnfocada = estadoFoco.ultimaTarjeta,
                         ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-                        cargando = cargando,
                     )
                     estadoFoco.enfocar(destino, filasActuales, focoInicial)
                 }

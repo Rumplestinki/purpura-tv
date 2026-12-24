@@ -1,7 +1,6 @@
 package dev.purpura.tv.ui.inicio
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -134,16 +132,12 @@ internal fun PantallaInicio(
         progresos.distinctBy { it.idVod }.take(MAX_TARJETAS_FILA_INICIO)
     }
     val fase = resolverFasePortada(portada, sesion)
-    val cargando = fase == FasePortada.CARGANDO
     val columna = remember(progresosVisibles, portada, fase) {
         construirColumna(progresosVisibles, portada, fase)
     }
     val filasActuales = remember(columna) { filasDeFoco(columna) }
     val estadoPantalla = resolverEstadoPantallaInicio(filasActuales, fase)
-    val estadoFoco = rememberEstadoFocoInicio(
-        filasIniciales = filasActuales,
-        cargandoInicial = cargando,
-    )
+    val estadoFoco = rememberEstadoFocoInicio(filasIniciales = filasActuales)
     val estadoCarrusel = remember { EstadoCarrusel() }
     SideEffect { estadoFoco.alCambiarColumna(columna.map { it.clave }) }
 
@@ -155,7 +149,6 @@ internal fun PantallaInicio(
     EfectosFocoInicio(
         estadoFoco = estadoFoco,
         filasActuales = filasActuales,
-        cargando = cargando,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
         solicitarFocoAlIniciar = solicitarFocoAlIniciar,
@@ -178,13 +171,6 @@ internal fun PantallaInicio(
         }
     }
 
-    val soloCargando = estadoPantalla == EstadoPantallaInicio.CARGANDO
-    val mantenerAnclaCarga = debeMantenerAnclaCarga(
-        soloCargando = soloCargando,
-        estabaSoloCargando = estadoFoco.estabaSoloCargando,
-        usuarioMovioFocoEnCarga = estadoFoco.usuarioMovioFocoEnCarga,
-    )
-
     Surface(
         modifier = modifier.fillMaxSize(),
         colors = SurfaceDefaults.colors(
@@ -199,22 +185,6 @@ internal fun PantallaInicio(
                     contenidoTieneFoco = estado.hasFocus
                 },
         ) {
-            if (mantenerAnclaCarga) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .focusRequester(
-                            if (soloCargando) focoInicial else estadoFoco.focoAnclaCarga,
-                        )
-                        .onFocusChanged { estado ->
-                            if (estado.isFocused && soloCargando) {
-                                estadoFoco.registrarFocoEnCarga()
-                            }
-                        }
-                        .focusable(),
-                )
-            }
-
             when (estadoPantalla) {
                 EstadoPantallaInicio.BIENVENIDA -> {
                     EstadoBienvenidaInicio(
@@ -240,10 +210,7 @@ internal fun PantallaInicio(
                     )
                 }
 
-                // La misma columna: al llegar el contenido, cada hueco se cambia en su sitio.
-                EstadoPantallaInicio.CARGANDO,
-                EstadoPantallaInicio.CONTENIDO,
-                -> {
+                EstadoPantallaInicio.CONTENIDO -> {
                     ColumnaInicio(
                         columna = columna,
                         filasActuales = filasActuales,
@@ -268,7 +235,6 @@ internal fun PantallaInicio(
                             filas = filasActuales,
                             idEliminado = vodSeleccionado.idVod,
                             ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-                            cargando = cargando,
                         )
                         idVodEsperandoEliminar = vodSeleccionado.idVod
                         vodParaQuitar = null
@@ -321,7 +287,8 @@ private fun ColumnaInicio(
         items(
             items = columna,
             key = { it.clave },
-            contentType = { it::class },
+            // El carrusel y su hueco son el mismo elemento: así conserva el foco al llenarse.
+            contentType = { if (it.clave == FILA_DESTACADOS) FILA_DESTACADOS else it::class },
         ) { elemento ->
             val fila = elemento.clave
             val focoPrimera = estadoFoco.focoPrimeraTarjetaDe(fila, primeraFila, focoInicial)
@@ -332,8 +299,8 @@ private fun ColumnaInicio(
                 onCambioFoco = { tieneFoco -> estadoFoco.alCambiarFocoFila(fila, tieneFoco) },
             ) {
                 when (elemento) {
-                    is ElementoInicio.Destacados -> CarruselDestacados(
-                        destacados = elemento.directos,
+                    is ElementoInicio.Destacados, ElementoInicio.EsqueletoDestacados -> CarruselDestacados(
+                        destacados = (elemento as? ElementoInicio.Destacados)?.directos.orEmpty(),
                         estado = estadoCarrusel,
                         onAbrirDirecto = { directo ->
                             antesDeAbrir(fila)
@@ -373,7 +340,6 @@ private fun ColumnaInicio(
                         modificadorBoton = Modifier.focoFilaUnica(estadoFoco, fila, focoPrimera),
                     )
 
-                    ElementoInicio.EsqueletoDestacados -> EsqueletoCarrusel()
                     is ElementoInicio.EsqueletoFila -> EsqueletoFilaInicio()
                 }
             }

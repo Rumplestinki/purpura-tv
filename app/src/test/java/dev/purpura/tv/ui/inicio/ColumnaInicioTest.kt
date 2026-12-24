@@ -63,9 +63,12 @@ class ColumnaInicioTest {
     }
 
     @Test
-    fun `los huecos no reciben el foco y el carrusel es un solo elemento`() {
+    fun `el carrusel es un solo elemento y su hueco tambien recibe el foco`() {
         assertEquals(
-            listOf(FilaFoco(FILA_CONTINUAR_VIENDO, listOf("v1"))),
+            listOf(
+                FilaFoco(FILA_DESTACADOS, listOf(FILA_DESTACADOS)),
+                FilaFoco(FILA_CONTINUAR_VIENDO, listOf("v1")),
+            ),
             filasDeFoco(columna(EstadoPortada.Cargando)).filas,
         )
         assertEquals(
@@ -107,7 +110,7 @@ class ColumnaInicioTest {
     @Test
     fun `restaurando sesion sin contenido muestra carga y no bienvenida`() {
         listOf(EstadoPortada.Cargando, EstadoPortada.SinSesion).forEach {
-            assertEquals(EstadoPantallaInicio.CARGANDO, pantalla(it, EstadoSesion.Restaurando))
+            assertEquals(EstadoPantallaInicio.CONTENIDO, pantalla(it, EstadoSesion.Restaurando))
         }
     }
 
@@ -138,7 +141,7 @@ class ColumnaInicioTest {
 
     @Test
     fun `recien iniciada la sesion se ve la carga y no la bienvenida`() {
-        assertEquals(EstadoPantallaInicio.CARGANDO, pantalla(EstadoPortada.SinSesion, conectado))
+        assertEquals(EstadoPantallaInicio.CONTENIDO, pantalla(EstadoPortada.SinSesion, conectado))
     }
 
     @Test
@@ -154,6 +157,6 @@ class ColumnaInicioTest {
     fun `una portada sin nada muestra el estado vacio`() {
         val vacia = EstadoPortada.Lista(Portada(), faltanFilas = false)
         assertEquals(EstadoPantallaInicio.VACIO_CON_SESION, pantalla(vacia, conectado))
-        assertEquals(EstadoPantallaInicio.CARGANDO, pantalla(vacia.copy(faltanFilas = true), conectado))
+        assertEquals(EstadoPantallaInicio.CONTENIDO, pantalla(vacia.copy(faltanFilas = true), conectado))
     }
 }

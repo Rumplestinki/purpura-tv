@@ -17,6 +17,7 @@ import dev.purpura.tv.ui.avisos.AnfitrionAvisos
 import dev.purpura.tv.ui.avisos.TarjetaAvisoDirecto
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorTamanoInterfazGuardado
+import dev.purpura.tv.ui.comun.RitmoFlechas
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 
 class MainActivity : ComponentActivity() {
@@ -54,8 +55,11 @@ class MainActivity : ComponentActivity() {
         (application as PurpuraApp).comprobarActualizacionEnSegundoPlano()
     }
 
+    private val ritmoFlechas = RitmoFlechas()
+
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (ritmoFlechas.debeConsumir(event)) return true
         if (::anfitrionAvisos.isInitialized) {
             return anfitrionAvisos.despacharTecla(event) { super.dispatchKeyEvent(it) }
         }

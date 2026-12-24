@@ -41,16 +41,19 @@ internal fun ordenarBolsa(directos: List<Directo>): List<Directo> =
 /**
  * Llena los [planes] en orden desde la [bolsa]. Un canal va a la primera fila que lo acepta, nunca a
  * dos, y los [excluidos] a ninguna. La fila que no llega a [MINIMO_POR_FILA] no sale ni gasta canales.
+ *
+ * Los [delCarrusel] ya se ven arriba: solo completan, al final, una fila que sin ellos no saldría.
  */
 internal fun componerFilas(
     bolsa: List<Directo>,
     planes: List<PlanFila>,
     idioma: String,
     excluidos: Set<String>,
+    delCarrusel: Set<String> = emptySet(),
 ): List<FilaPortada.DeDirectos> {
     val usados = excluidos.toMutableSet()
     return planes.mapNotNull { plan ->
-        val directos = elegirDirectos(bolsa, plan, idioma, usados)
+        val directos = elegirDirectos(bolsa, plan, idioma, usados, delCarrusel)
         if (directos.size < MINIMO_POR_FILA) return@mapNotNull null
         directos.mapTo(usados) { it.clave }
         FilaPortada.DeDirectos(plan.motivo, directos)
@@ -62,14 +65,25 @@ private fun elegirDirectos(
     plan: PlanFila,
     idioma: String,
     usados: Set<String>,
+    delCarrusel: Set<String>,
 ): List<Directo> {
-    val (enIdioma, otros) = bolsa
+    val (repetidos, libres) = bolsa
         .filter { it.clave !in usados && plan.acepta(it) }
-        .partition { it.esDeIdioma(idioma) }
-    val propios = if (plan.alternarCategorias) alternarPorCategoria(enIdioma) else enIdioma
-    val completos = if (plan.soloIdioma || propios.size >= POCOS_EN_IDIOMA) propios else propios + otros
-    return completos.take(MAXIMO_POR_FILA)
+        .partition { it.clave in delCarrusel }
+    return completarHastaMinimo(
+        propios = ordenarParaFila(libres, plan, idioma).take(MAXIMO_POR_FILA),
+        repetidos = ordenarParaFila(repetidos, plan, idioma),
+    )
 }
+
+private fun ordenarParaFila(directos: List<Directo>, plan: PlanFila, idioma: String): List<Directo> {
+    val (enIdioma, otros) = directos.partition { it.esDeIdioma(idioma) }
+    val propios = if (plan.alternarCategorias) alternarPorCategoria(enIdioma) else enIdioma
+    return if (plan.soloIdioma || propios.size >= POCOS_EN_IDIOMA) propios else propios + otros
+}
+
+private fun completarHastaMinimo(propios: List<Directo>, repetidos: List<Directo>): List<Directo> =
+    propios + repetidos.take((MINIMO_POR_FILA - propios.size).coerceAtLeast(0))
 
 /** El primero de cada categoría, luego el segundo de cada una…, para que ninguna llene la fila. */
 internal fun alternarPorCategoria(directos: List<Directo>): List<Directo> =
@@ -172,7 +186,7 @@ internal fun clavesDe(filas: List<FilaPortada>): Set<String> = filas.flatMapTo(H
 /**
  * Pone la carga [nueva] sobre la [previa]: cada fila sigue en su sitio y las que no estaban van al
  * final. Si la carga tuvo fallos ([conservar]), las filas que no llegaron se quedan como estaban,
- * sin los canales que ahora salen en otra ni los [seguidos].
+ * sin los canales que ahora salen en otra ni los [seguidos]; los del carrusel, solo si hacen falta.
  */
 internal fun fusionarPortadas(
     previa: Portada?,
@@ -183,22 +197,26 @@ internal fun fusionarPortadas(
     if (previa == null) return nueva
     val nuevas = nueva.filas.associateBy { it.id }
     val ocupados = clavesDe(nueva.filas) + seguidos
+    val destacados = nueva.destacados.ifEmpty {
+        if (conservar) previa.destacados.filter { it.clave !in seguidos } else emptyList()
+    }
+    val delCarrusel = destacados.mapTo(HashSet()) { it.clave }
     val enSuSitio = previa.filas.mapNotNull { fila ->
-        nuevas[fila.id] ?: if (conservar) fila.sinCanales(ocupados) else null
+        nuevas[fila.id] ?: if (conservar) fila.sinCanales(ocupados, delCarrusel) else null
     }
     val idsPrevios = previa.filas.mapTo(HashSet()) { it.id }
     return Portada(
-        destacados = nueva.destacados.ifEmpty {
-            if (conservar) previa.destacados.filter { it.clave !in seguidos } else emptyList()
-        },
+        destacados = destacados,
         filas = enSuSitio + nueva.filas.filter { it.id !in idsPrevios },
     )
 }
 
-private fun FilaPortada.sinCanales(claves: Set<String>): FilaPortada? = when (this) {
+private fun FilaPortada.sinCanales(claves: Set<String>, delCarrusel: Set<String>): FilaPortada? = when (this) {
     is FilaPortada.DeCategorias -> this
-    is FilaPortada.DeDirectos -> copy(directos = directos.filter { it.clave !in claves })
-        .takeIf { it.directos.size >= MINIMO_POR_FILA }
+    is FilaPortada.DeDirectos -> {
+        val (repetidos, propios) = directos.filter { it.clave !in claves }.partition { it.clave in delCarrusel }
+        copy(directos = completarHastaMinimo(propios, repetidos)).takeIf { it.directos.size >= MINIMO_POR_FILA }
+    }
     is FilaPortada.DeClips -> copy(clips = clips.filter { claveCanal(it.loginCanal) !in claves })
         .takeIf { it.clips.size >= MINIMO_POR_FILA }
 }

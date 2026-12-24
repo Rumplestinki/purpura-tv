@@ -63,8 +63,10 @@ fun TarjetaVod(
         titulo = vod.titulo,
         miniaturaUrl = vod.miniaturaUrl,
         duracion = vod.duracion,
-        vistas = textoVistas(vod.vistas),
-        hace = textoHace(vod.fecha),
+        vistas = textoVistas(vod.vistas, corto = true),
+        hace = textoHace(vod.fecha, corto = true),
+        vistasLeidas = textoVistas(vod.vistas, corto = false),
+        haceLeido = textoHace(vod.fecha, corto = false),
         onClick = onClick,
         modifier = modifier,
         canal = canal,
@@ -90,8 +92,10 @@ fun TarjetaClip(
         titulo = clip.titulo,
         miniaturaUrl = clip.miniaturaUrl,
         duracion = duracion,
-        vistas = textoVistas(clip.vistas),
-        hace = textoHace(clip.fecha),
+        vistas = textoVistas(clip.vistas, corto = true),
+        hace = textoHace(clip.fecha, corto = true),
+        vistasLeidas = textoVistas(clip.vistas, corto = false),
+        haceLeido = textoHace(clip.fecha, corto = false),
         onClick = onClick,
         modifier = modifier,
         canal = canal,
@@ -106,7 +110,9 @@ fun TarjetaClip(
 
 /**
  * Tarjeta de un video con aire de Twitch. Los textos vacíos no se pintan; con [reservarLinea] la
- * línea gris guarda su hueco. Para OK mantenido, pasa `pulsacionOk` en [modifier].
+ * línea gris guarda su hueco. [vistas] y [hace] van juntos en la miniatura, así que conviene que sean
+ * cortos; [vistasLeidas] y [haceLeido] son lo que dice el lector de pantalla. Para OK mantenido, pasa
+ * `pulsacionOk` en [modifier].
  *
  * En una fila mide `anchoTarjeta`; en una rejilla, pásale `Modifier.tarjetaEnRejilla()`.
  */
@@ -124,10 +130,12 @@ fun TarjetaVideo(
     reservarLinea: Boolean = false,
     progreso: Float? = null,
     textoSinMiniatura: String = "",
+    vistasLeidas: String = vistas,
+    haceLeido: String = hace,
 ) {
     val estilos = rememberEstilosTarjeta()
-    val detalles = remember(canal, linea, duracion, vistas, hace) {
-        unirDescripcion(canal?.nombre.orEmpty(), linea, duracion, vistas, hace)
+    val detalles = remember(canal, linea, duracion, vistasLeidas, haceLeido) {
+        unirDescripcion(canal?.nombre.orEmpty(), linea, duracion, vistasLeidas, haceLeido)
     }
     val descripcion = stringResource(R.string.canal_tarjeta_video_descripcion, titulo, detalles)
 
@@ -243,18 +251,24 @@ internal fun fraccionVisible(fraccion: Float): Float =
 
 internal fun leerInstante(iso: String): Instant? = runCatching { Instant.parse(iso.trim()) }.getOrNull()
 
+private const val VISTAS_DESDE_MIL = 10_000
+
+/** Hasta 9999 se ve la cifra entera; desde 10.000, «12,3 mil». */
+internal fun formatearVistasCortas(vistas: Int): String =
+    if (vistas < VISTAS_DESDE_MIL) formatearEspectadoresCompleto(vistas) else formatearEspectadores(vistas)
+
 @Composable
-private fun textoVistas(vistas: Int): String = pluralStringResource(
+private fun textoVistas(vistas: Int, corto: Boolean): String = pluralStringResource(
     R.plurals.canal_vistas,
     vistas.coerceAtLeast(0),
-    formatearEspectadoresCompleto(vistas),
+    if (corto) formatearVistasCortas(vistas) else formatearEspectadoresCompleto(vistas),
 )
 
 @Composable
-private fun textoHace(fechaIso: String): String {
+private fun textoHace(fechaIso: String, corto: Boolean): String {
     val instante = remember(fechaIso) { leerInstante(fechaIso) } ?: return ""
     val ahora = remember(fechaIso) { Instant.now() }
-    return formatearHace(instante, ahora)
+    return if (corto) formatearHaceCorto(instante, ahora) else formatearHace(instante, ahora)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 960, heightDp = 260)

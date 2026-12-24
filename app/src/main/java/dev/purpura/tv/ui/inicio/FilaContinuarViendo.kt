@@ -3,36 +3,25 @@ package dev.purpura.tv.ui.inicio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,9 +36,9 @@ import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.progreso.ProgresoVod
+import dev.purpura.tv.ui.comun.FilaTarjetas
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
-import dev.purpura.tv.ui.comun.LocalRestauradorFoco
-import dev.purpura.tv.ui.comun.RegistrarFilaFoco
+import dev.purpura.tv.ui.comun.TituloFila
 import dev.purpura.tv.ui.comun.escalar
 import dev.purpura.tv.ui.comun.ignorarOkHastaNuevaPulsacion
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -61,114 +50,32 @@ import dev.purpura.tv.ui.theme.TextoSecundario
 @Composable
 internal fun FilaContinuarViendo(
     progresos: List<ProgresoVod>,
+    estadoFoco: EstadoFocoInicio,
+    focoPrimeraTarjeta: FocusRequester,
     onAbrirVod: (ProgresoVod) -> Unit,
     onAbrirOpciones: (ProgresoVod) -> Unit,
     habilitado: Boolean,
-    modifier: Modifier = Modifier,
-    focoPrimeraTarjeta: FocusRequester = remember { FocusRequester() },
-    listState: LazyListState = rememberLazyListState(),
-    focosTarjetas: MutableMap<String, FocusRequester> = remember { mutableMapOf() },
-    onTarjetaEnfocada: (ProgresoVod) -> Unit = {},
-    ultimoIdInicial: String? = null,
 ) {
-    if (progresos.isEmpty()) return
-
-    val dimensiones = LocalDimensionesPantalla.current
-    var ultimoIdEnfocado by remember {
-        mutableStateOf(ultimoIdInicial ?: progresos.first().idVod)
-    }
-    val restaurador = LocalRestauradorFoco.current
-    val clavesVods = remember(progresos) { progresos.map { it.idVod } }
-    RegistrarFilaFoco(
-        fila = FilaInicio.CONTINUAR_VIENDO.name,
-        orden = FilaInicio.CONTINUAR_VIENDO.ordinal,
-        claves = clavesVods,
-        foco = { id -> focosTarjetas[id] },
-    )
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensiones.margenHorizontal),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.inicio_titulo_continuar_viendo),
-                color = TextoClaro,
-                fontSize = (22f * dimensiones.escalaTitulos).sp,
-                lineHeight = (28f * dimensiones.escalaTitulos).sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.inicio_ayuda_continuar_viendo),
-                color = TextoSecundario,
-                fontSize = (14f * dimensiones.escalaTitulos).sp,
-                lineHeight = (18f * dimensiones.escalaTitulos).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusProperties {
-                    onEnter = {
-                        val destino = ultimoIdEnfocado.let { focosTarjetas[it] }
-                            ?: ultimoIdInicial?.let { focosTarjetas[it] }
-                            ?: focosTarjetas[progresos.first().idVod]
-                            ?: focosTarjetas.values.firstOrNull()
-                        destino?.requestFocus()
-                    }
-                }
-                .focusGroup(),
-            contentPadding = PaddingValues(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = 12.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
-        ) {
-            itemsIndexed(
-                items = progresos,
-                key = { _, progreso -> progreso.idVod },
-            ) { indice, progreso ->
-                val focoTarjeta = remember(progreso.idVod, indice == 0, focoPrimeraTarjeta) {
-                    if (indice == 0) focoPrimeraTarjeta else FocusRequester()
-                }
-                DisposableEffect(progreso.idVod, focoTarjeta) {
-                    focosTarjetas[progreso.idVod] = focoTarjeta
-                    onDispose {
-                        if (focosTarjetas[progreso.idVod] === focoTarjeta) {
-                            focosTarjetas.remove(progreso.idVod)
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier.onFocusChanged { estado ->
-                        if (estado.hasFocus) {
-                            ultimoIdEnfocado = progreso.idVod
-                            restaurador?.recordar(FilaInicio.CONTINUAR_VIENDO.name, progreso.idVod, indice)
-                            onTarjetaEnfocada(progreso)
-                        }
-                    },
-                ) {
-                    TarjetaContinuarViendo(
-                        progreso = progreso,
-                        onClick = { onAbrirVod(progreso) },
-                        onAbrirOpciones = { onAbrirOpciones(progreso) },
-                        habilitado = habilitado,
-                        modifier = Modifier.focusRequester(focoTarjeta),
-                    )
-                }
-            }
-        }
+    val estadoFila = estadoFoco.estadoDe(FILA_CONTINUAR_VIENDO)
+    FilaTarjetas(
+        titulo = TituloFila(stringResource(R.string.inicio_titulo_continuar_viendo)),
+        textoAyuda = stringResource(R.string.inicio_ayuda_continuar_viendo),
+        elementos = progresos,
+        clave = { it.idVod },
+        idFilaFoco = FILA_CONTINUAR_VIENDO,
+        ordenFilaFoco = estadoFoco.ordenDe(FILA_CONTINUAR_VIENDO),
+        focoPrimeraTarjeta = focoPrimeraTarjeta,
+        listState = estadoFila.listState,
+        focosTarjetas = estadoFila.focosTarjetas,
+        ultimaClaveInicial = estadoFoco.ultimoIdPorFila[FILA_CONTINUAR_VIENDO],
+    ) { progreso, modificador ->
+        TarjetaContinuarViendo(
+            progreso = progreso,
+            onClick = { onAbrirVod(progreso) },
+            onAbrirOpciones = { onAbrirOpciones(progreso) },
+            habilitado = habilitado,
+            modifier = modificador.vigilarFoco(estadoFoco, FILA_CONTINUAR_VIENDO, progreso.idVod),
+        )
     }
 }
 

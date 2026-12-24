@@ -11,12 +11,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.purpura.tv.PurpuraApp
-import dev.purpura.tv.R
-import dev.purpura.tv.datos.explorar.RepositorioExplorar
+import dev.purpura.tv.datos.catalogo.PreferenciaIdiomaDirectos
 import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.datos.portada.categoriasFrecuentes
 import dev.purpura.tv.ui.explorar.ExplorarViewModel
 import dev.purpura.tv.ui.explorar.PantallaCategoria
 import dev.purpura.tv.ui.explorar.PantallaExplorar
+import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
+import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 
 /**
  * [reiniciarExplorar] y [categoriaPendiente] viven en la app para sobrevivir a cambiar de sección.
@@ -24,24 +29,18 @@ import dev.purpura.tv.ui.explorar.PantallaExplorar
 @Composable
 internal fun SeccionExplorar(
     accesos: AccesosSeccion,
+    siguiendoViewModel: SiguiendoViewModel,
     reiniciarExplorar: Int,
     categoriaPendiente: Categoria?,
     onCategoriaPendienteConsumida: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PurpuraApp
-    val repositorioExplorar = remember(app) {
-        RepositorioExplorar(
-            gestorSesion = app.gestorSesion,
-            clienteHelix = app.clienteHelix,
-            mensajeErrorCategorias = app.getString(R.string.explorar_error_generico),
-            mensajeErrorDirectos = app.getString(R.string.explorar_categoria_error_generico),
-            mensajeLimiteExcedido = app.getString(R.string.explorar_error_limite),
-        )
-    }
+    val preferenciaIdioma = remember(app) { PreferenciaIdiomaDirectos(app) }
     val viewModel: ExplorarViewModel = viewModel(
         factory = ExplorarViewModel.factory(
             gestorSesion = app.gestorSesion,
-            repositorio = repositorioExplorar,
+            repositorio = app.repositorioCatalogo,
+            preferenciaIdioma = preferenciaIdioma,
         ),
     )
     val categoriaSeleccionada by viewModel.categoriaSeleccionada.collectAsState()
@@ -51,6 +50,15 @@ internal fun SeccionExplorar(
         if (reiniciarExplorar > 0 && categoriaSeleccionada != null) {
             viewModel.cerrarCategoria()
         }
+    }
+
+    // Para «Recomendado para ti»; en un efecto, para no recomponer la rejilla con cada refresco.
+    LaunchedEffect(viewModel, siguiendoViewModel) {
+        siguiendoViewModel.estado
+            .filterIsInstance<EstadoSiguiendo.Listo>()
+            .map { listo -> categoriasFrecuentes(listo.enVivo).map { it.id } }
+            .distinctUntilChanged()
+            .collect(viewModel::actualizarCategoriasSeguidas)
     }
 
     LaunchedEffect(viewModel, categoriaPendiente) {
@@ -92,7 +100,8 @@ internal fun SeccionExplorar(
             focoInicial = accesos.focoInicial,
             focoEnMenu = accesos.focoEnMenu,
             gridState = gridStateCategorias,
-            onClickCategoria = viewModel::abrirCategoria,
+            onClickDirecto = { directo -> accesos.abrirDirecto(directo.login) },
+            onMantenerDirecto = { directo -> accesos.abrirCanal(directo.idCanal) },
             onIrAAjustes = { accesos.irA(Destino.Ajustes) },
         )
     }

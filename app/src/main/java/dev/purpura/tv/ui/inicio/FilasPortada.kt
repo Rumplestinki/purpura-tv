@@ -59,7 +59,10 @@ internal fun FilaDePortada(
         ) { categoria, modificador ->
             TarjetaCategoria(
                 categoria = categoria,
-                onClick = { acciones.abrirCategoria(categoria) },
+                onClick = {
+                    onAntesDeAbrir(categoria.id)
+                    acciones.abrirCategoria(categoria)
+                },
                 modifier = modificador,
             )
         }

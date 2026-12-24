@@ -24,6 +24,8 @@ import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.avisos.ContadorPrimerPlano
 import dev.purpura.tv.datos.avisos.PreferenciaAvisosDirecto
 import dev.purpura.tv.datos.avisos.VigilanteDirectos
+import dev.purpura.tv.datos.catalogo.ClienteCatalogoWeb
+import dev.purpura.tv.datos.catalogo.RepositorioCatalogo
 import dev.purpura.tv.datos.chat.ClienteChatTwitch
 import dev.purpura.tv.datos.chat.CredencialesChat
 import dev.purpura.tv.datos.chat.EnviadorChat
@@ -35,6 +37,7 @@ import dev.purpura.tv.datos.chat.PreferenciaHistorialChat
 import dev.purpura.tv.datos.chat.ProveedorEmotes
 import dev.purpura.tv.datos.chat.ProveedorBits
 import dev.purpura.tv.datos.chat.ProveedorInsignias
+import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.siguiendo.RepositorioDirectos
 import dev.purpura.tv.player.ClienteHttp
@@ -120,6 +123,19 @@ class PurpuraApp : Application(), SingletonImageLoader.Factory {
             alcance = scopeApp,
             fuente = descargadorApk,
             sistema = InstaladorApk(this),
+        )
+    }
+
+    val repositorioCatalogo: RepositorioCatalogo by lazy {
+        RepositorioCatalogo(
+            clienteWeb = ClienteCatalogoWeb(ClienteHttp.instancia),
+            repositorioExplorar = RepositorioExplorar(
+                gestorSesion = gestorSesion,
+                clienteHelix = clienteHelix,
+                mensajeErrorCategorias = getString(R.string.explorar_error_generico),
+                mensajeErrorDirectos = getString(R.string.explorar_categoria_error_generico),
+                mensajeLimiteExcedido = getString(R.string.explorar_error_limite),
+            ),
         )
     }
 

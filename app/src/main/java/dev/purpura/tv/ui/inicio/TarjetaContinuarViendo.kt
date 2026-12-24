@@ -87,7 +87,7 @@ fun TarjetaContinuarViendo(
 
     TarjetaTwitch(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .pulsacionOk(
                 onCorta = onClick,
                 onLarga = onAbrirOpciones,

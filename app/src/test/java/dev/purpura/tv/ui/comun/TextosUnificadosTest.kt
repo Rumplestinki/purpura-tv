@@ -31,8 +31,6 @@ class TextosUnificadosTest {
             // Sin depender de saltos de línea (LF o CRLF).
             archivo.readText().lineSequence().flatMapIndexed { i, lineaXml ->
                 // Los nombres de recurso no cambian: solo se mira el texto.
-                // «EN DIRECTO» en mayúsculas es la insignia de la tarjeta, como en Twitch.
-                if (lineaXml.contains("""name="insignia_en_vivo"""")) return@flatMapIndexed emptyList<String>()
                 val linea = lineaXml.replace(Regex("""name="[^"]*""""), "")
                 palabrasDescartadas
                     .filter { (palabra, _) -> linea.contains(palabra, ignoreCase = true) }

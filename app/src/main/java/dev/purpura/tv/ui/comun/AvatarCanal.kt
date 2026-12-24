@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +35,7 @@ internal fun AvatarCanal(
     tamano: Dp,
     modifier: Modifier = Modifier,
 ) {
+    var fotoCargada by remember(avatarUrl) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .size(tamano)
@@ -38,18 +43,23 @@ internal fun AvatarCanal(
             .background(AcentoTenue),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = iniciales,
-            color = AcentoPurpuraClaro,
-            fontSize = (tamano.value * PROPORCION_INICIALES).coerceAtLeast(TEXTO_MINIMO_INICIALES_SP).sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        // Con la foto ya cargada las iniciales sobran (y se verían tras una foto transparente).
+        if (!fotoCargada) {
+            Text(
+                text = iniciales,
+                color = AcentoPurpuraClaro,
+                fontSize = (tamano.value * PROPORCION_INICIALES).coerceAtLeast(TEXTO_MINIMO_INICIALES_SP).sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
         if (!avatarUrl.isNullOrBlank()) {
             AsyncImage(
                 model = avatarUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { fotoCargada = true },
+                onError = { fotoCargada = false },
                 modifier = Modifier.size(tamano),
             )
         }

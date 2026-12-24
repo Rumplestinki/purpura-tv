@@ -36,7 +36,7 @@ import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private val RojoEnDirecto = Color(0xFFE91916)
+private val RojoEnVivo = Color(0xFFE91916)
 private val FondoEspectadores = Color(0xCC000000)
 
 @Composable
@@ -148,7 +148,7 @@ private fun MiniaturaDirecto(directo: Directo) {
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(6.dp)
-                .background(RojoEnDirecto, RoundedCornerShape(3.dp))
+                .background(RojoEnVivo, RoundedCornerShape(3.dp))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             color = Color.White,
             fontSize = tamanoTexto,

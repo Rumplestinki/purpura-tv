@@ -7,6 +7,7 @@ import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.perfiles.PerfilesCanales
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -35,6 +36,7 @@ class RepositorioDirectos internal constructor(
     private val ahoraMs: () -> Long = { System.currentTimeMillis() },
     private val mensajeErrorGenerico: String = MENSAJE_ERROR_GENERICO,
     private val mensajeLimiteExcedido: String = MENSAJE_LIMITE_EXCEDIDO,
+    private val perfiles: PerfilesCanales? = null,
 ) {
 
     constructor(
@@ -65,6 +67,7 @@ class RepositorioDirectos internal constructor(
         },
         mensajeErrorGenerico = mensajeErrorGenerico,
         mensajeLimiteExcedido = mensajeLimiteExcedido,
+        perfiles = clienteHelix.perfiles,
     )
 
     private val _ultimosSeguidos = MutableStateFlow<InstantaneaSeguidos?>(null)
@@ -77,22 +80,20 @@ class RepositorioDirectos internal constructor(
             ConsultaInicial.SinRed -> EstadoSiguiendo.Error(mensajeErrorGenerico)
             is ConsultaInicial.Resultado -> when (val seguidos = consulta.seguidos) {
                 is ResultadoHelix.Ok -> {
+                    val populares = (consulta.populares as? ResultadoHelix.Ok)?.datos?.directos.orEmpty()
                     val (enVivo, completo, bloqueCache) = completarYPublicarSeguidos(
                         token = consulta.tokenEnUso,
                         userId = consulta.userId,
                         primeraPagina = seguidos.datos,
+                        // Las fotos de las dos listas se piden juntas: una sola espera.
+                        antesDePublicar = { perfiles?.preparar(consulta.tokenEnUso, it + populares) },
                     )
                     val loginsEnVivo = enVivo.mapTo(HashSet()) { it.login.lowercase() }
-                    val recomendados = when (val populares = consulta.populares) {
-                        is ResultadoHelix.Ok -> populares.datos.directos
-                            .asSequence()
-                            .filter { it.login.lowercase() !in loginsEnVivo }
-                            .distinctBy { it.login.lowercase() }
-                            .map { it.conCacheMiniatura(bloqueCache) }
-                            .toList()
-
-                        else -> emptyList()
-                    }
+                    val recomendados = populares
+                        .filter { it.login.lowercase() !in loginsEnVivo }
+                        .distinctBy { it.login.lowercase() }
+                        .map { it.conCacheMiniatura(bloqueCache) }
+                        .conPerfilesGuardados()
                     EstadoSiguiendo.Listo(
                         enVivo = enVivo,
                         recomendados = recomendados,
@@ -107,6 +108,7 @@ class RepositorioDirectos internal constructor(
         }
     }
 
+    /** Lo llama el vigilante cada poco: las fotos salen de memoria, sin peticiones de más. */
     suspend fun refrescarSeguidos() {
         val consulta = consultarConRenovacion(incluirPopulares = false) as? ConsultaInicial.Resultado
             ?: return
@@ -182,14 +184,18 @@ class RepositorioDirectos internal constructor(
         token: String,
         userId: String,
         primeraPagina: PaginaDirectos,
+        antesDePublicar: suspend (List<Directo>) -> Unit = {},
     ): SeguidosCargados {
         val ahora = ahoraMs()
         val bloqueCache = calcularBloqueCacheMiniatura(ahora)
         val (restantes, completo) = cargarPaginasRestantes(token, userId, primeraPagina.cursorSiguiente)
-        val enVivo = (primeraPagina.directos + restantes)
+        val cargados = primeraPagina.directos + restantes
+        antesDePublicar(cargados)
+        val enVivo = cargados
             .sortedByDescending { it.espectadores }
             .distinctBy { it.login.lowercase() }
             .map { it.conCacheMiniatura(bloqueCache) }
+            .conPerfilesGuardados()
         // A medias no se publica: con la siguiente saldrían avisos de directos que ya estaban.
         if (completo) {
             _ultimosSeguidos.value = InstantaneaSeguidos(
@@ -241,6 +247,8 @@ class RepositorioDirectos internal constructor(
         val popularesDeferred = async { fuenteHelix.directosPopulares(token) }
         seguidosDeferred.await() to popularesDeferred.await()
     }
+
+    private fun List<Directo>.conPerfilesGuardados(): List<Directo> = perfiles?.completar(this) ?: this
 
     private fun Directo.conCacheMiniatura(bloqueCache: Long): Directo {
         val url = miniaturaUrl?.takeIf { it.isNotBlank() } ?: return this

@@ -56,10 +56,13 @@ internal data class StreamHelixDto(
     @SerialName("user_login") val userLogin: String? = null,
     @SerialName("user_name") val userName: String? = null,
     @SerialName("title") val title: String? = null,
+    @SerialName("game_id") val gameId: String? = null,
     @SerialName("game_name") val gameName: String? = null,
     @SerialName("viewer_count") val viewerCount: Int? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("tags") val tags: List<String?>? = null,
+    @SerialName("language") val language: String? = null,
 )
 
 @Serializable
@@ -205,6 +208,7 @@ internal data class UsuarioHelixDto(
     @SerialName("description") val description: String? = null,
     @SerialName("profile_image_url") val profileImageUrl: String? = null,
     @SerialName("offline_image_url") val offlineImageUrl: String? = null,
+    @SerialName("broadcaster_type") val broadcasterType: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )
 
@@ -239,6 +243,9 @@ internal data class VideoHelixDto(
     @SerialName("duration") val duration: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("user_login") val userLogin: String? = null,
+    @SerialName("user_name") val userName: String? = null,
     @SerialName("view_count") val viewCount: Int = 0,
 )
 
@@ -256,6 +263,8 @@ internal data class ClipHelixDto(
     @SerialName("duration") val duration: Double = 0.0,
     @SerialName("view_count") val viewCount: Int = 0,
     @SerialName("creator_name") val creatorName: String? = null,
+    @SerialName("broadcaster_id") val broadcasterId: String? = null,
+    @SerialName("broadcaster_name") val broadcasterName: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )
 

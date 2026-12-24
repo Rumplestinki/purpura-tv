@@ -11,10 +11,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -44,35 +42,24 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
-import dev.purpura.tv.R
-import dev.purpura.tv.datos.busqueda.RepositorioBusqueda
-import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.helix.Categoria
-import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.player.ReproductorActivity
-import dev.purpura.tv.player.mosaico.MosaicoActivity
-import dev.purpura.tv.player.stream.OrigenStream
-import dev.purpura.tv.ui.ajustes.PantallaAjustes
-import dev.purpura.tv.ui.buscar.BuscarViewModel
-import dev.purpura.tv.ui.buscar.PantallaBuscar
 import dev.purpura.tv.ui.canal.CanalActivity
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
 import dev.purpura.tv.ui.comun.RestauradorFoco
-import dev.purpura.tv.ui.explorar.ExplorarViewModel
-import dev.purpura.tv.ui.explorar.PantallaCategoria
-import dev.purpura.tv.ui.explorar.PantallaExplorar
-import dev.purpura.tv.ui.inicio.PantallaInicio
-import dev.purpura.tv.ui.mosaico.PantallaSeleccionMosaico
-import dev.purpura.tv.ui.mosaico.SeleccionMosaicoViewModel
+import dev.purpura.tv.ui.navegacion.AccesosSeccion
 import dev.purpura.tv.ui.navegacion.AccionAtras
 import dev.purpura.tv.ui.navegacion.Destino
 import dev.purpura.tv.ui.navegacion.DialogoSalir
 import dev.purpura.tv.ui.navegacion.EstadoNavegacion
 import dev.purpura.tv.ui.navegacion.MenuLateral
-import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
-import dev.purpura.tv.ui.siguiendo.PantallaSiguiendo
+import dev.purpura.tv.ui.navegacion.SeccionAjustes
+import dev.purpura.tv.ui.navegacion.SeccionBuscar
+import dev.purpura.tv.ui.navegacion.SeccionExplorar
+import dev.purpura.tv.ui.navegacion.SeccionInicio
+import dev.purpura.tv.ui.navegacion.SeccionSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
 
 private const val PAUSA_ENTRE_ATRAS_MS = 350L
@@ -152,10 +139,43 @@ fun AppPurpura(
         }
     }
 
+    val focoContenidoInicial = remember { FocusRequester() }
+    val accesos = remember(context, lanzadorCanal, leerFocoEnMenuPantallas) {
+        AccesosSeccion(
+            focoInicial = focoContenidoInicial,
+            focoEnMenu = leerFocoEnMenuPantallas,
+            irA = { destino ->
+                estadoNavegacion.ir(destino)
+                destinoActual = estadoNavegacion.destinoActual
+                solicitudFocoContenido++
+            },
+            abrirDirecto = { login ->
+                context.startActivity(ReproductorActivity.intent(context, login))
+            },
+            abrirVideo = { origen, titulo, canal, miniaturaUrl ->
+                context.startActivity(
+                    ReproductorActivity.intent(
+                        context = context,
+                        origen = origen,
+                        titulo = titulo,
+                        canal = canal,
+                        miniaturaUrl = miniaturaUrl,
+                    ),
+                )
+            },
+            abrirCanal = abrirPaginaCanal,
+            abrirCategoria = { categoria ->
+                categoriaPendienteExplorar = categoria
+                estadoNavegacion.ir(Destino.Explorar)
+                destinoActual = estadoNavegacion.destinoActual
+                solicitudFocoContenido++
+            },
+        )
+    }
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val focosPorDestino = remember { Destino.entries.associateWith { FocusRequester() } }
     val focoGrupoContenido = remember { FocusRequester() }
-    val focoContenidoInicial = remember { FocusRequester() }
     val restaurador = remember { RestauradorFoco() }
     // El foco guardado solo vale en la sección y pantalla en que se guardó.
     val seccionFoco = "$destinoActual/$seleccionMosaicoAbierta"
@@ -311,217 +331,23 @@ fun AppPurpura(
                         .focusGroup(),
                 ) {
                     when (destinoActual) {
-                        Destino.Inicio -> {
-                            val almacenProgreso = remember(context) {
-                                AlmacenProgreso.obtener(context)
-                            }
-                            PantallaInicio(
-                                almacenProgreso = almacenProgreso,
-                                siguiendoViewModel = siguiendoViewModel,
-                                gestorSesion = app.gestorSesion,
-                                focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenuPantallas,
-                                solicitarFocoAlIniciar = false,
-                                onAbrirVod = { progreso ->
-                                    context.startActivity(
-                                        ReproductorActivity.intent(
-                                            context = context,
-                                            origen = OrigenStream.Vod(progreso.idVod),
-                                            titulo = progreso.titulo,
-                                            canal = progreso.canal,
-                                            miniaturaUrl = progreso.miniaturaUrl,
-                                        ),
-                                    )
-                                },
-                                onAbrirDirecto = { directo ->
-                                    context.startActivity(
-                                        ReproductorActivity.intent(context, directo.login),
-                                    )
-                                },
-                                onAbrirCanal = { directo ->
-                                    abrirPaginaCanal(directo.idCanal)
-                                },
-                                onExplorarDirectos = {
-                                    estadoNavegacion.ir(Destino.Explorar)
-                                    destinoActual = estadoNavegacion.destinoActual
-                                    solicitudFocoContenido++
-                                },
-                                onIrAAjustes = {
-                                    estadoNavegacion.ir(Destino.Ajustes)
-                                    destinoActual = estadoNavegacion.destinoActual
-                                    solicitudFocoContenido++
-                                },
-                            )
-                        }
-                        Destino.Siguiendo -> {
-                            if (seleccionMosaicoAbierta) {
-                                val estadoSiguiendo by siguiendoViewModel.estado.collectAsState()
-                                val directosEnVivo = (estadoSiguiendo as? EstadoSiguiendo.Listo)?.enVivo.orEmpty()
-                                val viewModelSeleccion: SeleccionMosaicoViewModel = viewModel()
-                                PantallaSeleccionMosaico(
-                                    viewModel = viewModelSeleccion,
-                                    directosEnVivo = directosEnVivo,
-                                    focoInicial = focoContenidoInicial,
-                                    onConfirmarMosaico = { canales ->
-                                        viewModelSeleccion.reiniciar()
-                                        seleccionMosaicoAbierta = false
-                                        enfocarBotonMosaicoSiguiendo = true
-                                        context.startActivity(MosaicoActivity.intent(context, canales))
-                                    },
-                                )
-                            } else {
-                                PantallaSiguiendo(
-                                    viewModel = siguiendoViewModel,
-                                    focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenuPantallas,
-                                    onClickDirecto = { directo ->
-                                        context.startActivity(ReproductorActivity.intent(context, directo.login))
-                                    },
-                                    onMantenerDirecto = { directo ->
-                                        abrirPaginaCanal(directo.idCanal)
-                                    },
-                                    onAbrirMosaico = {
-                                        enfocarBotonMosaicoSiguiendo = false
-                                        seleccionMosaicoAbierta = true
-                                    },
-                                    enfocarBotonMosaico = enfocarBotonMosaicoSiguiendo,
-                                    onFocoMosaicoConsumido = {
-                                        enfocarBotonMosaicoSiguiendo = false
-                                    },
-                                    onIrAAjustes = {
-                                        estadoNavegacion.ir(Destino.Ajustes)
-                                        destinoActual = estadoNavegacion.destinoActual
-                                        solicitudFocoContenido++
-                                    },
-                                )
-                            }
-                        }
-                        Destino.Ajustes -> PantallaAjustes(
-                            gestorSesion = (context.applicationContext as PurpuraApp).gestorSesion,
-                            focoInicial = focoContenidoInicial,
-                            focoEnMenu = leerFocoEnMenuPantallas,
+                        Destino.Inicio -> SeccionInicio(accesos, siguiendoViewModel)
+                        Destino.Siguiendo -> SeccionSiguiendo(
+                            accesos = accesos,
+                            siguiendoViewModel = siguiendoViewModel,
+                            seleccionMosaicoAbierta = seleccionMosaicoAbierta,
+                            onSeleccionMosaicoAbierta = { seleccionMosaicoAbierta = it },
+                            enfocarBotonMosaico = enfocarBotonMosaicoSiguiendo,
+                            onEnfocarBotonMosaico = { enfocarBotonMosaicoSiguiendo = it },
                         )
-                        Destino.Explorar -> {
-                            val app = context.applicationContext as PurpuraApp
-                            val repositorioExplorar = remember(app) {
-                                RepositorioExplorar(
-                                    gestorSesion = app.gestorSesion,
-                                    clienteHelix = app.clienteHelix,
-                                    mensajeErrorCategorias = app.getString(R.string.explorar_error_generico),
-                                    mensajeErrorDirectos = app.getString(R.string.explorar_categoria_error_generico),
-                                    mensajeLimiteExcedido = app.getString(R.string.explorar_error_limite),
-                                )
-                            }
-                            val viewModel: ExplorarViewModel = viewModel(
-                                factory = ExplorarViewModel.factory(
-                                    gestorSesion = app.gestorSesion,
-                                    repositorio = repositorioExplorar,
-                                ),
-                            )
-                            val categoriaSeleccionada by viewModel.categoriaSeleccionada.collectAsState()
-                            val gridStateCategorias = rememberLazyGridState()
-
-                            LaunchedEffect(reiniciarExplorar) {
-                                if (reiniciarExplorar > 0 && categoriaSeleccionada != null) {
-                                    viewModel.cerrarCategoria()
-                                }
-                            }
-
-                            val categoriaPendiente = categoriaPendienteExplorar
-                            LaunchedEffect(viewModel, categoriaPendiente) {
-                                if (categoriaPendiente != null) {
-                                    viewModel.abrirCategoria(categoriaPendiente)
-                                    categoriaPendienteExplorar = null
-                                }
-                            }
-
-                            DisposableEffect(viewModel) {
-                                onDispose {
-                                    viewModel.limpiarSeleccionAlCambiarDestino()
-                                }
-                            }
-
-                            ManejadorAtrasCategoria(
-                                categoriaAbierta = categoriaSeleccionada != null,
-                                focoEnMenu = leerFocoEnMenuPantallas,
-                                onCerrarCategoria = viewModel::cerrarCategoria,
-                            )
-
-                            val categoriaActiva = categoriaSeleccionada
-                            if (categoriaActiva != null) {
-                                PantallaCategoria(
-                                    categoria = categoriaActiva,
-                                    viewModel = viewModel,
-                                    focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenuPantallas,
-                                    onClickDirecto = { directo ->
-                                        context.startActivity(ReproductorActivity.intent(context, directo.login))
-                                    },
-                                    onMantenerDirecto = { directo ->
-                                        abrirPaginaCanal(directo.idCanal)
-                                    },
-                                    onIrAAjustes = {
-                                        viewModel.limpiarSeleccionAlCambiarDestino()
-                                        estadoNavegacion.ir(Destino.Ajustes)
-                                        destinoActual = estadoNavegacion.destinoActual
-                                        solicitudFocoContenido++
-                                    },
-                                )
-                            } else {
-                                PantallaExplorar(
-                                    viewModel = viewModel,
-                                    focoInicial = focoContenidoInicial,
-                                    focoEnMenu = leerFocoEnMenuPantallas,
-                                    gridState = gridStateCategorias,
-                                    onClickCategoria = viewModel::abrirCategoria,
-                                    onIrAAjustes = {
-                                        estadoNavegacion.ir(Destino.Ajustes)
-                                        destinoActual = estadoNavegacion.destinoActual
-                                        solicitudFocoContenido++
-                                    },
-                                )
-                            }
-                        }
-                        Destino.Buscar -> {
-                            val app = context.applicationContext as PurpuraApp
-                            val repositorioBusqueda = remember(app) {
-                                RepositorioBusqueda(
-                                    gestorSesion = app.gestorSesion,
-                                    clienteHelix = app.clienteHelix,
-                                    mensajeError = app.getString(R.string.buscar_error_generico),
-                                    mensajeLimiteExcedido = app.getString(R.string.buscar_error_limite),
-                                )
-                            }
-                            val viewModel: BuscarViewModel = viewModel(
-                                factory = BuscarViewModel.factory(
-                                    gestorSesion = app.gestorSesion,
-                                    repositorio = repositorioBusqueda,
-                                    context = app,
-                                ),
-                            )
-                            PantallaBuscar(
-                                viewModel = viewModel,
-                                focoInicial = focoContenidoInicial,
-                                focoEnMenu = leerFocoEnMenuPantallas,
-                                onClickCanalEnVivo = { canal ->
-                                    context.startActivity(ReproductorActivity.intent(context, canal.login))
-                                },
-                                onAbrirPaginaCanal = { canal ->
-                                    abrirPaginaCanal(canal.id)
-                                },
-                                onClickCategoria = { categoria ->
-                                    categoriaPendienteExplorar = categoria
-                                    estadoNavegacion.ir(Destino.Explorar)
-                                    destinoActual = estadoNavegacion.destinoActual
-                                    solicitudFocoContenido++
-                                },
-                                onIrAAjustes = {
-                                    estadoNavegacion.ir(Destino.Ajustes)
-                                    destinoActual = estadoNavegacion.destinoActual
-                                    solicitudFocoContenido++
-                                },
-                            )
-                        }
+                        Destino.Ajustes -> SeccionAjustes(accesos)
+                        Destino.Explorar -> SeccionExplorar(
+                            accesos = accesos,
+                            reiniciarExplorar = reiniciarExplorar,
+                            categoriaPendiente = categoriaPendienteExplorar,
+                            onCategoriaPendienteConsumida = { categoriaPendienteExplorar = null },
+                        )
+                        Destino.Buscar -> SeccionBuscar(accesos)
                     }
                 }
             }
@@ -561,16 +387,5 @@ private fun ManejadoresAtrasApp(
 
     BackHandler(enabled = !enMenu && !salirPendiente() && seleccionMosaicoAbierta) {
         onCerrarSeleccionMosaico()
-    }
-}
-
-@Composable
-private fun ManejadorAtrasCategoria(
-    categoriaAbierta: Boolean,
-    focoEnMenu: () -> Boolean,
-    onCerrarCategoria: () -> Unit,
-) {
-    BackHandler(enabled = !focoEnMenu() && categoriaAbierta) {
-        onCerrarCategoria()
     }
 }

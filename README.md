@@ -3,9 +3,10 @@
 Cliente ligero y **no oficial** de Twitch para **Android TV / Google TV**, pensado para el control remoto. Hermano de [Purpura](https://github.com/Rumplestinki/purpura) para Windows. **No está afiliado a Twitch.**
 
 ## Qué hace
-- Directos de los canales que sigues y recomendados.
-- Explorar por categorías y Buscar.
-- Página del canal con videos y clips, y «Continuar viendo»; en videos y clips, mantén ◀ o ▶ para moverte cada vez más rápido.
+- **Inicio** con directos destacados y filas variadas: canales que podrían gustarte, categorías, drops, clips y «Continuar viendo».
+- **Siguiendo** con pestañas: Resumen, En vivo, Videos, Categorías y Canales, con los próximos directos de tus canales.
+- **Explorar** por categorías o canales en vivo, con filtros por etiqueta e idioma y orden; y **Buscar**.
+- Página del canal con videos y clips; en videos y clips, mantén ◀ o ▶ para moverte cada vez más rápido.
 - Chat a un lado, superpuesto en cualquiera de las 4 esquinas u oculto, con insignias, menciones resaltadas, bits con su icono, avisos de subs, rachas y moderación, emotes de 7TV, BTTV y FFZ, GIF quietos o animados (estos desde Android 9), y escribir en él.
 - Mosaico de hasta 4 directos con chat y calidad por directo o de todos los demás a la vez; agrega, quita o cambia el principal sin salir.
 - Ajustes: tamaño de los menús, color de la app y aviso de directos.
@@ -42,7 +43,7 @@ Abre la app, ve a **Ajustes** y escanea el código QR con el celular o escribe e
 En otros aparatos con Android TV o Google TV debería funcionar, pero todavía no se ha probado. Si la pruebas en otro dispositivo, puedes contar cómo va en [Issues](../../issues).
 
 ## Cómo obtiene el video
-La lista de canales y el chat usan las API oficiales de Twitch. El video usa la misma vía no oficial que la web de Twitch, así que puede dejar de funcionar si Twitch la cambia.
+La lista de canales y el chat usan las API oficiales de Twitch. El video usa la misma vía no oficial que la web de Twitch, así que puede dejar de funcionar si Twitch la cambia. Los filtros y espectadores de Explorar salen de la misma lista pública que usa la web de Twitch, sin tu cuenta; si no responde, Explorar sigue funcionando con la API oficial, con menos filtros.
 
 ## Privacidad
 - La sesión se guarda cifrada en la tele (Android Keystore).

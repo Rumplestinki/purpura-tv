@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +53,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.ui.comun.EsqueletoTarjetaDirecto
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
@@ -161,8 +164,21 @@ internal fun EstadoCargaInicio() {
             fontSize = (15f * dimensiones.escalaTitulos).sp,
             textAlign = TextAlign.Center,
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        // Las tarjetas se cortan en el borde: se pintan unas pocas más de las que caben.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+                .wrapContentWidth(align = Alignment.Start, unbounded = true),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+        ) {
+            repeat(TARJETAS_ESQUELETO) { EsqueletoTarjetaDirecto() }
+        }
     }
 }
+
+private const val TARJETAS_ESQUELETO = 6
 
 @Composable
 internal fun IndicadorCargaDirectosDiscreto() {

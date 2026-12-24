@@ -1,6 +1,5 @@
 package dev.purpura.tv.ui.comun
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,82 +10,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
-import dev.purpura.tv.ui.theme.AcentoPurpura
-import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
-import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private val FondoTarjeta = Color(0xFF0A0A0D)
 private val RojoEnVivo = Color(0xFFE91916)
 private val FondoEspectadores = Color(0xCC000000)
-
-private val EstiloPlataformaSinPadding = PlatformTextStyle(
-    includeFontPadding = false,
-)
-
-private val EstiloAltoLineaFijo = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.None,
-    mode = LineHeightStyle.Mode.Fixed,
-)
-
-private val EstiloNombreDirecto = TextStyle(
-    fontSize = 16.sp,
-    lineHeight = 24.sp,
-    fontWeight = FontWeight.SemiBold,
-    platformStyle = EstiloPlataformaSinPadding,
-    lineHeightStyle = EstiloAltoLineaFijo,
-)
-
-private val EstiloTituloDirecto = TextStyle(
-    fontSize = 15.sp,
-    lineHeight = 23.sp,
-    fontWeight = FontWeight.Normal,
-    platformStyle = EstiloPlataformaSinPadding,
-    lineHeightStyle = EstiloAltoLineaFijo,
-)
-
-private val EstiloCategoriaDirecto = TextStyle(
-    fontSize = 14.sp,
-    lineHeight = 22.sp,
-    fontWeight = FontWeight.Normal,
-    platformStyle = EstiloPlataformaSinPadding,
-    lineHeightStyle = EstiloAltoLineaFijo,
-)
 
 @Composable
 fun TarjetaDirecto(
@@ -96,10 +47,7 @@ fun TarjetaDirecto(
     onMantenerOk: (() -> Unit)? = null,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val espectadoresTexto = formatearEspectadores(directo.espectadores)
-    val iniciales = obtenerIniciales(directo.nombreVisible)
-    val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
-    val tamanoIniciales = (dimensiones.anchoTarjeta * 0.28f).coerceIn(40.dp, 64.dp)
+    val estilos = rememberEstilosTarjeta()
     val accionLarga = resolverAccionLargaDirecto(
         idCanal = directo.idCanal,
         onMantenerOk = onMantenerOk,
@@ -109,17 +57,17 @@ fun TarjetaDirecto(
         R.plurals.tarjeta_directo_descripcion,
         directo.espectadores.coerceAtLeast(0),
         directo.nombreVisible,
-        espectadoresTexto,
+        formatearEspectadores(directo.espectadores),
         directo.titulo,
         directo.categoria,
     )
-    val formaTarjeta = RoundedCornerShape(12.dp)
+    val etiquetas = remember(directo.etiquetas) {
+        directo.etiquetas.filter { it.isNotBlank() }.take(MAXIMO_ETIQUETAS_TARJETA)
+    }
 
-    Card(
+    TarjetaTwitch(
         onClick = onClick,
-        onLongClick = null,
         modifier = modifier
-            .width(dimensiones.anchoTarjeta)
             .then(
                 if (accionLarga != null) {
                     Modifier.pulsacionOk(
@@ -132,119 +80,124 @@ fun TarjetaDirecto(
                 },
             )
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
-        shape = CardDefaults.shape(shape = formaTarjeta),
-        colors = CardDefaults.colors(
-            containerColor = FondoTarjeta,
-            focusedContainerColor = SuperficieOscura,
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.05f),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(3.dp, AcentoPurpura),
-                shape = formaTarjeta,
-            ),
-        ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(SuperficieOscura),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(tamanoIniciales)
-                        .background(AcentoTenue, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = iniciales,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                        ),
-                        color = AcentoPurpuraClaro,
-                    )
-                }
-
-                if (urlMiniatura != null) {
-                    AsyncImage(
-                        model = urlMiniatura,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.insignia_en_vivo),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .background(RojoEnVivo, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Text(
-                    text = espectadoresTexto,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .background(FondoEspectadores, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    color = TextoClaro,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            val densidad = LocalDensity.current
-            val altoNombre = with(densidad) { EstiloNombreDirecto.lineHeight.toDp() }
-            val altoTitulo = with(densidad) { EstiloTituloDirecto.lineHeight.toDp() }
-            val altoCategoria = with(densidad) { EstiloCategoriaDirecto.lineHeight.toDp() }
-
+        MiniaturaDirecto(directo = directo)
+        Row(
+            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AvatarCanal(
+                avatarUrl = directo.avatarUrl,
+                iniciales = obtenerIniciales(directo.nombreVisible),
+                tamano = avatarTarjeta(dimensiones.anchoTarjeta),
+            )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
             ) {
-                Text(
-                    text = directo.nombreVisible,
-                    color = TextoClaro,
-                    style = EstiloNombreDirecto,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.height(altoNombre),
-                )
                 Text(
                     text = directo.titulo,
                     color = TextoClaro,
-                    style = EstiloTituloDirecto,
+                    style = estilos.titulo,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.height(altoTitulo),
+                    modifier = Modifier.height(estilos.altoTitulo),
                 )
+                NombreCanal(directo = directo, estilos = estilos)
                 Text(
                     text = directo.categoria,
-                    color = TextoSecundario,
-                    style = EstiloCategoriaDirecto,
+                    color = GrisCategoria,
+                    style = estilos.categoria,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.height(altoCategoria),
+                    modifier = Modifier.height(estilos.altoCategoria),
+                )
+                FilaEtiquetas(
+                    etiquetas = etiquetas,
+                    estilos = estilos,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(estilos.altoEtiquetas),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniaturaDirecto(directo: Directo) {
+    val urlMiniatura = directo.miniaturaUrl?.takeIf { it.isNotBlank() }
+    val tamanoTexto = rememberEstilosTarjeta().etiqueta.fontSize
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(FormaMiniatura)
+            .background(SuperficieOscura),
+    ) {
+        if (urlMiniatura != null) {
+            AsyncImage(
+                model = urlMiniatura,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Text(
+            text = stringResource(R.string.insignia_en_vivo),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(6.dp)
+                .background(RojoEnVivo, RoundedCornerShape(3.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            color = Color.White,
+            fontSize = tamanoTexto,
+            lineHeight = tamanoTexto * 1.2f,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        Text(
+            text = pluralStringResource(
+                R.plurals.canal_espectadores,
+                directo.espectadores.coerceAtLeast(0),
+                formatearEspectadoresCompleto(directo.espectadores),
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(6.dp)
+                .background(FondoEspectadores, RoundedCornerShape(3.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            color = TextoClaro,
+            fontSize = tamanoTexto,
+            lineHeight = tamanoTexto * 1.2f,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun NombreCanal(directo: Directo, estilos: EstilosTarjeta) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(estilos.altoCanal),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = directo.nombreVisible,
+            color = TextoSecundario,
+            style = estilos.canal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (directo.esPartner) {
+            InsigniaSocio(
+                tamano = estilos.altoCanal * 0.8f,
+                modifier = Modifier.padding(start = 4.dp),
+            )
         }
     }
 }
@@ -287,19 +240,42 @@ internal fun obtenerIniciales(nombre: String): String {
     return palabras.firstOrNull().orEmpty().take(2).uppercase()
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 960, heightDp = 540)
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 1280, heightDp = 720)
 @Composable
 fun PreviewTarjetasDirectoMultiIdioma() {
     PurpuraTvTheme {
         ProveedorDimensionesPantalla {
             val dimensiones = LocalDimensionesPantalla.current
+            val foto = "https://static-cdn.jtvnw.net/jtv_user_pictures/ejemplo.png"
             val muestra = listOf(
                 Directo(
-                    login = "configuracion_es",
+                    login = "con_foto",
                     nombreVisible = "Configuración",
                     titulo = "Jugando rápido en directo",
                     categoria = "Categoría",
-                    espectadores = 12400,
+                    espectadores = 14329,
+                    avatarUrl = foto,
+                    etiquetas = listOf("Español", "Competitivo"),
+                    esPartner = true,
+                ),
+                Directo(
+                    login = "sin_foto_sin_etiquetas",
+                    nombreVisible = "Sin foto",
+                    titulo = "Un directo sin etiquetas",
+                    categoria = "Just Chatting",
+                    espectadores = 1,
+                ),
+                Directo(
+                    login = "etiquetas_largas",
+                    nombreVisible = "EtiquetasLargas",
+                    titulo = "Etiquetas que no caben en la tarjeta",
+                    categoria = "Aventura",
+                    espectadores = 350177,
+                    etiquetas = listOf(
+                        "Una etiqueta muy pero que muy larga que no cabe",
+                        "Corta",
+                        "Otra",
+                    ),
                 ),
                 Directo(
                     login = "jp_stream",
@@ -307,13 +283,16 @@ fun PreviewTarjetasDirectoMultiIdioma() {
                     titulo = "あにーやってるー？放送！",
                     categoria = "雑談・ゲーム",
                     espectadores = 16300,
+                    etiquetas = listOf("日本語", "雑談"),
+                    esPartner = true,
                 ),
                 Directo(
                     login = "kr_stream",
                     nombreVisible = "페이커_방송국",
                     titulo = "랭크 게임 달리는 중입니다!",
                     categoria = "리그 오브 레전드",
-                    espectadores = 8900,
+                    espectadores = 8007,
+                    etiquetas = listOf("한국어", "랭크", "솔로"),
                 ),
                 Directo(
                     login = "th_stream",
@@ -321,6 +300,7 @@ fun PreviewTarjetasDirectoMultiIdioma() {
                     titulo = "เล่นเกมสนุกๆ กับเพื่อนวันนี้",
                     categoria = "เกมผจญภัย",
                     espectadores = 4200,
+                    etiquetas = listOf("ภาษาไทย", "เกม"),
                 ),
             )
             Box(

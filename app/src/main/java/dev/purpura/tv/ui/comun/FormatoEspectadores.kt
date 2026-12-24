@@ -23,3 +23,18 @@ private fun formatearDecimas(decimas: Int): String {
         "$entero,$fraccion"
     }
 }
+
+/**
+ * Cantidad completa como en Twitch: hasta 9999 sin separador (`8007`) y desde 10.000 con punto
+ * (`14.329`). No depende del idioma del aparato. Los negativos cuentan como 0.
+ */
+fun formatearEspectadoresCompleto(espectadores: Int): String {
+    val digitos = espectadores.coerceAtLeast(0).toString()
+    if (digitos.length <= 4) return digitos
+    return buildString {
+        digitos.forEachIndexed { i, digito ->
+            if (i > 0 && (digitos.length - i) % 3 == 0) append('.')
+            append(digito)
+        }
+    }
+}

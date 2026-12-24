@@ -213,7 +213,7 @@ internal fun <T> LazyGridScope.elementosLista(
 
         is EstadoLista.Listo -> when {
             estado.elementos.isNotEmpty() ->
-                tarjetas(estado, modelo, acciones, columnas, focoInicial, focos, subir)
+                tarjetas(estado, modelo, acciones, columnas, focoInicial, focos, gridState, subir)
 
             hayFiltros -> elementoAncho("${modelo.fila}_nada") {
                 EstadoConAccion(
@@ -259,6 +259,7 @@ private fun <T> LazyGridScope.tarjetas(
     columnas: Int,
     focoInicial: FocusRequester,
     focos: FocosTarjetas,
+    gridState: LazyGridState,
     subir: () -> FocusRequester,
 ) {
     itemsIndexed(
@@ -275,7 +276,10 @@ private fun <T> LazyGridScope.tarjetas(
             focos.activos[clave] = foco
             onDispose { if (focos.activos[clave] === foco) focos.activos.remove(clave) }
         }
-        val primeraFila = if (indice < columnas) Modifier.focusProperties { up = subir() } else Modifier
+        val saltos = Modifier.focusProperties {
+            up = if (indice < columnas) subir() else destinoVertical(gridState, estado, modelo, focos, indiceArriba(indice, columnas))
+            down = destinoVertical(gridState, estado, modelo, focos, indiceAbajo(indice, columnas, estado.elementos.size))
+        }
         Box(
             modifier = Modifier.onFocusChanged {
                 if (!it.hasFocus) return@onFocusChanged
@@ -286,7 +290,7 @@ private fun <T> LazyGridScope.tarjetas(
                 if (cercaDelFinal && estado.hayMasPaginas && !estado.cargandoMas) acciones.onCargarMas()
             },
         ) {
-            modelo.tarjeta(elemento, Modifier.tarjetaEnRejilla().focusRequester(foco).then(primeraFila))
+            modelo.tarjeta(elemento, Modifier.tarjetaEnRejilla().focusRequester(foco).then(saltos))
         }
     }
 
@@ -302,6 +306,36 @@ private fun <T> LazyGridScope.tarjetas(
                 )
             }
         }
+    }
+}
+
+/**
+ * Foco de la tarjeta [destino] (o [SIN_TARJETA]). Si aún no está pintada y la rejilla se desplaza,
+ * cancela la búsqueda: con una flecha mantenida Compose se quedaría con la primera tarjeta que
+ * apareciera (otra columna). Con la rejilla quieta decide Compose.
+ */
+private fun <T> destinoVertical(
+    gridState: LazyGridState,
+    estado: EstadoLista.Listo<T>,
+    modelo: ModeloLista<T>,
+    focos: FocosTarjetas,
+    destino: Int,
+): FocusRequester = Snapshot.withoutReadObservation {
+    if (destino == SIN_TARJETA) return@withoutReadObservation FocusRequester.Default
+    val visibles = gridState.layoutInfo.visibleItemsInfo
+    var enPantalla = false
+    for (i in visibles.indices) {
+        // La cabecera es el elemento 0.
+        if (visibles[i].index == destino + 1) {
+            enPantalla = true
+            break
+        }
+    }
+    val foco = if (enPantalla) focos.activos[modelo.clave(estado.elementos[destino])] else null
+    when {
+        foco != null -> foco
+        gridState.isScrollInProgress -> FocusRequester.Cancel
+        else -> FocusRequester.Default
     }
 }
 

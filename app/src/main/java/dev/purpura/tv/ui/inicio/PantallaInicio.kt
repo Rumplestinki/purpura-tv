@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,43 +31,60 @@ import androidx.tv.material3.SurfaceDefaults
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.portada.ClipPortada
+import dev.purpura.tv.datos.portada.EstadoPortada
+import dev.purpura.tv.datos.portada.FalloPortada
 import dev.purpura.tv.datos.progreso.AlmacenProgreso
 import dev.purpura.tv.datos.progreso.ProgresoVod
-import dev.purpura.tv.ui.comun.FilaDirectos
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
 import dev.purpura.tv.ui.siguiendo.SiguiendoViewModel
+
+/** Todo lo que se puede abrir desde Inicio. Se crea una vez, con `remember`. */
+@Stable
+class AccionesInicio(
+    val abrirVod: (ProgresoVod) -> Unit = {},
+    val abrirDirecto: (Directo) -> Unit = {},
+    val abrirCanal: (Directo) -> Unit = {},
+    val abrirClip: (ClipPortada) -> Unit = {},
+    val abrirCategoria: (Categoria) -> Unit = {},
+    val irAExplorar: () -> Unit = {},
+    val irAAjustes: () -> Unit = {},
+)
 
 @Composable
 fun PantallaInicio(
     almacenProgreso: AlmacenProgreso,
     siguiendoViewModel: SiguiendoViewModel,
-    onAbrirVod: (ProgresoVod) -> Unit,
-    onAbrirDirecto: (Directo) -> Unit,
-    onExplorarDirectos: () -> Unit,
+    portadaViewModel: PortadaViewModel,
+    gestorSesion: GestorSesion,
+    acciones: AccionesInicio,
     modifier: Modifier = Modifier,
-    onAbrirCanal: ((Directo) -> Unit)? = null,
-    gestorSesion: GestorSesion? = null,
-    onIrAAjustes: () -> Unit = {},
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
     solicitarFocoAlIniciar: Boolean = true,
 ) {
     val progresos by almacenProgreso.progresos.collectAsState()
-    val estadoDirectos by siguiendoViewModel.estado.collectAsState()
-    val estadoSesion = gestorSesion?.estado?.collectAsState()?.value
+    val portada by portadaViewModel.estado.collectAsState()
+    val sesion by gestorSesion.estado.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(lifecycleOwner, siguiendoViewModel) {
+    DisposableEffect(lifecycleOwner, siguiendoViewModel, portadaViewModel) {
         val observador = LifecycleEventObserver { _, evento ->
             when (evento) {
                 Lifecycle.Event.ON_START -> {
                     siguiendoViewModel.establecerVisible(true)
                     siguiendoViewModel.alAbrirPantalla()
+                    portadaViewModel.establecerVisible(true)
                 }
 
-                Lifecycle.Event.ON_STOP -> siguiendoViewModel.establecerVisible(false)
+                Lifecycle.Event.ON_STOP -> {
+                    siguiendoViewModel.establecerVisible(false)
+                    portadaViewModel.establecerVisible(false)
+                }
+
                 else -> Unit
             }
         }
@@ -74,21 +94,22 @@ fun PantallaInicio(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observador)
             siguiendoViewModel.establecerVisible(false)
+            portadaViewModel.establecerVisible(false)
         }
     }
 
     PantallaInicio(
         progresos = progresos,
-        estadoDirectos = estadoDirectos,
-        estadoSesion = estadoSesion,
-        onAbrirVod = onAbrirVod,
-        onAbrirDirecto = onAbrirDirecto,
-        onAbrirCanal = onAbrirCanal,
+        portada = portada,
+        sesion = sesion,
+        acciones = acciones,
         onQuitarVod = { progreso -> almacenProgreso.quitar(progreso.idVod) },
-        onExplorarDirectos = onExplorarDirectos,
-        onIrAAjustes = onIrAAjustes,
-        onReintentarConexion = { gestorSesion?.reintentarConexion() },
-        onReintentarDirectos = siguiendoViewModel::reintentar,
+        onReintentar = {
+            // Si lo que falló fue la lista de seguidos (o la conexión), se empieza por ahí.
+            val haySeguidos = siguiendoViewModel.estado.value is EstadoSiguiendo.Listo
+            if (!haySeguidos || sesion is EstadoSesion.SinConexion) siguiendoViewModel.reintentar()
+            portadaViewModel.reintentar()
+        },
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
@@ -97,58 +118,34 @@ fun PantallaInicio(
 }
 
 @Composable
-fun PantallaInicio(
+internal fun PantallaInicio(
     progresos: List<ProgresoVod>,
-    estadoDirectos: EstadoSiguiendo = EstadoSiguiendo.SinSesion,
-    estadoSesion: EstadoSesion? = null,
-    onAbrirVod: (ProgresoVod) -> Unit,
-    onAbrirDirecto: (Directo) -> Unit = {},
-    onAbrirCanal: ((Directo) -> Unit)? = null,
+    portada: EstadoPortada,
+    sesion: EstadoSesion?,
+    acciones: AccionesInicio,
     onQuitarVod: (ProgresoVod) -> Unit,
-    onExplorarDirectos: () -> Unit,
-    onIrAAjustes: () -> Unit = {},
-    onReintentarConexion: () -> Unit = {},
-    onReintentarDirectos: () -> Unit = {},
+    onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
     solicitarFocoAlIniciar: Boolean = true,
 ) {
-    val dimensiones = LocalDimensionesPantalla.current
     val progresosVisibles = remember(progresos) {
         progresos.distinctBy { it.idVod }.take(MAX_TARJETAS_FILA_INICIO)
     }
-    val enVivoVisibles = remember(estadoDirectos) {
-        (estadoDirectos as? EstadoSiguiendo.Listo)?.enVivo
-            .orEmpty()
-            .distinctBy { it.login }
-            .take(MAX_TARJETAS_FILA_INICIO)
+    val fase = resolverFasePortada(portada, sesion)
+    val cargando = fase == FasePortada.CARGANDO
+    val columna = remember(progresosVisibles, portada, fase) {
+        construirColumna(progresosVisibles, portada, fase)
     }
-    val recomendadosVisibles = remember(estadoDirectos) {
-        (estadoDirectos as? EstadoSiguiendo.Listo)?.recomendados
-            .orEmpty()
-            .distinctBy { it.login }
-            .take(MAX_TARJETAS_FILA_INICIO)
-    }
-    val cargandoDirectos = estadoDirectos is EstadoSiguiendo.Cargando ||
-        estadoSesion is EstadoSesion.Restaurando
-    val filasActuales = remember(progresosVisibles, enVivoVisibles, recomendadosVisibles) {
-        FilasInicio(
-            continuarViendo = progresosVisibles.map { it.idVod },
-            enDirecto = enVivoVisibles.map { it.login },
-            recomendados = recomendadosVisibles.map { it.login },
-        )
-    }
-    val estadoPantalla = resolverEstadoPantallaInicio(
-        filas = filasActuales,
-        estadoDirectos = estadoDirectos,
-        estadoSesion = estadoSesion,
-    )
-    val primeraFilaVisible = filasActuales.filasVisibles().firstOrNull()
+    val filasActuales = remember(columna) { filasDeFoco(columna) }
+    val estadoPantalla = resolverEstadoPantallaInicio(filasActuales, fase)
     val estadoFoco = rememberEstadoFocoInicio(
         filasIniciales = filasActuales,
-        cargandoInicial = cargandoDirectos,
+        cargandoInicial = cargando,
     )
+    val estadoCarrusel = remember { EstadoCarrusel() }
+    SideEffect { estadoFoco.alCambiarColumna(columna.map { it.clave }) }
 
     var vodParaQuitar by remember { mutableStateOf<ProgresoVod?>(null) }
     var destinoFocoPendiente by remember { mutableStateOf<DestinoFocoInicio?>(null) }
@@ -158,7 +155,7 @@ fun PantallaInicio(
     EfectosFocoInicio(
         estadoFoco = estadoFoco,
         filasActuales = filasActuales,
-        cargandoDirectos = cargandoDirectos,
+        cargando = cargando,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
         solicitarFocoAlIniciar = solicitarFocoAlIniciar,
@@ -177,7 +174,7 @@ fun PantallaInicio(
         vodParaQuitar = null
         if (idDeVolver != null) {
             idVodEsperandoEliminar = null
-            destinoFocoPendiente = DestinoFocoInicio.Tarjeta(FilaInicio.CONTINUAR_VIENDO, idDeVolver)
+            destinoFocoPendiente = DestinoFocoInicio.Tarjeta(FILA_CONTINUAR_VIENDO, idDeVolver)
         }
     }
 
@@ -219,123 +216,46 @@ fun PantallaInicio(
             }
 
             when (estadoPantalla) {
-                EstadoPantallaInicio.CARGANDO -> {
-                    EstadoCargaInicio()
-                }
-
                 EstadoPantallaInicio.BIENVENIDA -> {
                     EstadoBienvenidaInicio(
                         focoBoton = focoInicial,
-                        onIniciarSesion = onIrAAjustes,
+                        onIniciarSesion = acciones.irAAjustes,
                     )
                 }
 
-                EstadoPantallaInicio.SIN_CONEXION -> {
+                EstadoPantallaInicio.SIN_CONEXION,
+                EstadoPantallaInicio.ERROR,
+                -> {
                     EstadoReintentarInicio(
-                        mensaje = stringResource(R.string.sin_conexion_mensaje),
+                        mensaje = mensajeDeFallo(fase, portada),
                         focoBoton = focoInicial,
-                        onReintentar = onReintentarConexion,
-                    )
-                }
-
-                EstadoPantallaInicio.ERROR -> {
-                    EstadoReintentarInicio(
-                        mensaje = (estadoDirectos as? EstadoSiguiendo.Error)?.mensaje.orEmpty(),
-                        focoBoton = focoInicial,
-                        onReintentar = onReintentarDirectos,
+                        onReintentar = onReintentar,
                     )
                 }
 
                 EstadoPantallaInicio.VACIO_CON_SESION -> {
                     EstadoVacioInicio(
                         focoBoton = focoInicial,
-                        onExplorarDirectos = onExplorarDirectos,
+                        onExplorarDirectos = acciones.irAExplorar,
                     )
                 }
 
-                EstadoPantallaInicio.CONTENIDO -> {
-                    LazyColumn(
-                        state = estadoFoco.listStateColumna,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = dimensiones.margenVertical),
-                        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
-                    ) {
-                        if (progresosVisibles.isNotEmpty()) {
-                            item(key = "fila_continuar_viendo") {
-                                ContenedorFilaInicio {
-                                    FilaContinuarViendo(
-                                        progresos = progresosVisibles,
-                                        onAbrirVod = { progreso ->
-                                            estadoFoco.registrarTarjetaAbierta(
-                                                fila = FilaInicio.CONTINUAR_VIENDO,
-                                                id = progreso.idVod,
-                                                filasActuales = filasActuales,
-                                            )
-                                            onAbrirVod(progreso)
-                                        },
-                                        onAbrirOpciones = { progreso ->
-                                            vodParaQuitar = progreso
-                                        },
-                                        habilitado = vodParaQuitar == null,
-                                        focoPrimeraTarjeta = estadoFoco.focoPrimeraTarjetaDe(
-                                            fila = FilaInicio.CONTINUAR_VIENDO,
-                                            primeraFilaVisible = primeraFilaVisible,
-                                            focoInicial = focoInicial,
-                                        ),
-                                        listState = estadoFoco.listStateContinuar,
-                                        focosTarjetas = estadoFoco.focosContinuar,
-                                        ultimoIdInicial = estadoFoco.ultimoIdPorFila[FilaInicio.CONTINUAR_VIENDO],
-                                        onTarjetaEnfocada = { progreso ->
-                                            estadoFoco.registrarTarjetaEnfocada(
-                                                fila = FilaInicio.CONTINUAR_VIENDO,
-                                                id = progreso.idVod,
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (enVivoVisibles.isNotEmpty()) {
-                            item(key = "fila_en_directo") {
-                                FilaDirectosInicio(
-                                    titulo = stringResource(R.string.inicio_titulo_en_directo_ahora),
-                                    fila = FilaInicio.EN_DIRECTO,
-                                    directos = enVivoVisibles,
-                                    estadoFoco = estadoFoco,
-                                    filasActuales = filasActuales,
-                                    primeraFilaVisible = primeraFilaVisible,
-                                    focoInicial = focoInicial,
-                                    onAbrirDirecto = onAbrirDirecto,
-                                    onAbrirCanal = onAbrirCanal,
-                                    mostrarAyudaCanal = onAbrirCanal != null,
-                                )
-                            }
-                        }
-
-                        if (recomendadosVisibles.isNotEmpty()) {
-                            item(key = "fila_recomendados") {
-                                FilaDirectosInicio(
-                                    titulo = stringResource(R.string.inicio_titulo_recomendados),
-                                    fila = FilaInicio.RECOMENDADOS,
-                                    directos = recomendadosVisibles,
-                                    estadoFoco = estadoFoco,
-                                    filasActuales = filasActuales,
-                                    primeraFilaVisible = primeraFilaVisible,
-                                    focoInicial = focoInicial,
-                                    onAbrirDirecto = onAbrirDirecto,
-                                    onAbrirCanal = onAbrirCanal,
-                                    mostrarAyudaCanal = enVivoVisibles.isEmpty() && onAbrirCanal != null,
-                                )
-                            }
-                        }
-
-                        if (cargandoDirectos) {
-                            item(key = "cargando_directos") {
-                                IndicadorCargaDirectosDiscreto()
-                            }
-                        }
-                    }
+                // La misma columna: al llegar el contenido, cada hueco se cambia en su sitio.
+                EstadoPantallaInicio.CARGANDO,
+                EstadoPantallaInicio.CONTENIDO,
+                -> {
+                    ColumnaInicio(
+                        columna = columna,
+                        filasActuales = filasActuales,
+                        estadoFoco = estadoFoco,
+                        estadoCarrusel = estadoCarrusel,
+                        focoInicial = focoInicial,
+                        acciones = acciones,
+                        videosHabilitados = vodParaQuitar == null,
+                        onAbrirOpciones = { progreso -> vodParaQuitar = progreso },
+                        mensajeFallo = mensajeDeFallo(fase, portada),
+                        onReintentar = onReintentar,
+                    )
                 }
             }
 
@@ -348,7 +268,7 @@ fun PantallaInicio(
                             filas = filasActuales,
                             idEliminado = vodSeleccionado.idVod,
                             ultimoIdPorFila = estadoFoco.ultimoIdPorFila,
-                            cargandoDirectos = cargandoDirectos,
+                            cargando = cargando,
                         )
                         idVodEsperandoEliminar = vodSeleccionado.idVod
                         vodParaQuitar = null
@@ -357,7 +277,7 @@ fun PantallaInicio(
                     onCancelar = {
                         idVodEsperandoEliminar = null
                         destinoFocoPendiente = DestinoFocoInicio.Tarjeta(
-                            fila = FilaInicio.CONTINUAR_VIENDO,
+                            fila = FILA_CONTINUAR_VIENDO,
                             id = vodSeleccionado.idVod,
                         )
                         vodParaQuitar = null
@@ -369,68 +289,94 @@ fun PantallaInicio(
 }
 
 @Composable
-private fun FilaDirectosInicio(
-    titulo: String,
-    fila: FilaInicio,
-    directos: List<Directo>,
-    estadoFoco: EstadoFocoInicio,
+private fun mensajeDeFallo(fase: FasePortada, portada: EstadoPortada): String = stringResource(
+    when {
+        fase == FasePortada.SIN_CONEXION -> R.string.sin_conexion_mensaje
+        (portada as? EstadoPortada.Error)?.fallo == FalloPortada.LIMITE_EXCEDIDO -> R.string.siguiendo_error_limite
+        else -> R.string.siguiendo_error_generico
+    },
+)
+
+@Composable
+private fun ColumnaInicio(
+    columna: List<ElementoInicio>,
     filasActuales: FilasInicio,
-    primeraFilaVisible: FilaInicio?,
+    estadoFoco: EstadoFocoInicio,
+    estadoCarrusel: EstadoCarrusel,
     focoInicial: FocusRequester,
-    onAbrirDirecto: (Directo) -> Unit,
-    onAbrirCanal: ((Directo) -> Unit)?,
-    mostrarAyudaCanal: Boolean,
+    acciones: AccionesInicio,
+    videosHabilitados: Boolean,
+    onAbrirOpciones: (ProgresoVod) -> Unit,
+    mensajeFallo: String,
+    onReintentar: () -> Unit,
 ) {
-    val listState = if (fila == FilaInicio.EN_DIRECTO) {
-        estadoFoco.listStateEnDirecto
-    } else {
-        estadoFoco.listStateRecomendados
-    }
-    val focosTarjetas = if (fila == FilaInicio.EN_DIRECTO) {
-        estadoFoco.focosEnDirecto
-    } else {
-        estadoFoco.focosRecomendados
-    }
-    ContenedorFilaInicio {
-        FilaDirectos(
-            titulo = titulo,
-            directos = directos,
-            focoPrimeraTarjeta = estadoFoco.focoPrimeraTarjetaDe(
-                fila = fila,
-                primeraFilaVisible = primeraFilaVisible,
-                focoInicial = focoInicial,
-            ),
-            onClickDirecto = { directo ->
-                estadoFoco.registrarTarjetaAbierta(
-                    fila = fila,
-                    id = directo.login,
-                    filasActuales = filasActuales,
-                )
-                onAbrirDirecto(directo)
-            },
-            onMantenerDirecto = onAbrirCanal?.let { accion ->
-                { directo ->
-                    estadoFoco.registrarTarjetaAbierta(
-                        fila = fila,
-                        id = directo.login,
-                        filasActuales = filasActuales,
+    val dimensiones = LocalDimensionesPantalla.current
+    val primeraFila = filasActuales.filas.firstOrNull()?.id
+    LazyColumn(
+        state = estadoFoco.listStateColumna,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = dimensiones.margenVertical),
+        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
+    ) {
+        items(
+            items = columna,
+            key = { it.clave },
+            contentType = { it::class },
+        ) { elemento ->
+            val fila = elemento.clave
+            val focoPrimera = estadoFoco.focoPrimeraTarjetaDe(fila, primeraFila, focoInicial)
+            val antesDeAbrir: (String) -> Unit = { id ->
+                estadoFoco.registrarTarjetaAbierta(fila = fila, id = id, filasActuales = filasActuales)
+            }
+            ContenedorFilaInicio(
+                onCambioFoco = { tieneFoco -> estadoFoco.alCambiarFocoFila(fila, tieneFoco) },
+            ) {
+                when (elemento) {
+                    is ElementoInicio.Destacados -> CarruselDestacados(
+                        destacados = elemento.directos,
+                        estado = estadoCarrusel,
+                        onAbrirDirecto = { directo ->
+                            antesDeAbrir(fila)
+                            acciones.abrirDirecto(directo)
+                        },
+                        onAbrirCanal = { directo ->
+                            antesDeAbrir(fila)
+                            acciones.abrirCanal(directo)
+                        },
+                        modificadorFoco = Modifier.focoFilaUnica(estadoFoco, fila, focoPrimera),
                     )
-                    accion(directo)
+
+                    is ElementoInicio.ContinuarViendo -> FilaContinuarViendo(
+                        progresos = elemento.progresos,
+                        estadoFoco = estadoFoco,
+                        focoPrimeraTarjeta = focoPrimera,
+                        onAbrirVod = { progreso ->
+                            antesDeAbrir(progreso.idVod)
+                            acciones.abrirVod(progreso)
+                        },
+                        onAbrirOpciones = onAbrirOpciones,
+                        habilitado = videosHabilitados,
+                    )
+
+                    is ElementoInicio.DePortada -> FilaDePortada(
+                        fila = elemento.fila,
+                        conAyuda = elemento.conAyuda,
+                        estadoFoco = estadoFoco,
+                        focoPrimeraTarjeta = focoPrimera,
+                        acciones = acciones,
+                        onAntesDeAbrir = antesDeAbrir,
+                    )
+
+                    ElementoInicio.Reintentar -> FilaReintentarInicio(
+                        mensaje = mensajeFallo,
+                        onReintentar = onReintentar,
+                        modificadorBoton = Modifier.focoFilaUnica(estadoFoco, fila, focoPrimera),
+                    )
+
+                    ElementoInicio.EsqueletoDestacados -> EsqueletoCarrusel()
+                    is ElementoInicio.EsqueletoFila -> EsqueletoFilaInicio()
                 }
-            },
-            textoAyuda = if (mostrarAyudaCanal) {
-                stringResource(R.string.canal_ayuda_mantener_ok)
-            } else {
-                null
-            },
-            listState = listState,
-            focosTarjetas = focosTarjetas,
-            ultimoLoginInicial = estadoFoco.ultimoIdPorFila[fila],
-            idFilaFoco = fila.name,
-            ordenFilaFoco = fila.ordinal,
-            onTarjetaEnfocada = { directo ->
-                estadoFoco.registrarTarjetaEnfocada(fila = fila, id = directo.login)
-            },
-        )
+            }
+        }
     }
 }

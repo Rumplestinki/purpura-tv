@@ -1,12 +1,6 @@
 package dev.purpura.tv.ui.inicio
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,86 +29,35 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
-import dev.purpura.tv.datos.auth.EstadoSesion
+import dev.purpura.tv.ui.comun.BarraEsqueleto
 import dev.purpura.tv.ui.comun.EsqueletoTarjetaDirecto
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
+import dev.purpura.tv.ui.comun.RellenoTarjeta
 import dev.purpura.tv.ui.comun.escalar
-import dev.purpura.tv.ui.siguiendo.EstadoSiguiendo
-import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoTenue
 import dev.purpura.tv.ui.theme.PurpuraTvTheme
-import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoSecundario
 import kotlinx.coroutines.launch
-
-enum class EstadoPantallaInicio {
-    CARGANDO,
-    BIENVENIDA,
-    VACIO_CON_SESION,
-    SIN_CONEXION,
-    ERROR,
-    CONTENIDO,
-}
-
-fun resolverEstadoPantallaInicio(
-    filas: FilasInicio,
-    estadoDirectos: EstadoSiguiendo,
-    estadoSesion: EstadoSesion? = null,
-): EstadoPantallaInicio {
-    if (!filas.estaVacio) return EstadoPantallaInicio.CONTENIDO
-    if (estadoSesion is EstadoSesion.Restaurando) return EstadoPantallaInicio.CARGANDO
-    if (estadoSesion is EstadoSesion.SinConexion) return EstadoPantallaInicio.SIN_CONEXION
-    if (estadoDirectos is EstadoSiguiendo.Cargando) return EstadoPantallaInicio.CARGANDO
-    if (estadoSesion != null) {
-        return when (estadoSesion) {
-            is EstadoSesion.Conectado -> when (estadoDirectos) {
-                is EstadoSiguiendo.SesionCaducada -> EstadoPantallaInicio.BIENVENIDA
-                is EstadoSiguiendo.Error -> EstadoPantallaInicio.ERROR
-                else -> EstadoPantallaInicio.VACIO_CON_SESION
-            }
-
-            EstadoSesion.Restaurando -> EstadoPantallaInicio.CARGANDO
-            EstadoSesion.SinConexion -> EstadoPantallaInicio.SIN_CONEXION
-            is EstadoSesion.SinSesion,
-            is EstadoSesion.EsperandoAprobacion,
-            EstadoSesion.PidiendoCodigo,
-            is EstadoSesion.Error,
-            -> EstadoPantallaInicio.BIENVENIDA
-        }
-    }
-    return when (estadoDirectos) {
-        EstadoSiguiendo.Cargando -> EstadoPantallaInicio.CARGANDO
-        EstadoSiguiendo.SinSesion,
-        EstadoSiguiendo.SesionCaducada,
-        -> EstadoPantallaInicio.BIENVENIDA
-
-        is EstadoSiguiendo.Error -> EstadoPantallaInicio.ERROR
-        is EstadoSiguiendo.Listo -> EstadoPantallaInicio.VACIO_CON_SESION
-    }
-}
 
 @Composable
 internal fun ContenedorFilaInicio(
     modifier: Modifier = Modifier,
+    onCambioFoco: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -133,44 +76,34 @@ internal fun ContenedorFilaInicio(
                     }
                 }
                 teniaFoco = ahoraTieneFoco
+                onCambioFoco(ahoraTieneFoco)
             },
     ) {
         content()
     }
 }
 
+/** Hueco de una fila que aún no llega: su título y sus tarjetas, con las mismas medidas. */
 @Composable
-internal fun EstadoCargaInicio() {
+internal fun EsqueletoFilaInicio() {
     val dimensiones = LocalDimensionesPantalla.current
     val descripcion = stringResource(R.string.inicio_cargando_directos)
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxWidth()
+            .semantics { contentDescription = descripcion },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        SpinnerCargaInicio(
-            tamano = (40f * dimensiones.escalaTitulos).dp,
-            grosor = 3.5.dp,
-            descripcion = descripcion,
-        )
-        Text(
-            text = descripcion,
-            color = TextoSecundario,
-            fontSize = (15f * dimensiones.escalaTitulos).sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        Box(modifier = Modifier.padding(horizontal = dimensiones.margenHorizontal)) {
+            BarraEsqueleto(alto = (28f * dimensiones.escalaTitulos).dp, fraccion = 0.3f)
+        }
         // Las tarjetas se cortan en el borde: se pintan unas pocas más de las que caben.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds()
-                .wrapContentWidth(align = Alignment.Start, unbounded = true),
+                .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                .padding(start = dimensiones.margenHorizontal - RellenoTarjeta, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
         ) {
             repeat(TARJETAS_ESQUELETO) { EsqueletoTarjetaDirecto() }
@@ -180,68 +113,54 @@ internal fun EstadoCargaInicio() {
 
 private const val TARJETAS_ESQUELETO = 6
 
+/** Debajo de «Continuar viendo» cuando la portada no se pudo cargar. */
 @Composable
-internal fun IndicadorCargaDirectosDiscreto() {
+internal fun FilaReintentarInicio(
+    mensaje: String,
+    onReintentar: () -> Unit,
+    modificadorBoton: Modifier = Modifier,
+) {
     val dimensiones = LocalDimensionesPantalla.current
-    val descripcion = stringResource(R.string.inicio_cargando_directos)
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimensiones.margenHorizontal, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SpinnerCargaInicio(
-            tamano = (22f * dimensiones.escalaTitulos).dp,
-            grosor = 2.5.dp,
-            descripcion = descripcion,
-        )
         Text(
-            text = descripcion,
+            text = mensaje,
+            style = MaterialTheme.typography.bodyLarge.escalar(dimensiones.escalaTitulos),
             color = TextoSecundario,
-            fontSize = (14f * dimensiones.escalaTitulos).sp,
-            lineHeight = (18f * dimensiones.escalaTitulos).sp,
+        )
+        BotonInicio(
+            texto = stringResource(R.string.sesion_reintentar),
+            onClick = onReintentar,
+            modifier = modificadorBoton,
         )
     }
 }
 
 @Composable
-private fun SpinnerCargaInicio(
-    tamano: Dp,
-    grosor: Dp,
-    descripcion: String,
-    modifier: Modifier = Modifier,
-) {
-    val transicion = rememberInfiniteTransition(label = "carga_inicio")
-    val angulo by transicion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_000, easing = LinearEasing),
+private fun BotonInicio(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            focusedContainerColor = MaterialTheme.colorScheme.secondary,
+            focusedContentColor = MaterialTheme.colorScheme.onSecondary,
         ),
-        label = "angulo_carga_inicio",
-    )
-    val colorPista = SuperficieOscura
-    val colorAcento = AcentoPurpura
-    Canvas(
-        modifier = modifier
-            .size(tamano)
-            .semantics { contentDescription = descripcion },
+        scale = ButtonDefaults.scale(focusedScale = 1.08f),
+        border = ButtonDefaults.border(
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
+            ),
+        ),
     ) {
-        val trazo = grosor.toPx()
-        drawArc(
-            color = colorPista,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = Stroke(width = trazo, cap = StrokeCap.Round),
-        )
-        drawArc(
-            color = colorAcento,
-            startAngle = angulo,
-            sweepAngle = 110f,
-            useCenter = false,
-            style = Stroke(width = trazo, cap = StrokeCap.Round),
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.labelLarge.escalar(LocalDimensionesPantalla.current.escalaTitulos),
         )
     }
 }
@@ -276,27 +195,11 @@ internal fun EstadoVacioInicio(
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(dimensiones.espaciadoSecciones))
-        Button(
+        BotonInicio(
+            texto = stringResource(R.string.inicio_boton_explorar_directos),
             onClick = onExplorarDirectos,
             modifier = Modifier.focusRequester(focoBoton),
-            colors = ButtonDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                focusedContainerColor = MaterialTheme.colorScheme.secondary,
-                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
-            ),
-            scale = ButtonDefaults.scale(focusedScale = 1.08f),
-            border = ButtonDefaults.border(
-                focusedBorder = Border(
-                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.border),
-                ),
-            ),
-        ) {
-            Text(
-                text = stringResource(R.string.inicio_boton_explorar_directos),
-                style = MaterialTheme.typography.labelLarge.escalar(dimensiones.escalaTitulos),
-            )
-        }
+        )
     }
 }
 
@@ -405,22 +308,6 @@ private fun PreviewEstadoVacioInicio1080p() {
                 focoBoton = remember { FocusRequester() },
                 onExplorarDirectos = {},
             )
-        }
-    }
-}
-
-@Preview(
-    name = "Inicio cargando 1080p",
-    widthDp = 960,
-    heightDp = 540,
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-)
-@Composable
-private fun PreviewEstadoCargaInicio1080p() {
-    PurpuraTvTheme {
-        ProveedorDimensionesPantalla {
-            EstadoCargaInicio()
         }
     }
 }

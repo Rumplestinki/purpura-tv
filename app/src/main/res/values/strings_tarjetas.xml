@@ -25,4 +25,16 @@
         <item quantity="one">hace %1$d año</item>
         <item quantity="other">hace %1$d años</item>
     </plurals>
+    <!-- Formas cortas para la miniatura, donde van junto a las vistas. -->
+    <string name="hace_minutos_corto">hace %1$d min</string>
+    <string name="hace_horas_corto">hace %1$d h</string>
+    <string name="hace_dias_corto">hace %1$d d</string>
+    <plurals name="hace_meses_corto">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
+    <plurals name="hace_anos_corto">
+        <item quantity="one">%1$d año</item>
+        <item quantity="other">%1$d años</item>
+    </plurals>
 </resources>

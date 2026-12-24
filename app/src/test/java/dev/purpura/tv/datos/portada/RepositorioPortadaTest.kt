@@ -87,6 +87,8 @@ class RepositorioPortadaTest {
         assertTrue(logins.none { it.startsWith("seguido") })
         assertTrue(portada.destacados.none { it.login.startsWith("seguido") })
         assertEquals(6, portada.destacados.size)
+        val enFilasDeDirectos = portada.filas.filterIsInstance<FilaPortada.DeDirectos>().flatMap { it.logins }
+        assertTrue(portada.destacados.none { it.login in enFilasDeDirectos })
         assertTrue(portada.filas.none { it.logins.size > 20 })
     }
 

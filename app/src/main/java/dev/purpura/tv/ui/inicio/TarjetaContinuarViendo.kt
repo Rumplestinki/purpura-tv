@@ -42,6 +42,7 @@ import dev.purpura.tv.ui.comun.FormaMiniatura
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.SeparacionLineasTarjeta
 import dev.purpura.tv.ui.comun.TarjetaTwitch
+import dev.purpura.tv.ui.comun.TituloTarjeta
 import dev.purpura.tv.ui.comun.rememberEstilosTarjeta
 import dev.purpura.tv.ui.comun.pulsacionOk
 import dev.purpura.tv.ui.theme.AcentoPurpura
@@ -161,14 +162,7 @@ fun TarjetaContinuarViendo(
             modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
         ) {
-            Text(
-                text = progreso.titulo,
-                color = TextoClaro,
-                style = estilos.titulo,
-                maxLines = 2,
-                minLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TituloTarjeta(progreso.titulo, TextoClaro, estilos.titulo, estilos.altoTitulo)
             Text(
                 text = progreso.canal,
                 color = TextoSecundario,

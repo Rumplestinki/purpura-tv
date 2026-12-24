@@ -328,6 +328,7 @@ private fun ContenidoSiguiendo(
             activa = pestana,
             onSeleccionar = onCambiarPestana,
             focoContenido = focoContenido,
+            focoPestanaActiva = focosPestanas.getValue(pestana),
             hayEnVivo = datos.enVivo.isNotEmpty(),
             onAbrirMosaico = onAbrirMosaico,
             enfocarBotonMosaico = enfocarBotonMosaico,
@@ -348,12 +349,9 @@ private fun ContenidoSiguiendo(
                 // «Abajo» desde las pestañas o el botón Mosaico lleva a la última tarjeta usada.
                 .focusProperties {
                     onEnter = { memoria.enfocarAlBajar() }
-                    // «Arriba» desde lo más alto del contenido va siempre a la pestaña abierta.
+                    // «Derecha» en la última tarjeta no salta al botón Mosaico: se queda donde está.
                     onExit = {
-                        if (requestedFocusDirection == FocusDirection.Up) {
-                            cancelFocusChange()
-                            runCatching { focosPestanas.getValue(pestana).requestFocus() }
-                        }
+                        if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                     }
                 }
                 .focusGroup(),
@@ -403,6 +401,7 @@ private fun CabeceraSiguiendo(
     activa: PestanaSiguiendo,
     onSeleccionar: (PestanaSiguiendo) -> Unit,
     focoContenido: FocusRequester,
+    focoPestanaActiva: FocusRequester,
     hayEnVivo: Boolean,
     onAbrirMosaico: () -> Unit,
     enfocarBotonMosaico: Boolean,
@@ -410,7 +409,18 @@ private fun CabeceraSiguiendo(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            // «Arriba» desde el contenido entra aquí: siempre a la pestaña abierta, nunca a Mosaico.
+            // Solo con Arriba: pedir el foco del botón Mosaico por código o entrar desde el menú no se desvía.
+            .focusProperties {
+                onEnter = {
+                    if (requestedFocusDirection == FocusDirection.Up) {
+                        runCatching { focoPestanaActiva.requestFocus() }
+                    }
+                }
+            }
+            .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

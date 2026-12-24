@@ -3,7 +3,7 @@ package dev.purpura.tv.ui.siguiendo
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +42,13 @@ import dev.purpura.tv.ui.theme.PurpuraTvTheme
 import dev.purpura.tv.ui.theme.TextoClaro
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
+
+/** La app solo está en español, sea cual sea el idioma del aparato. */
+private val IDIOMA_APP: Locale = Locale("es", "ES")
+
+/** Alto que se deja libre arriba para el rótulo del «cuándo» (con letra grande también). */
+private val RESERVA_ROTULO = 52.dp
 
 /** El texto de [cuando] en español: «Empieza en 8 minutos», «Hoy a las 20:00»… */
 @Composable
@@ -56,14 +62,13 @@ internal fun textoCuandoEmpieza(cuando: CuandoEmpieza): String = when (cuando) {
     is CuandoEmpieza.Fecha -> cuando.texto
 }
 
-/** Cuándo empieza [inicio] con la zona, el idioma y el reloj (12 o 24 horas) del aparato. */
+/** Cuándo empieza [inicio], siempre en español, con la zona y el reloj (12 o 24 horas) del aparato. */
 @Composable
 internal fun rememberCuandoEmpieza(inicio: Instant, ahora: Instant): CuandoEmpieza {
     val contexto = LocalContext.current
-    val idioma = LocalConfiguration.current.locales[0]
     val usar24Horas = remember(contexto) { DateFormat.is24HourFormat(contexto) }
-    return remember(inicio, ahora, idioma, usar24Horas) {
-        cuandoEmpieza(inicio, ahora, ZoneId.systemDefault(), idioma, usar24Horas)
+    return remember(inicio, ahora, usar24Horas) {
+        cuandoEmpieza(inicio, ahora, ZoneId.systemDefault(), IDIOMA_APP, usar24Horas)
     }
 }
 
@@ -81,7 +86,7 @@ internal fun TarjetaProximo(
     val dimensiones = LocalDimensionesPantalla.current
     val estilos = rememberEstilosTarjeta()
     val sinTitulo = stringResource(R.string.siguiendo_proximo_sin_titulo)
-    val titulo = proximo.programado.titulo.ifBlank { sinTitulo }
+    val titulo = tituloDeProximo(proximo.programado.titulo, proximo.programado.categoria, sinTitulo)
     val cuando = textoCuandoEmpieza(rememberCuandoEmpieza(proximo.programado.inicio, ahora))
     val descripcion = stringResource(R.string.siguiendo_proximo_descripcion, titulo, proximo.nombreCanal, cuando)
     val tamanoFoto = (dimensiones.anchoTarjeta * 0.34f).coerceIn(48.dp, 88.dp)
@@ -90,25 +95,29 @@ internal fun TarjetaProximo(
         onClick = onClick,
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = descripcion },
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(FormaMiniatura)
                 .background(AcentoTenue),
-            contentAlignment = Alignment.Center,
         ) {
-            AvatarCanal(
-                avatarUrl = proximo.avatarUrl,
-                iniciales = remember(proximo.nombreCanal) { obtenerIniciales(proximo.nombreCanal) },
-                tamano = tamanoFoto,
-            )
+            // El rótulo va arriba a la izquierda y la foto abajo: con lo que sobre de alto, no se pisan.
+            val foto = (maxHeight - RESERVA_ROTULO).coerceIn(28.dp, tamanoFoto)
             RotuloMiniatura(
                 texto = cuando,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.TopStart)
                     .padding(6.dp),
                 colorTexto = AcentoPurpuraClaro,
+            )
+            AvatarCanal(
+                avatarUrl = proximo.avatarUrl,
+                iniciales = remember(proximo.nombreCanal) { obtenerIniciales(proximo.nombreCanal) },
+                tamano = foto,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
             )
         }
         Column(

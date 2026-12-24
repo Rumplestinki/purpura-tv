@@ -300,6 +300,45 @@ class ReglasSiguiendoTest {
         assertFalse(debePedirFocoAlCambiarEstado("cargando", "listo", focoEnMenu = false, restaurandoFoco = true))
     }
 
+    @Test
+    fun miniaturaPropiaSeUsaSiExiste() {
+        assertEquals("https://v/a.jpg", miniaturaDeVideo("https://v/a.jpg", "https://d/a.jpg"))
+    }
+
+    @Test
+    fun miniaturaVaciaOProcesandoUsaLaDelDirecto() {
+        assertEquals("https://d/a.jpg", miniaturaDeVideo(null, "https://d/a.jpg"))
+        assertEquals("https://d/a.jpg", miniaturaDeVideo("  ", "https://d/a.jpg"))
+        assertEquals(
+            "https://d/a.jpg",
+            miniaturaDeVideo("https://x/_404/404_processing_%{width}x%{height}.png", "https://d/a.jpg"),
+        )
+    }
+
+    @Test
+    fun sinMiniaturaPropiaNiDeDirectoNoHayMiniatura() {
+        assertNull(miniaturaDeVideo("", null))
+        assertNull(miniaturaDeVideo("https://x/404_processing.png", ""))
+        assertNull(miniaturaDeVideo("https://x/404_processing.png", "https://x/404_processing.png"))
+    }
+
+    @Test
+    fun unoPorCanalSeQuedaConElMasCercano() {
+        val base = java.time.Instant.parse("2026-12-22T12:00:00Z")
+        val lista = listOf("a" to 50L, "b" to 10L, "a" to 5L, "a" to 70L, "b" to 99L)
+
+        val resultado = unoPorCanal(lista, { base.plusSeconds(it.second) }, { it.first })
+
+        assertEquals(listOf("a" to 5L, "b" to 10L), resultado)
+    }
+
+    @Test
+    fun tituloDeProximoUsaTituloCategoriaOAlternativa() {
+        assertEquals("Mi directo", tituloDeProximo("Mi directo", "Elden Ring", "Directo programado"))
+        assertEquals("Elden Ring", tituloDeProximo("  ", "Elden Ring", "Directo programado"))
+        assertEquals("Directo programado", tituloDeProximo("", " ", "Directo programado"))
+    }
+
     private fun directo(login: String, nombre: String, espectadores: Int) = Directo(
         login = login,
         nombreVisible = nombre,

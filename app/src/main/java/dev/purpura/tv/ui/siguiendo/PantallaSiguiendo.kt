@@ -29,6 +29,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -345,7 +346,16 @@ private fun ContenidoSiguiendo(
                 .fillMaxWidth()
                 .focusRequester(focoContenido)
                 // «Abajo» desde las pestañas o el botón Mosaico lleva a la última tarjeta usada.
-                .focusProperties { onEnter = { memoria.enfocarAlBajar() } }
+                .focusProperties {
+                    onEnter = { memoria.enfocarAlBajar() }
+                    // «Arriba» desde lo más alto del contenido va siempre a la pestaña abierta.
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Up) {
+                            cancelFocusChange()
+                            runCatching { focosPestanas.getValue(pestana).requestFocus() }
+                        }
+                    }
+                }
                 .focusGroup(),
         ) {
             if (noSigueANadie(datos.canales, hayDirectos = datos.enVivo.isNotEmpty())) {
@@ -367,7 +377,7 @@ private fun ContenidoSiguiendo(
                     )
 
                     PestanaSiguiendo.EN_VIVO -> TabEnVivo(datos.enVivo, memoria, rejillaEnVivo, focoInicial, acciones)
-                    PestanaSiguiendo.VIDEOS -> TabVideos(datos.videos, memoria, rejillaVideos, focoInicial, acciones)
+                    PestanaSiguiendo.VIDEOS -> TabVideos(datos.videos, memoria, rejillaVideos, focoInicial, acciones, datos.enVivo)
                     PestanaSiguiendo.CATEGORIAS ->
                         TabCategorias(datos.categorias, memoria, rejillaCategorias, focoInicial, acciones)
 

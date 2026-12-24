@@ -78,7 +78,10 @@ internal fun TabResumen(
     acciones: AccionesSiguiendo,
 ) {
     val listaVideos = videos.elementos()
-    val listaProximos = proximos.elementos()
+    val proximosDelEstado = proximos.elementos()
+    val listaProximos = remember(proximosDelEstado) {
+        unoPorCanal(proximosDelEstado, { it.programado.inicio }, { it.idCanal })
+    }
     val listaCategorias = categorias.elementos()
     val conteo = ConteoResumen(
         enVivo = enVivo.size,
@@ -117,7 +120,7 @@ internal fun TabResumen(
                 when (fila) {
                     FilaResumen.EN_VIVO -> FilaEnVivo(enVivo, comunes, acciones, conAyuda = indice == 0)
                     FilaResumen.CONTINUAR_VIENDO -> FilaContinuar(progresos, comunes, acciones)
-                    FilaResumen.VIDEOS -> FilaVideos(listaVideos, videos.hayMas(), comunes, acciones)
+                    FilaResumen.VIDEOS -> FilaVideos(listaVideos, enVivo, videos.hayMas(), comunes, acciones)
                     FilaResumen.PROXIMOS -> FilaProximos(listaProximos, ahora, comunes, acciones)
                     FilaResumen.CATEGORIAS -> FilaCategorias(listaCategorias, comunes, acciones)
                 }
@@ -207,16 +210,10 @@ private fun FilaContinuar(progresos: List<ProgresoVod>, datos: DatosFila, accion
         onTarjetaEnfocada = { datos.memoria.recordar(datos.id, it.idVod) },
         ultimaClaveInicial = datos.memoria.ultimaDeFila(datos.id),
     ) { progreso, modificador ->
-        TarjetaVideo(
-            titulo = progreso.titulo,
-            miniaturaUrl = progreso.miniaturaUrl,
-            duracion = remember(progreso.duracionMs) { formatearSegundosDuracion(progreso.duracionMs / 1_000L) },
-            vistas = "",
-            hace = "",
+        TarjetaContinuar(
+            progreso = progreso,
             onClick = { acciones.onAbrirProgreso(progreso) },
             modifier = modificador,
-            canal = progreso.canal.takeIf { it.isNotBlank() }?.let { CanalTarjeta(nombre = it) },
-            progreso = calcularFraccionProgreso(progreso.posicionMs, progreso.duracionMs),
         )
     }
 }
@@ -224,12 +221,14 @@ private fun FilaContinuar(progresos: List<ProgresoVod>, datos: DatosFila, accion
 @Composable
 private fun FilaVideos(
     videos: List<VideoSeguido>,
+    enVivo: List<Directo>,
     hayMas: Boolean,
     datos: DatosFila,
     acciones: AccionesSiguiendo,
 ) {
     val mostrados = remember(videos) { videos.take(MAXIMO_POR_FILA_RESUMEN) }
     val destino = destinoMostrarTodo(FilaResumen.VIDEOS, videos.size, hayMas)
+    val miniaturasEnVivo = rememberMiniaturasEnVivo(enVivo)
     if (datos.orden == 1) SideEffect { datos.memoria.primera = mostrados.firstOrNull()?.let { UltimaTarjeta(datos.id, it.video.vod.id) } }
     FilaTarjetas(
         titulo = TituloFila(stringResource(R.string.siguiendo_fila_videos)),
@@ -244,7 +243,7 @@ private fun FilaVideos(
         ultimaClaveInicial = datos.memoria.ultimaDeFila(datos.id),
         onMostrarTodo = destino?.let { { acciones.onMostrarTodo(it) } },
     ) { video, modificador ->
-        TarjetaDeVideoSeguido(video, acciones, modificador)
+        TarjetaDeVideoSeguido(video, acciones, modificador, miniaturasEnVivo)
     }
 }
 

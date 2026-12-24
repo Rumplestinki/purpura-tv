@@ -176,3 +176,25 @@ fun debeCargarMas(indiceEnfocado: Int, total: Int, columnas: Int, hayMas: Boolea
     val primeraDeLaUltimaFila = (total - columnas.coerceAtLeast(1)).coerceAtLeast(0)
     return indiceEnfocado >= primeraDeLaUltimaFila
 }
+
+/** Twitch todavía no tiene la miniatura de una grabación que se está haciendo ahora. */
+private const val MARCA_MINIATURA_PENDIENTE = "404_processing"
+
+/**
+ * La miniatura que se enseña en un video. Si la de Twitch está vacía o es la de «procesando»
+ * (el canal está en vivo y la grabación sigue en marcha), se usa la de su directo; si tampoco hay,
+ * `null`: la tarjeta pinta su fondo liso, nunca una imagen rota.
+ */
+fun miniaturaDeVideo(miniaturaVideo: String?, miniaturaDirecto: String?): String? {
+    val propia = miniaturaVideo?.trim()
+    if (!propia.isNullOrEmpty() && !propia.contains(MARCA_MINIATURA_PENDIENTE)) return propia
+    return miniaturaDirecto?.trim()?.takeIf { it.isNotEmpty() && !it.contains(MARCA_MINIATURA_PENDIENTE) }
+}
+
+/** Un solo próximo directo por canal, el más cercano; el resultado va del más cercano al más lejano. */
+fun <T> unoPorCanal(proximos: List<T>, inicio: (T) -> java.time.Instant, canal: (T) -> String): List<T> =
+    proximos.sortedBy(inicio).distinctBy(canal)
+
+/** El título de un próximo directo: el suyo; si no trae, su categoría; si tampoco, [alternativa]. */
+fun tituloDeProximo(titulo: String, categoria: String, alternativa: String): String =
+    titulo.trim().ifEmpty { categoria.trim().ifEmpty { alternativa } }

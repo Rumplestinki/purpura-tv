@@ -25,7 +25,7 @@
 
     <!-- Tarjetas -->
     <string name="siguiendo_categoria_canales">%1$d de tus canales</string>
-    <string name="siguiendo_proximo_sin_titulo">Sin título</string>
+    <string name="siguiendo_proximo_sin_titulo">Directo programado</string>
     <string name="siguiendo_proximo_descripcion">%1$s, de %2$s. %3$s</string>
     <string name="siguiendo_canal_desconectado">Desconectado</string>
     <string name="siguiendo_canal_en_vivo_descripcion">%1$s, en vivo, %2$s</string>
@@ -38,6 +38,14 @@
     <string name="siguiendo_empieza_hoy">Hoy a las %1$s</string>
     <string name="siguiendo_empieza_manana">Mañana a las %1$s</string>
     <string name="siguiendo_empieza_dia">El %1$s a las %2$s</string>
+
+    <string name="siguiendo_restante_menos_minuto">Queda menos de 1 min</string>
+    <string name="siguiendo_restante_un_minuto">Queda 1 min</string>
+    <string name="siguiendo_restante_minutos">Quedan %1$d min</string>
+    <string name="siguiendo_restante_una_hora">Queda 1 h</string>
+    <string name="siguiendo_restante_horas">Quedan %1$d h</string>
+    <string name="siguiendo_restante_una_hora_minutos">Queda 1 h %1$d min</string>
+    <string name="siguiendo_restante_horas_minutos">Quedan %1$d h %2$d min</string>
 
     <!-- Estados vacíos -->
     <string name="siguiendo_vacio_en_vivo">Ninguno de tus canales está en vivo</string>

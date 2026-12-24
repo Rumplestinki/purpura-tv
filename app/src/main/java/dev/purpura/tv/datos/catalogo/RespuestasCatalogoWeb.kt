@@ -95,23 +95,21 @@ internal fun CategoriaDto.aCategoria(ahora: Instant): CategoriaCatalogo? {
     )
 }
 
-internal fun DirectoDto.aDirecto(): DirectoCatalogo? {
+internal fun DirectoDto.aDirecto(): Directo? {
     val login = broadcaster?.login.limpio() ?: return null
-    return DirectoCatalogo(
-        directo = Directo(
-            login = login,
-            nombreVisible = broadcaster?.displayName.limpio() ?: login,
-            titulo = title.orEmpty(),
-            categoria = game?.displayName.orEmpty(),
-            espectadores = (viewersCount ?: 0).coerceAtLeast(0),
-            miniaturaUrl = previewImageURL.limpio(),
-            idCanal = broadcaster?.id.limpio(),
-        ),
+    return Directo(
+        login = login,
+        nombreVisible = broadcaster?.displayName.limpio() ?: login,
+        titulo = title.orEmpty(),
+        categoria = game?.displayName.orEmpty(),
+        espectadores = (viewersCount ?: 0).coerceAtLeast(0),
+        miniaturaUrl = previewImageURL.limpio(),
+        idCanal = broadcaster?.id.limpio(),
         avatarUrl = broadcaster?.profileImageURL.limpio(),
         etiquetas = freeformTags.orEmpty().mapNotNull { it?.name.limpio() },
         idioma = broadcaster?.broadcastSettings?.language.limpio()?.lowercase(),
         idCategoria = game?.id.limpio(),
-        esPartner = broadcaster?.roles?.isPartner,
+        esPartner = broadcaster?.roles?.isPartner ?: false,
     )
 }
 

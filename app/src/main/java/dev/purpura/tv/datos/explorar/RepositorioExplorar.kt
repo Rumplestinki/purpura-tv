@@ -3,9 +3,11 @@ package dev.purpura.tv.datos.explorar
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
 import dev.purpura.tv.datos.helix.ClienteHelix
+import dev.purpura.tv.datos.helix.FiltrosDirectos
 import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.helix.ResultadoHelix
+import dev.purpura.tv.datos.helix.directosFiltrados
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.perfiles.PerfilesCanales
 
@@ -27,6 +29,11 @@ internal interface FuenteExplorarHelix {
     suspend fun directosPorCategoria(
         accessToken: String,
         idCategoria: String,
+        cursor: String? = null,
+    ): ResultadoHelix<PaginaDirectos>
+    suspend fun directosFiltrados(
+        accessToken: String,
+        filtros: FiltrosDirectos,
         cursor: String? = null,
     ): ResultadoHelix<PaginaDirectos>
 }
@@ -75,6 +82,16 @@ class RepositorioExplorar internal constructor(
                 cursor = cursor,
                 idCategoria = idCategoria,
             )
+
+            override suspend fun directosFiltrados(
+                accessToken: String,
+                filtros: FiltrosDirectos,
+                cursor: String?,
+            ): ResultadoHelix<PaginaDirectos> = clienteHelix.directosFiltrados(
+                accessToken = accessToken,
+                filtros = filtros,
+                cursor = cursor,
+            )
         },
         mensajeErrorCategorias = mensajeErrorCategorias,
         mensajeErrorDirectos = mensajeErrorDirectos,
@@ -97,6 +114,27 @@ class RepositorioExplorar internal constructor(
             fuenteHelix.directosPorCategoria(
                 accessToken = token,
                 idCategoria = idCategoria,
+                cursor = cursor,
+            ).also { resultado ->
+                if (resultado is ResultadoHelix.Ok) perfiles?.preparar(token, resultado.datos.directos)
+            }
+        }.mapearOk { pagina ->
+            val bloqueCache = calcularBloqueCacheMiniatura(ahoraMs())
+            val directos = pagina.directos
+                .distinctBy { it.login.lowercase() }
+                .map { it.conCacheMiniatura(bloqueCache) }
+            pagina.copy(directos = perfiles?.completar(directos) ?: directos)
+        }
+
+    /** Como [directosPorCategoria], con cualquier filtro de Helix; sin filtros, todo Twitch. */
+    suspend fun directosFiltrados(
+        filtros: FiltrosDirectos,
+        cursor: String? = null,
+    ): ResultadoExplorar<PaginaDirectos> =
+        ejecutarConToken(mensajeError = mensajeErrorDirectos) { token ->
+            fuenteHelix.directosFiltrados(
+                accessToken = token,
+                filtros = filtros,
                 cursor = cursor,
             ).also { resultado ->
                 if (resultado is ResultadoHelix.Ok) perfiles?.preparar(token, resultado.datos.directos)

@@ -1,5 +1,6 @@
 package dev.purpura.tv.datos.catalogo
 
+import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.player.stream.ResolvedorTwitchGql
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -66,7 +67,7 @@ class ClienteCatalogoWeb(
             datos.searchCategoryTags?.convertir { it?.aEtiqueta() }
         }?.distinctBy { it.id }
 
-    internal suspend fun directos(filtro: FiltroDirectos): List<DirectoCatalogo>? {
+    internal suspend fun directos(filtro: FiltroDirectos): List<Directo>? {
         val idCategoria = filtro.idCategoria?.takeIf { it.isNotBlank() }
         val variables = buildJsonObject {
             if (idCategoria != null) put("id", idCategoria)
@@ -82,7 +83,7 @@ class ClienteCatalogoWeb(
         return consultar(consulta, variables) { datos ->
             val conexion = if (idCategoria != null) datos.game?.streams else datos.streams
             conexion?.edges?.convertir { it?.node?.aDirecto() }
-        }?.distinctBy { it.directo.login.lowercase() }
+        }?.distinctBy { it.login.lowercase() }
     }
 
     private fun listaJson(valores: List<String>) = JsonArray(valores.map(::JsonPrimitive))

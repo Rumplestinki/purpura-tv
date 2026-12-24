@@ -2,6 +2,7 @@ package dev.purpura.tv.datos.explorar
 
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.datos.helix.FiltrosDirectos
 import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.helix.PerfilBreve
@@ -17,6 +18,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RepositorioExplorarTest {
+
+    @Test
+    fun directosFiltradosRenuevaElTokenYPasaFiltrosYCursor() = runTest {
+        val proveedor = SesionFalsa(
+            estadoActual = EstadoSesion.Conectado(login = "usuario", userId = "12345"),
+            tokens = ArrayDeque(listOf("viejo", "nuevo")),
+        )
+        val helix = HelixExplorarFalso(
+            respuestaDirectos = { token, idiomas, cursor ->
+                assertEquals("es", idiomas)
+                assertEquals("cursor-1", cursor)
+                if (token == "viejo") {
+                    ResultadoHelix.NoAutorizado
+                } else {
+                    ResultadoHelix.Ok(PaginaDirectos(emptyList(), "cursor-2"))
+                }
+            },
+        )
+        val repo = RepositorioExplorar(proveedorSesion = proveedor, fuenteHelix = helix)
+
+        val resultado = repo.directosFiltrados(FiltrosDirectos(idiomas = listOf("es")), "cursor-1")
+
+        assertEquals("cursor-2", (resultado as ResultadoExplorar.Ok).datos.cursorSiguiente)
+        assertEquals(2, helix.llamadasDirectos)
+    }
 
     @Test
     fun categoriasTopDevuelvePaginaDeduplicadaYCursor() = runTest {
@@ -282,6 +308,15 @@ class RepositorioExplorarTest {
         ): ResultadoHelix<PaginaDirectos> {
             llamadasDirectos++
             return respuestaDirectos(accessToken, idCategoria, cursor)
+        }
+
+        override suspend fun directosFiltrados(
+            accessToken: String,
+            filtros: FiltrosDirectos,
+            cursor: String?,
+        ): ResultadoHelix<PaginaDirectos> {
+            llamadasDirectos++
+            return respuestaDirectos(accessToken, filtros.idiomas.joinToString(), cursor)
         }
     }
 }

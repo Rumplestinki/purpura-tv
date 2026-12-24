@@ -1,14 +1,16 @@
 package dev.purpura.tv.datos.catalogo
 
-import dev.purpura.tv.datos.modelo.Directo
+import androidx.compose.runtime.Immutable
 
 /** Etiqueta de categoría (Shooter, RPG…), con el nombre ya traducido por Twitch. */
+@Immutable
 data class EtiquetaCatalogo(
     val id: String,
     val nombre: String,
 )
 
 /** [id] es el mismo que usa Helix. [espectadores] es `null` cuando la categoría viene de Helix. */
+@Immutable
 data class CategoriaCatalogo(
     val id: String,
     val nombre: String,
@@ -16,17 +18,6 @@ data class CategoriaCatalogo(
     val espectadores: Int? = null,
     val etiquetas: List<EtiquetaCatalogo> = emptyList(),
     val esNueva: Boolean = false,
-)
-
-/** Un [Directo] con lo que solo da la web; si viene de Helix, los demás campos quedan vacíos. */
-data class DirectoCatalogo(
-    val directo: Directo,
-    val avatarUrl: String? = null,
-    val etiquetas: List<String> = emptyList(),
-    /** Código en minúsculas, como en Helix («es»). */
-    val idioma: String? = null,
-    val idCategoria: String? = null,
-    val esPartner: Boolean? = null,
 )
 
 /** Grupos de la cabecera de Explorar que en Twitch equivalen a una etiqueta de categoría. */
@@ -64,6 +55,10 @@ enum class IdiomaDirecto(internal val valorWeb: String) {
     POLACO("PL"),
     TURCO("TR"),
     ARABE("AR"),
+    ;
+
+    /** Helix usa los mismos códigos, en minúsculas. */
+    internal val codigoHelix: String get() = valorWeb.lowercase()
 }
 
 /** [etiqueta] es la etiqueta libre del canal («DropsActivados»); sin [idCategoria], todo Twitch. */
@@ -73,24 +68,36 @@ data class FiltroDirectos(
     val etiqueta: String? = null,
     val orden: OrdenDirectos = OrdenDirectos.MAS_ESPECTADORES,
 ) {
-    /** Lo que Helix sabe continuar: solo la categoría, de más a menos espectadores. */
+    /** Lo que Helix sabe continuar: categoría e idioma, de más a menos espectadores. */
     internal val loCubreHelix: Boolean
-        get() = idioma == null && etiqueta.isNullOrBlank() && orden == OrdenDirectos.MAS_ESPECTADORES
+        get() = etiqueta.isNullOrBlank() && orden == OrdenDirectos.MAS_ESPECTADORES
+}
+
+/** Lo que la pantalla puede ofrecer con la lista recibida; el resto se esconde. */
+enum class FiltrosDisponibles {
+    TODOS,
+
+    /** Directos con la web caída: la lista respeta el idioma, pero no la etiqueta ni el orden. */
+    SOLO_IDIOMA,
+
+    /** Categorías con la web caída: la lista llega sin filtrar. */
+    NINGUNO,
 }
 
 /** Por dónde seguir. La pantalla solo lo guarda y lo devuelve con el mismo filtro. */
 class CursorCatalogo internal constructor(
     internal val cursorHelix: String?,
     internal val clavesVistas: Set<String>,
-    internal val filtrosDisponibles: Boolean,
+    internal val filtrosDisponibles: FiltrosDisponibles,
 )
 
 /**
- * [cursorSiguiente] es `null` si no hay más. Si [filtrosDisponibles] es falso, la lista viene de
- * Helix **sin filtrar** y la pantalla debe esconder los filtros y el orden.
+ * [cursorSiguiente] es `null` si no hay más. Si [filtrosDisponibles] no es `TODOS`, la web falló y
+ * la lista viene de Helix, sin aplicar los filtros que faltan.
  */
+@Immutable
 data class PaginaCatalogo<T>(
     val elementos: List<T>,
     val cursorSiguiente: CursorCatalogo?,
-    val filtrosDisponibles: Boolean,
+    val filtrosDisponibles: FiltrosDisponibles,
 )

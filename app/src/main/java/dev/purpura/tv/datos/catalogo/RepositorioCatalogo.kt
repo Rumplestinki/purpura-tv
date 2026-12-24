@@ -2,26 +2,28 @@ package dev.purpura.tv.datos.catalogo
 
 import dev.purpura.tv.datos.explorar.RepositorioExplorar
 import dev.purpura.tv.datos.explorar.ResultadoExplorar
+import dev.purpura.tv.datos.helix.FiltrosDirectos
 import dev.purpura.tv.datos.helix.PaginaCategorias
 import dev.purpura.tv.datos.helix.PaginaDirectos
+import dev.purpura.tv.datos.modelo.Directo
 
 internal interface FuenteCatalogoWeb {
     suspend fun categorias(filtro: FiltroCategorias): List<CategoriaCatalogo>?
     suspend fun etiquetas(): List<EtiquetaCatalogo>?
-    suspend fun directos(filtro: FiltroDirectos): List<DirectoCatalogo>?
+    suspend fun directos(filtro: FiltroDirectos): List<Directo>?
 }
 
 internal interface FuenteCatalogoHelix {
     suspend fun categorias(cursor: String?): ResultadoExplorar<PaginaCategorias>
-    suspend fun directos(idCategoria: String?, cursor: String?): ResultadoExplorar<PaginaDirectos>
+    suspend fun directos(filtros: FiltrosDirectos, cursor: String?): ResultadoExplorar<PaginaDirectos>
 }
 
 /**
  * Lo que muestra Explorar. La primera página sale de la web (espectadores, etiquetas y filtros) y,
- * si no hay filtros, las siguientes salen de Helix sin repetir lo ya mostrado.
+ * si Helix sabe aplicar los mismos filtros, las siguientes salen de él sin repetir lo ya mostrado.
  *
- * Si la web falla, todo sale de Helix con `filtrosDisponibles = false` y la web descansa
- * [PAUSA_TRAS_FALLO_MS]. Conviene una sola instancia: guarda esa pausa y una caché corta.
+ * Si la web falla, todo sale de Helix, `filtrosDisponibles` dice qué filtros quedan y la web
+ * descansa [PAUSA_TRAS_FALLO_MS]. Conviene una sola instancia: guarda esa pausa y una caché corta.
  */
 class RepositorioCatalogo internal constructor(
     private val web: FuenteCatalogoWeb,
@@ -38,9 +40,8 @@ class RepositorioCatalogo internal constructor(
         helix = object : FuenteCatalogoHelix {
             override suspend fun categorias(cursor: String?) = repositorioExplorar.categoriasTop(cursor)
 
-            // Con el id vacío, Helix no filtra por categoría: son los directos de todo Twitch.
-            override suspend fun directos(idCategoria: String?, cursor: String?) =
-                repositorioExplorar.directosPorCategoria(idCategoria.orEmpty(), cursor)
+            override suspend fun directos(filtros: FiltrosDirectos, cursor: String?) =
+                repositorioExplorar.directosFiltrados(filtros, cursor)
         },
     )
 
@@ -57,6 +58,7 @@ class RepositorioCatalogo internal constructor(
     ): ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>> = cargar(
         cursor = cursor,
         continuaEnHelix = filtro.estaVacio,
+        filtrosSinWeb = FiltrosDisponibles.NINGUNO,
         clave = { it.id },
         pedirWeb = { desdeWeb(filtro) { web.categorias(filtro) } },
         pedirHelix = { cursorHelix ->
@@ -71,16 +73,17 @@ class RepositorioCatalogo internal constructor(
     suspend fun directos(
         filtro: FiltroDirectos = FiltroDirectos(),
         cursor: CursorCatalogo? = null,
-    ): ResultadoExplorar<PaginaCatalogo<DirectoCatalogo>> = cargar(
+    ): ResultadoExplorar<PaginaCatalogo<Directo>> = cargar(
         cursor = cursor,
         continuaEnHelix = filtro.loCubreHelix,
-        clave = { it.directo.login.lowercase() },
+        filtrosSinWeb = FiltrosDisponibles.SOLO_IDIOMA,
+        clave = { it.login.lowercase() },
         pedirWeb = {
             desdeWeb(filtro) { web.directos(filtro)?.map { it.conMiniaturaFresca() } }
         },
         pedirHelix = { cursorHelix ->
-            helix.directos(filtro.idCategoria, cursorHelix).mapearOk { pagina ->
-                pagina.directos.map { DirectoCatalogo(it) } to pagina.cursorSiguiente
+            helix.directos(filtro.paraHelix(), cursorHelix).mapearOk { pagina ->
+                pagina.directos to pagina.cursorSiguiente
             }
         },
     )
@@ -92,6 +95,7 @@ class RepositorioCatalogo internal constructor(
     private suspend fun <T : Any> cargar(
         cursor: CursorCatalogo?,
         continuaEnHelix: Boolean,
+        filtrosSinWeb: FiltrosDisponibles,
         clave: (T) -> String,
         pedirWeb: suspend () -> List<T>?,
         pedirHelix: suspend (String?) -> ResultadoExplorar<Pair<List<T>, String?>>,
@@ -101,14 +105,14 @@ class RepositorioCatalogo internal constructor(
         val deWeb = pedirWeb()
         if (deWeb != null) {
             val siguiente = if (continuaEnHelix && deWeb.isNotEmpty()) {
-                CursorCatalogo(null, deWeb.mapTo(HashSet(), clave), filtrosDisponibles = true)
+                CursorCatalogo(null, deWeb.mapTo(HashSet(), clave), filtrosDisponibles = FiltrosDisponibles.TODOS)
             } else {
                 null
             }
-            return ResultadoExplorar.Ok(PaginaCatalogo(deWeb, siguiente, filtrosDisponibles = true))
+            return ResultadoExplorar.Ok(PaginaCatalogo(deWeb, siguiente, filtrosDisponibles = FiltrosDisponibles.TODOS))
         }
 
-        val inicio = CursorCatalogo(null, emptySet(), filtrosDisponibles = false)
+        val inicio = CursorCatalogo(null, emptySet(), filtrosDisponibles = filtrosSinWeb)
         val deHelix = seguirEnHelix(inicio, clave, pedirHelix)
         // Si tampoco responde Helix, lo que falla es la conexión: al reintentar se prueba la web.
         if (deHelix is ResultadoExplorar.Error) synchronized(candado) { webEnPausaHastaMs = null }
@@ -168,11 +172,16 @@ class RepositorioCatalogo internal constructor(
         return elementos
     }
 
-    private fun DirectoCatalogo.conMiniaturaFresca(): DirectoCatalogo {
-        val url = directo.miniaturaUrl ?: return this
+    private fun FiltroDirectos.paraHelix() = FiltrosDirectos(
+        idsCategoria = listOfNotNull(idCategoria?.takeIf { it.isNotBlank() }),
+        idiomas = listOfNotNull(idioma?.codigoHelix),
+    )
+
+    private fun Directo.conMiniaturaFresca(): Directo {
+        val url = miniaturaUrl ?: return this
         val bloque = RepositorioExplorar.calcularBloqueCacheMiniatura(ahoraMs())
         val separador = if ('?' in url) '&' else '?'
-        return copy(directo = directo.copy(miniaturaUrl = "$url${separador}t=$bloque"))
+        return copy(miniaturaUrl = "$url${separador}t=$bloque")
     }
 
     private inline fun <T, R> ResultadoExplorar<T>.mapearOk(

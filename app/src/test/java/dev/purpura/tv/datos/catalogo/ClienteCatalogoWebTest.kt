@@ -1,5 +1,6 @@
 package dev.purpura.tv.datos.catalogo
 
+import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -149,8 +150,8 @@ class ClienteCatalogoWebTest {
         )
 
         val unico = directos.single()
-        assertEquals("canal_a", unico.directo.login)
-        assertEquals("Juego Uno", unico.directo.categoria)
+        assertEquals("canal_a", unico.login)
+        assertEquals("Juego Uno", unico.categoria)
         assertEquals("https://img.example/a.png", unico.avatarUrl)
         assertEquals(listOf("Español"), unico.etiquetas)
         assertEquals("es", unico.idioma)
@@ -169,7 +170,7 @@ class ClienteCatalogoWebTest {
     fun directosDeTodoTwitchNoPasaDelLimiteNiEnviaFiltrosVacios() = runTest {
         responder("""{"data":{"streams":{"edges":[]}}}""")
 
-        assertEquals(emptyList<DirectoCatalogo>(), cliente().directos(FiltroDirectos()))
+        assertEquals(emptyList<Directo>(), cliente().directos(FiltroDirectos()))
 
         val variables = variables(servidor.takeRequest())
         assertEquals(30, variables.getValue("limite").jsonPrimitive.int)

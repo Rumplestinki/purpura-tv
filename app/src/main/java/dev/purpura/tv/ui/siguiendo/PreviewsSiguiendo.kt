@@ -95,7 +95,7 @@ private fun Vista(pestana: PestanaSiguiendo, datos: DatosSiguiendo) {
     PurpuraTvTheme {
         ProveedorDimensionesPantalla {
             PantallaSiguiendoContenido(
-                directos = EstadoSiguiendo.Listo(enVivo = datos.enVivo, recomendados = emptyList()),
+                directos = EstadoSiguiendo.Listo(enVivo = datos.enVivo),
                 datos = datos,
                 pestana = pestana,
                 onCambiarPestana = {},

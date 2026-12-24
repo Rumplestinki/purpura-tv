@@ -57,7 +57,6 @@ class AgregarMosaicoViewModelTest {
                         directo("grande", espectadores = 12_000),
                         directo("mediano", espectadores = 3_500),
                     ),
-                    recomendados = listOf(directo("recomendado", espectadores = 99_000)),
                 )
             },
             buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
@@ -82,7 +81,7 @@ class AgregarMosaicoViewModelTest {
         )
         val viewModel = AgregarMosaicoViewModel(
             estadoSesion = sesion,
-            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList()) },
             buscar = {
                 ResultadoBusqueda.Ok(
                     canales = listOf(
@@ -123,7 +122,6 @@ class AgregarMosaicoViewModelTest {
             cargarSeguidos = {
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(directo("seguido1", espectadores = 500)),
-                    recomendados = emptyList(),
                 )
             },
             buscar = {
@@ -171,7 +169,7 @@ class AgregarMosaicoViewModelTest {
         val respuestaNueva = CompletableDeferred<ResultadoBusqueda>()
         val viewModel = AgregarMosaicoViewModel(
             estadoSesion = sesion,
-            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList()) },
             buscar = { consulta ->
                 if (consulta == "vieja") {
                     withContext(NonCancellable) { respuestaVieja.await() }
@@ -219,7 +217,7 @@ class AgregarMosaicoViewModelTest {
         val sesionSin = MutableStateFlow<EstadoSesion>(EstadoSesion.SinSesion())
         val vmSinSesion = AgregarMosaicoViewModel(
             estadoSesion = sesionSin,
-            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList()) },
             buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
         )
         runCurrent()
@@ -263,7 +261,6 @@ class AgregarMosaicoViewModelTest {
             cargarSeguidos = {
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(directo("unico", espectadores = 100)),
-                    recomendados = emptyList(),
                 )
             },
             buscar = {
@@ -292,7 +289,7 @@ class AgregarMosaicoViewModelTest {
             )
             val viewModel = AgregarMosaicoViewModel(
                 estadoSesion = sesion,
-                cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+                cargarSeguidos = { EstadoSiguiendo.Listo(emptyList()) },
                 buscar = { consulta ->
                     when (consulta) {
                         "ibai" -> ResultadoBusqueda.Ok(
@@ -340,7 +337,6 @@ class AgregarMosaicoViewModelTest {
                 } else {
                     EstadoSiguiendo.Listo(
                         enVivo = listOf(directo("ibai", espectadores = 1_000)),
-                        recomendados = emptyList(),
                     )
                 }
             },
@@ -386,7 +382,7 @@ class AgregarMosaicoViewModelTest {
         val sesionSinRed = MutableStateFlow<EstadoSesion>(EstadoSesion.SinConexion)
         val vmSinRed = AgregarMosaicoViewModel(
             estadoSesion = sesionSinRed,
-            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList(), emptyList()) },
+            cargarSeguidos = { EstadoSiguiendo.Listo(emptyList()) },
             buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
             reintentarConexion = { reintentosRed++ },
         )
@@ -409,7 +405,6 @@ class AgregarMosaicoViewModelTest {
                         directo("ibai", nombreVisible = "Ibai", espectadores = 5_000),
                         directo("rubius", nombreVisible = "Rubius", espectadores = 3_000),
                     ),
-                    recomendados = emptyList(),
                 )
             },
             buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },
@@ -467,7 +462,6 @@ class AgregarMosaicoViewModelTest {
         respuestas[0].complete(
             EstadoSiguiendo.Listo(
                 enVivo = listOf(directo("viejo", espectadores = 1_000)),
-                recomendados = emptyList(),
             ),
         )
         runCurrent()
@@ -497,7 +491,6 @@ class AgregarMosaicoViewModelTest {
                     directo("viejo", espectadores = 1_000),
                     directo("nuevo", espectadores = 2_000),
                 ),
-                recomendados = emptyList(),
             ),
         )
         runCurrent()
@@ -516,7 +509,6 @@ class AgregarMosaicoViewModelTest {
         respuestas[2].complete(
             EstadoSiguiendo.Listo(
                 enVivo = listOf(directo("tercero", espectadores = 3_000)),
-                recomendados = emptyList(),
             ),
         )
         runCurrent()
@@ -538,7 +530,6 @@ class AgregarMosaicoViewModelTest {
                 cargas++
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(directo("canal_$cargas", espectadores = 1_000)),
-                    recomendados = emptyList(),
                 )
             },
             buscar = { ResultadoBusqueda.Ok(emptyList(), emptyList()) },

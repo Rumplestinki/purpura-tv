@@ -75,7 +75,7 @@ class ControlCambioCanalTest {
         val cambios = mutableListOf<Directo>()
         val controlVacio = ControlCambioCanal(
             scope = this,
-            cargarLista = { EstadoSiguiendo.Listo(enVivo = emptyList(), recomendados = emptyList()) },
+            cargarLista = { EstadoSiguiendo.Listo(enVivo = emptyList()) },
             onCambiarCanal = cambios::add,
             ahoraMs = reloj::ahoraMs,
             esperar = reloj::esperar,
@@ -93,7 +93,7 @@ class ControlCambioCanalTest {
 
         val controlUnico = ControlCambioCanal(
             scope = this,
-            cargarLista = { EstadoSiguiendo.Listo(enVivo = listOf(canalUno), recomendados = emptyList()) },
+            cargarLista = { EstadoSiguiendo.Listo(enVivo = listOf(canalUno)) },
             onCambiarCanal = cambios::add,
             ahoraMs = reloj::ahoraMs,
             esperar = reloj::esperar,
@@ -118,7 +118,6 @@ class ControlCambioCanalTest {
             cargarLista = {
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalUno, canalDos, canalTres, canalCuatro),
-                    recomendados = emptyList(),
                 )
             },
             onCambiarCanal = cambios::add,
@@ -161,7 +160,6 @@ class ControlCambioCanalTest {
             cargarLista = {
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalUno, canalDos),
-                    recomendados = emptyList(),
                 )
             },
             onCambiarCanal = cambios::add,
@@ -206,7 +204,6 @@ class ControlCambioCanalTest {
         cargaPendiente.complete(
             EstadoSiguiendo.Listo(
                 enVivo = listOf(canalUno, canalDos, canalTres),
-                recomendados = emptyList(),
             ),
         )
         yield()
@@ -226,12 +223,10 @@ class ControlCambioCanalTest {
             listOf(
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalUno, canalDos),
-                    recomendados = emptyList(),
                 ),
                 EstadoSiguiendo.Error("sin red"),
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalDos, canalTres, canalCuatro),
-                    recomendados = emptyList(),
                 ),
             ),
         )
@@ -292,7 +287,6 @@ class ControlCambioCanalTest {
                 EstadoSiguiendo.SinSesion,
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalUno, canalDos),
-                    recomendados = emptyList(),
                 ),
             ),
         )
@@ -344,7 +338,6 @@ class ControlCambioCanalTest {
         cargaPendiente.complete(
             EstadoSiguiendo.Listo(
                 enVivo = listOf(canalUno, canalDos),
-                recomendados = emptyList(),
             ),
         )
         reloj.avanzar(ControlCambioCanal.ESPERA_DEBOUNCE_MS)
@@ -356,7 +349,6 @@ class ControlCambioCanalTest {
             cargarLista = {
                 EstadoSiguiendo.Listo(
                     enVivo = listOf(canalUno, canalDos),
-                    recomendados = emptyList(),
                 )
             },
             onCambiarCanal = cambios::add,

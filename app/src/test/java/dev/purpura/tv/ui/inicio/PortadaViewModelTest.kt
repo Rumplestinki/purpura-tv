@@ -26,7 +26,7 @@ class PortadaViewModelTest {
     private val despachador = StandardTestDispatcher()
     private val conectado = EstadoSesion.Conectado(login = "usuario", userId = "1")
     private val seguido = Directo("canal", "Canal", "Título", "Juego", 10)
-    private val listo = EstadoSiguiendo.Listo(enVivo = listOf(seguido), recomendados = emptyList())
+    private val listo = EstadoSiguiendo.Listo(enVivo = listOf(seguido))
     private val error = EstadoPortada.Error(FalloPortada.SIN_RESPUESTA)
 
     private val portada = MutableStateFlow<EstadoPortada>(EstadoPortada.Cargando)
@@ -82,7 +82,7 @@ class PortadaViewModelTest {
         viewModel.establecerVisible(true)
         runCurrent()
         viewModel.establecerVisible(false)
-        siguiendo.value = EstadoSiguiendo.Listo(emptyList(), emptyList())
+        siguiendo.value = EstadoSiguiendo.Listo(emptyList())
         runCurrent()
         assertEquals(1, cargas.size)
 

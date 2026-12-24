@@ -9,7 +9,6 @@
     <string name="pantalla_proximamente">Próximamente</string>
     <string name="insignia_en_vivo">EN VIVO</string>
     <string name="siguiendo_en_vivo_ahora">En vivo ahora</string>
-    <string name="siguiendo_recomendados">Recomendados</string>
     <plurals name="tarjeta_directo_descripcion">
         <item quantity="one">%1$s, en vivo, %2$s espectador, %3$s, %4$s</item>
         <item quantity="other">%1$s, en vivo, %2$s espectadores, %3$s, %4$s</item>

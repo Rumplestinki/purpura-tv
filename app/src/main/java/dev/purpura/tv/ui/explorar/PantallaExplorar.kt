@@ -1,487 +1,395 @@
 package dev.purpura.tv.ui.explorar
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import dev.purpura.tv.R
-import dev.purpura.tv.datos.helix.Categoria
+import dev.purpura.tv.datos.catalogo.CategoriaCatalogo
+import dev.purpura.tv.datos.catalogo.EtiquetaCatalogo
+import dev.purpura.tv.datos.catalogo.FiltrosDisponibles
+import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.ui.comun.DimensionesPantalla
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
-import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.RegistrarFilaFoco
-import dev.purpura.tv.ui.comun.TarjetaCategoria
-import dev.purpura.tv.ui.comun.escalar
-import dev.purpura.tv.ui.comun.separacionRejilla
-import dev.purpura.tv.ui.comun.tarjetaEnRejilla
-import dev.purpura.tv.ui.theme.AcentoPurpura
+import dev.purpura.tv.ui.comun.RellenoTarjeta
 import dev.purpura.tv.ui.theme.FondoOled
-import dev.purpura.tv.ui.theme.SuperficieOscura
-import dev.purpura.tv.ui.theme.TextoClaro
-import dev.purpura.tv.ui.theme.TextoSecundario
 
-private const val FILA_CATEGORIAS = "explorar_categorias"
+/** Todo lo que enseña Explorar con las dos pestañas; la categoría abierta va aparte. */
+@Immutable
+internal data class DatosExplorar(
+    val pestana: PestanaExplorar = PestanaExplorar.CATEGORIAS,
+    val categorias: EstadoLista<CategoriaCatalogo> = EstadoLista.Cargando,
+    val canales: EstadoLista<Directo> = EstadoLista.Cargando,
+    val eleccionCategorias: EleccionCategorias = EleccionCategorias(),
+    val eleccionCanales: EleccionCanales = EleccionCanales(),
+    val filtrosCategorias: FiltrosDisponibles = FiltrosDisponibles.TODOS,
+    val filtrosCanales: FiltrosDisponibles = FiltrosDisponibles.TODOS,
+    val webDisponible: Boolean = true,
+    val etiquetas: List<EtiquetaCatalogo>? = null,
+)
+
+internal class AccionesExplorar(
+    val onAcceso: (AccesoExplorar) -> Unit = {},
+    val onPestana: (PestanaExplorar) -> Unit = {},
+    val onCategorias: (EleccionCategorias) -> Unit = {},
+    val onCanales: (EleccionCanales) -> Unit = {},
+    val onQuitarFiltros: () -> Unit = {},
+    val onPedirEtiquetas: () -> Unit = {},
+    val onClickCategoria: (CategoriaCatalogo) -> Unit = {},
+    val onClickDirecto: (Directo) -> Unit = {},
+    val onMantenerDirecto: ((Directo) -> Unit)? = null,
+    val onEnfocarCategoria: (CategoriaCatalogo) -> Unit = {},
+    val onEnfocarDirecto: (Directo) -> Unit = {},
+    val onCargarMas: () -> Unit = {},
+    val onReintentar: () -> Unit = {},
+    val onIrAAjustes: () -> Unit = {},
+    val onFocoRestaurado: () -> Unit = {},
+)
 
 @Composable
 fun PantallaExplorar(
     viewModel: ExplorarViewModel,
+    focoInicial: FocusRequester,
+    focoEnMenu: () -> Boolean,
+    gridState: LazyGridState,
+    onClickDirecto: (Directo) -> Unit,
+    onMantenerDirecto: ((Directo) -> Unit)?,
+    onIrAAjustes: () -> Unit,
     modifier: Modifier = Modifier,
-    focoInicial: FocusRequester = remember { FocusRequester() },
-    focoEnMenu: () -> Boolean = { false },
-    gridState: LazyGridState = rememberLazyGridState(),
-    onClickCategoria: (Categoria) -> Unit = {},
-    onIrAAjustes: () -> Unit = {},
 ) {
-    val estado by viewModel.estado.collectAsState()
-    val idCategoriaParaRestaurarFoco by viewModel.idCategoriaParaRestaurarFoco.collectAsState()
+    val datos = DatosExplorar(
+        pestana = viewModel.pestana.collectAsState().value,
+        categorias = viewModel.categorias.estado.collectAsState().value,
+        canales = viewModel.canales.estado.collectAsState().value,
+        eleccionCategorias = viewModel.eleccionCategorias.collectAsState().value,
+        eleccionCanales = viewModel.eleccionCanales.collectAsState().value,
+        filtrosCategorias = viewModel.categorias.filtrosDisponibles.collectAsState().value,
+        filtrosCanales = viewModel.canales.filtrosDisponibles.collectAsState().value,
+        webDisponible = viewModel.webDisponible.collectAsState().value,
+        etiquetas = viewModel.etiquetas.collectAsState().value,
+    )
+    val retornoFoco by viewModel.retornoFoco.collectAsState()
 
     // También llega al entrar en la pantalla, no solo al volver a la app.
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.alAbrirPantalla()
     }
 
+    val textosAcceso = mapOf(
+        AccesoExplorar.IRL to stringResource(R.string.explorar_acceso_irl),
+        AccesoExplorar.CREATIVE to stringResource(R.string.explorar_acceso_creative),
+        // La categoría que abre se llama solo «Música».
+        AccesoExplorar.MUSICA to stringResource(R.string.explorar_categoria_musica),
+    )
+    val abrirDirecto by rememberUpdatedState(onClickDirecto)
+    val mantenerDirecto by rememberUpdatedState(onMantenerDirecto)
+    val irAAjustes by rememberUpdatedState(onIrAAjustes)
+    val puedeMantener = onMantenerDirecto != null
+    val acciones = remember(viewModel, textosAcceso, puedeMantener) {
+        AccionesExplorar(
+            onAcceso = { viewModel.abrirAcceso(it, textosAcceso[it].orEmpty()) },
+            onPestana = viewModel::seleccionarPestana,
+            onCategorias = viewModel::elegirCategorias,
+            onCanales = viewModel::elegirCanales,
+            onQuitarFiltros = {
+                when (viewModel.pestana.value) {
+                    PestanaExplorar.CATEGORIAS -> viewModel.quitarFiltrosCategorias()
+                    PestanaExplorar.CANALES -> viewModel.quitarFiltrosCanales()
+                }
+            },
+            onPedirEtiquetas = viewModel::pedirEtiquetas,
+            onClickCategoria = { viewModel.abrirCategoria(it) },
+            onClickDirecto = { abrirDirecto(it) },
+            onMantenerDirecto = if (puedeMantener) ({ directo -> mantenerDirecto?.invoke(directo) }) else null,
+            onEnfocarCategoria = { viewModel.categorias.claveEnfocada = it.id },
+            onEnfocarDirecto = { viewModel.canales.claveEnfocada = it.login.lowercase() },
+            onCargarMas = {
+                when (viewModel.pestana.value) {
+                    PestanaExplorar.CATEGORIAS -> viewModel.categorias.cargarMas()
+                    PestanaExplorar.CANALES -> viewModel.canales.cargarMas()
+                }
+            },
+            onReintentar = viewModel::reintentar,
+            onIrAAjustes = { irAAjustes() },
+            onFocoRestaurado = viewModel::consumirRetornoFoco,
+        )
+    }
+
     PantallaExplorar(
-        estado = estado,
+        datos = datos,
+        acciones = acciones,
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
         gridState = gridState,
-        idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
-        onFocoRestaurado = viewModel::consumirRestauracionFoco,
-        onClickCategoria = onClickCategoria,
-        onEnfocarCategoria = viewModel::alEnfocarCategoria,
-        onCargarMas = viewModel::cargarMasCategorias,
-        onIrAAjustes = onIrAAjustes,
-        onReintentar = viewModel::reintentarCategorias,
+        retornoFoco = retornoFoco,
     )
 }
 
 @Composable
-fun PantallaExplorar(
-    estado: EstadoExplorar,
+internal fun PantallaExplorar(
+    datos: DatosExplorar,
+    acciones: AccionesExplorar,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
     gridState: LazyGridState = rememberLazyGridState(),
-    idCategoriaParaRestaurarFoco: String? = null,
-    onFocoRestaurado: () -> Unit = {},
-    onClickCategoria: (Categoria) -> Unit = {},
-    onEnfocarCategoria: (Categoria) -> Unit = {},
-    onCargarMas: () -> Unit = {},
-    onIrAAjustes: () -> Unit = {},
-    onReintentar: () -> Unit = {},
+    retornoFoco: RetornoFoco? = null,
+    panelInicial: BotonFiltro? = null,
 ) {
-    val claveEstado = when (estado) {
-        EstadoExplorar.Cargando -> "cargando"
-        EstadoExplorar.SinSesion -> "sin_sesion"
-        EstadoExplorar.SesionCaducada -> "sesion_caducada"
-        is EstadoExplorar.Error -> "error"
-        is EstadoExplorar.Listo -> if (estado.categorias.isEmpty()) "listo_vacio" else "listo"
+    val enCategorias = datos.pestana == PestanaExplorar.CATEGORIAS
+    val claveEstado = claveDe(if (enCategorias) datos.categorias else datos.canales)
+    val focos = remember { FocosCabecera() }
+    val tarjetas = remember { FocosTarjetas() }
+    var panel by remember { mutableStateOf(panelInicial) }
+    val conCabecera = tieneCabecera(claveEstado)
+    val focoOcupado = { focoEnMenu() || (conCabecera && (panel != null || focos.enfocada != null)) }
+
+    SeguirEstadoConFoco(
+        claveEstado = claveEstado,
+        focoInicial = focoInicial,
+        restaurandoFoco = retornoFoco != null,
+        focoOcupado = focoOcupado,
+    )
+
+    val libreAlMontar = remember { Snapshot.withoutReadObservation { retornoFoco == null && !focoOcupado() } }
+    LaunchedEffect(Unit) {
+        if (!libreAlMontar || tarjetas.algunaConFoco) return@LaunchedEffect
+        withFrameNanos { }
+        if (!tarjetas.algunaConFoco && !focoOcupado()) runCatching { focoInicial.requestFocus() }
     }
 
-    val focoEnMenuAlCambiarEstado = remember(claveEstado) {
-        Snapshot.withoutReadObservation { focoEnMenu() }
-    }
-    var claveAnterior by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(claveEstado) {
-        val previa = claveAnterior
-        claveAnterior = claveEstado
-        val peticion = decidirPeticionFocoAlCambiarEstado(
-            claveAnterior = previa,
-            claveNueva = claveEstado,
-            focoEnMenu = focoEnMenuAlCambiarEstado,
-            restaurandoFoco = idCategoriaParaRestaurarFoco != null,
-        )
-        aplicarPeticionFoco(peticion, focoInicial)
-    }
-
-    when (estado) {
-        EstadoExplorar.Cargando -> {
-            val descripcion = stringResource(R.string.explorar_cargando)
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .background(FondoOled)
-                    .focusRequester(focoInicial)
-                    .focusable(),
-                contentAlignment = Alignment.Center,
-            ) {
-                IndicadorCargaExplorar(descripcion = descripcion)
-            }
-        }
-
-        EstadoExplorar.SinSesion -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_nav_explorar,
-                titulo = stringResource(R.string.explorar_sin_sesion_titulo),
-                descripcion = stringResource(R.string.explorar_sin_sesion_descripcion),
-                textoBoton = stringResource(R.string.estado_iniciar_sesion),
-                focoBoton = focoInicial,
-                onClickBoton = onIrAAjustes,
-                modifier = modifier,
-            )
-        }
-
-        EstadoExplorar.SesionCaducada -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_estado_aviso,
-                titulo = stringResource(R.string.estado_sesion_caducada_titulo),
-                descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
-                textoBoton = stringResource(R.string.estado_iniciar_sesion),
-                focoBoton = focoInicial,
-                onClickBoton = onIrAAjustes,
-                modifier = modifier,
-            )
-        }
-
-        is EstadoExplorar.Error -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_estado_aviso,
-                titulo = estado.mensaje,
-                textoBoton = stringResource(R.string.explorar_reintentar),
-                focoBoton = focoInicial,
-                onClickBoton = onReintentar,
-                modifier = modifier,
-            )
-        }
-
-        is EstadoExplorar.Listo -> {
-            ContenidoExplorar(
-                estado = estado,
-                focoInicial = focoInicial,
-                focoEnMenu = focoEnMenu,
-                gridState = gridState,
-                idCategoriaParaRestaurarFoco = idCategoriaParaRestaurarFoco,
-                onFocoRestaurado = onFocoRestaurado,
-                onClickCategoria = onClickCategoria,
-                onEnfocarCategoria = onEnfocarCategoria,
-                onCargarMas = onCargarMas,
-                modifier = modifier,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContenidoExplorar(
-    estado: EstadoExplorar.Listo,
-    focoInicial: FocusRequester,
-    focoEnMenu: () -> Boolean,
-    gridState: LazyGridState,
-    idCategoriaParaRestaurarFoco: String?,
-    onFocoRestaurado: () -> Unit,
-    onClickCategoria: (Categoria) -> Unit,
-    onEnfocarCategoria: (Categoria) -> Unit,
-    onCargarMas: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimensiones = LocalDimensionesPantalla.current
-
-    if (estado.categorias.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(FondoOled)
-                .focusRequester(focoInicial)
-                .focusable()
-                .padding(
-                    horizontal = dimensiones.margenHorizontal,
-                    vertical = dimensiones.margenVertical,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.explorar_vacio),
-                style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
-                color = TextoSecundario,
-                textAlign = TextAlign.Center,
-            )
-        }
+    if (!conCabecera) {
+        LaunchedEffect(Unit) { panel = null }
+        AvisoSesionExplorar(claveEstado, focoInicial, acciones.onIrAAjustes, modifier)
         return
     }
 
-    val focosActivos = remember { mutableMapOf<String, FocusRequester>() }
-    var algunaTarjetaConFoco by remember { mutableStateOf(false) }
-    val restaurador = LocalRestauradorFoco.current
-    val clavesCategorias = remember(estado.categorias) { estado.categorias.map { it.id } }
+    val botones = remember(
+        enCategorias, datos.filtrosCategorias, datos.filtrosCanales, datos.eleccionCategorias, datos.eleccionCanales,
+    ) {
+        if (enCategorias) {
+            botonesCategorias(datos.filtrosCategorias, datos.eleccionCategorias)
+        } else {
+            botonesCanales(datos.filtrosCanales, datos.eleccionCanales)
+        }
+    }
+    val accesos = remember(datos.webDisponible) { accesosVisibles(datos.webDisponible) }
+    val clavesCabecera = remember(accesos, botones) {
+        accesos.map(::claveAcceso) + CLAVE_PESTANAS + botones.map(::claveFiltro)
+    }
+    val clavesTarjetas = remember(enCategorias, datos.categorias, datos.canales) {
+        if (enCategorias) {
+            (datos.categorias as? EstadoLista.Listo)?.elementos.orEmpty().map { it.id }
+        } else {
+            (datos.canales as? EstadoLista.Listo)?.elementos.orEmpty().map { it.login.lowercase() }
+        }
+    }
+    val modeloCategorias = remember(datos.filtrosCategorias, acciones) {
+        modeloCategorias(
+            conDatosWeb = datos.filtrosCategorias == FiltrosDisponibles.TODOS,
+            onClick = acciones.onClickCategoria,
+        )
+    }
+    val modeloCanales = remember(acciones) {
+        modeloCanales(R.string.explorar_canales_vacio, acciones.onClickDirecto, acciones.onMantenerDirecto)
+    }
+
     RegistrarFilaFoco(
-        fila = FILA_CATEGORIAS,
+        fila = if (enCategorias) modeloCategorias.fila else modeloCanales.fila,
         orden = 0,
-        claves = clavesCategorias,
-        foco = { id -> focosActivos[id] },
+        claves = clavesTarjetas,
+        foco = { tarjetas.activos[it] },
+    )
+    ConservarPosicionAlReordenar(gridState, clavesTarjetas)
+    VolverArribaAlRecargar(gridState, lista = datos.pestana, cargando = claveEstado == "cargando")
+    RestaurarFocoExplorar(
+        retornoFoco, clavesTarjetas, gridState, tarjetas, focos, focoInicial, focoEnMenu, acciones.onFocoRestaurado,
     )
 
-    ConservarPosicionAlReordenar(gridState, clavesCategorias)
-
-    val focoEnMenuAlRestaurar = remember(idCategoriaParaRestaurarFoco) {
-        Snapshot.withoutReadObservation { focoEnMenu() }
+    val accionesCabecera = remember(acciones) {
+        AccionesCabecera(
+            onAcceso = acciones.onAcceso,
+            onPestana = acciones.onPestana,
+            onFiltro = { boton ->
+                if (boton == BotonFiltro.ETIQUETAS) acciones.onPedirEtiquetas()
+                if (boton == BotonFiltro.QUITAR) acciones.onQuitarFiltros() else panel = boton
+            },
+        )
     }
-    LaunchedEffect(idCategoriaParaRestaurarFoco) {
-        val idObjetivo = idCategoriaParaRestaurarFoco ?: return@LaunchedEffect
-        val destinoFoco = resolverDestinoFocoCategoria(estado.categorias, idObjetivo)
-        if (destinoFoco == null) {
-            onFocoRestaurado()
-            return@LaunchedEffect
+    val filtros = remember(botones, datos.eleccionCategorias, datos.eleccionCanales) {
+        DatosFiltros(botones, datos.eleccionCategorias, datos.eleccionCanales)
+    }
+    val hayFiltros = BotonFiltro.QUITAR in botones
+    val arriba = { focos.de(claveSobreRejilla(clavesCabecera)) }
+    val ayuda = if (!enCategorias && acciones.onMantenerDirecto != null && clavesTarjetas.isNotEmpty()) {
+        stringResource(R.string.canal_ayuda_mantener_ok)
+    } else {
+        null
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(FondoOled)) {
+        val dimensiones = LocalDimensionesPantalla.current
+        val columnas = remember(maxWidth, dimensiones, enCategorias) {
+            if (enCategorias) columnasCategorias(maxWidth.value) else columnasCanales(maxWidth.value, dimensiones)
         }
-        if (!focoEnMenuAlRestaurar) {
-            withFrameNanos { }
-            val visible = gridState.layoutInfo.visibleItemsInfo.any { it.key == destinoFoco.id }
-            if (!visible || focosActivos[destinoFoco.id] == null) {
-                val indiceEnGrid = if (destinoFoco.indice == 0) 0 else destinoFoco.indice + 1
-                gridState.scrollToItem(indiceEnGrid)
-                withFrameNanos { }
+        RejillaExplorar(
+            columnas = columnas,
+            gridState = gridState,
+            cabecera = {
+                CabeceraExplorar(
+                    accesos = accesos,
+                    pestana = datos.pestana,
+                    filtros = filtros,
+                    claves = clavesCabecera,
+                    focos = focos,
+                    acciones = accionesCabecera,
+                    ayuda = ayuda,
+                )
+            },
+        ) {
+            if (enCategorias) {
+                elementosLista(
+                    estado = datos.categorias,
+                    modelo = modeloCategorias,
+                    acciones = AccionesLista(
+                        onEnfocar = acciones.onEnfocarCategoria,
+                        onCargarMas = acciones.onCargarMas,
+                        onReintentar = acciones.onReintentar,
+                        onQuitarFiltros = acciones.onQuitarFiltros,
+                    ),
+                    columnas = columnas,
+                    hayFiltros = hayFiltros,
+                    focoInicial = focoInicial,
+                    focos = tarjetas,
+                    gridState = gridState,
+                    arriba = arriba,
+                )
+            } else {
+                elementosLista(
+                    estado = datos.canales,
+                    modelo = modeloCanales,
+                    acciones = AccionesLista(
+                        onEnfocar = acciones.onEnfocarDirecto,
+                        onCargarMas = acciones.onCargarMas,
+                        onReintentar = acciones.onReintentar,
+                        onQuitarFiltros = acciones.onQuitarFiltros,
+                    ),
+                    columnas = columnas,
+                    hayFiltros = hayFiltros,
+                    focoInicial = focoInicial,
+                    focos = tarjetas,
+                    gridState = gridState,
+                    arriba = arriba,
+                )
             }
-            (focosActivos[destinoFoco.id] ?: focoInicial).requestFocus()
+        }
+
+        val abierto = panel
+        if (abierto != null) {
+            PanelFiltro(
+                boton = abierto,
+                categorias = datos.eleccionCategorias,
+                canales = datos.eleccionCanales,
+                etiquetas = datos.etiquetas,
+                directos = (datos.canales as? EstadoLista.Listo)?.elementos.orEmpty(),
+                onCategorias = acciones.onCategorias,
+                onCanales = acciones.onCanales,
+                onCerrar = {
+                    // Primero el foco: si el panel desaparece con él puesto, Compose lo manda al menú.
+                    destinoTrasPanel(abierto, clavesCabecera)?.let(focos::pedir)
+                    panel = null
+                },
+            )
+        }
+    }
+}
+
+/** Sin sesión no hay nada que explorar: ocupa toda la pantalla, como antes. */
+@Composable
+internal fun AvisoSesionExplorar(
+    claveEstado: String,
+    focoInicial: FocusRequester,
+    onIrAAjustes: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val caducada = claveEstado == "sesion_caducada"
+    EstadoConAccion(
+        iconoRes = if (caducada) R.drawable.ic_estado_aviso else R.drawable.ic_nav_explorar,
+        titulo = stringResource(
+            if (caducada) R.string.estado_sesion_caducada_titulo else R.string.explorar_sin_sesion_titulo,
+        ),
+        descripcion = stringResource(
+            if (caducada) R.string.estado_sesion_caducada_descripcion else R.string.explorar_sin_sesion_descripcion,
+        ),
+        textoBoton = stringResource(R.string.estado_iniciar_sesion),
+        focoBoton = focoInicial,
+        onClickBoton = onIrAAjustes,
+        modifier = modifier,
+    )
+}
+
+/** Al salir de una categoría: a su tarjeta o, si se abrió con «Música y DJ», a ese botón. */
+@Composable
+private fun RestaurarFocoExplorar(
+    retornoFoco: RetornoFoco?,
+    claves: List<String>,
+    gridState: LazyGridState,
+    tarjetas: FocosTarjetas,
+    focos: FocosCabecera,
+    focoInicial: FocusRequester,
+    focoEnMenu: () -> Boolean,
+    onFocoRestaurado: () -> Unit,
+) {
+    val enMenu = remember(retornoFoco) { Snapshot.withoutReadObservation { focoEnMenu() } }
+    LaunchedEffect(retornoFoco) {
+        if (retornoFoco == null) return@LaunchedEffect
+        if (!enMenu) {
+            when (retornoFoco) {
+                RetornoFoco.AccesoMusica -> {
+                    gridState.scrollToItem(0)
+                    withFrameNanos { }
+                    if (!focos.pedir(claveAcceso(AccesoExplorar.MUSICA))) {
+                        runCatching { focoInicial.requestFocus() }
+                    }
+                }
+
+                is RetornoFoco.Tarjeta -> {
+                    val destino = resolverDestinoFoco(claves, retornoFoco.idCategoria)
+                    if (destino != null) {
+                        enfocarTarjeta(destino, gridState, tarjetas, focoInicial)
+                    } else {
+                        aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoInicial)
+                    }
+                }
+            }
         }
         onFocoRestaurado()
     }
-
-    val focoEnMenuAlMontar = remember {
-        Snapshot.withoutReadObservation { focoEnMenu() }
-    }
-    LaunchedEffect(Unit) {
-        if (idCategoriaParaRestaurarFoco == null && !focoEnMenuAlMontar && !algunaTarjetaConFoco) {
-            withFrameNanos { }
-            if (!algunaTarjetaConFoco) {
-                runCatching { focoInicial.requestFocus() }
-            }
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled),
-    ) {
-        val columnas = remember(maxWidth) { columnasCategorias(maxWidth.value) }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columnas),
-            state = gridState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                horizontal = dimensiones.margenHorizontal,
-                vertical = dimensiones.margenVertical,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionRejilla),
-            verticalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
-        ) {
-            item(
-                key = "titulo_explorar",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "titulo",
-            ) {
-                Text(
-                    text = stringResource(R.string.explorar_titulo),
-                    color = TextoClaro,
-                    fontSize = (28f * dimensiones.escalaTitulos).sp,
-                    lineHeight = (34f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-
-            itemsIndexed(
-                items = estado.categorias,
-                key = { _, categoria -> categoria.id },
-                contentType = { _, _ -> "categoria" },
-            ) { indice, categoria ->
-                val focoTarjeta = remember(categoria.id, indice == 0, focoInicial) {
-                    if (indice == 0) focoInicial else FocusRequester()
-                }
-                DisposableEffect(categoria.id, focoTarjeta) {
-                    focosActivos[categoria.id] = focoTarjeta
-                    onDispose {
-                        if (focosActivos[categoria.id] === focoTarjeta) {
-                            focosActivos.remove(categoria.id)
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier.onFocusChanged { estadoFoco ->
-                        if (estadoFoco.hasFocus) {
-                            algunaTarjetaConFoco = true
-                            onEnfocarCategoria(categoria)
-                            restaurador?.recordar(FILA_CATEGORIAS, categoria.id, indice)
-                            val umbralUltimaFila = (estado.categorias.size - columnas).coerceAtLeast(0)
-                            if (indice >= umbralUltimaFila && estado.hayMasPaginas && !estado.cargandoMas) {
-                                onCargarMas()
-                            }
-                        }
-                    },
-                ) {
-                    TarjetaCategoria(
-                        categoria = categoria,
-                        onClick = { onClickCategoria(categoria) },
-                        modifier = Modifier.tarjetaEnRejilla().focusRequester(focoTarjeta),
-                    )
-                }
-            }
-
-            if (estado.cargandoMas) {
-                item(
-                    key = "cargando_mas_categorias",
-                    span = { GridItemSpan(maxLineSpan) },
-                    contentType = "cargando_mas",
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        IndicadorCargaExplorar(
-                            descripcion = stringResource(R.string.explorar_cargando_mas),
-                            tamano = 32.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
-internal data class DestinoFocoCategoria(
-    val id: String,
-    val indice: Int,
+/** Las tarjetas de una rejilla sobresalen por los lados, así que cuentan con ese sitio de más. */
+internal fun columnasCanales(anchoDp: Float, dimensiones: DimensionesPantalla): Int = columnasDirectos(
+    anchoDisponibleDp = anchoDp - dimensiones.margenHorizontal.value * 2f + RellenoTarjeta.value * 2f,
+    anchoTarjetaDp = dimensiones.anchoTarjeta.value,
+    separacionDp = dimensiones.separacionTarjetas.value,
 )
-
-internal fun resolverDestinoFocoCategoria(
-    categorias: List<Categoria>,
-    idCategoriaObjetivo: String?,
-): DestinoFocoCategoria? {
-    if (categorias.isEmpty()) return null
-    if (idCategoriaObjetivo != null) {
-        val indice = categorias.indexOfFirst { it.id == idCategoriaObjetivo }
-        if (indice >= 0) {
-            return DestinoFocoCategoria(id = categorias[indice].id, indice = indice)
-        }
-    }
-    return DestinoFocoCategoria(id = categorias.first().id, indice = 0)
-}
-
-internal enum class PeticionFoco { NINGUNA, AL_INSTANTE, TRAS_UN_FOTOGRAMA }
-
-/**
- * Decide si hay que llevar el foco al contenido cuando cambia el estado de la pantalla.
- *
- * Al pasar a «cargando» se pide al instante: desaparece el botón «Reintentar» con el foco puesto y,
- * si se espera, Compose lo manda al menú. Si el usuario estaba en el menú, el foco no se toca.
- */
-internal fun decidirPeticionFocoAlCambiarEstado(
-    claveAnterior: String?,
-    claveNueva: String,
-    focoEnMenu: Boolean,
-    restaurandoFoco: Boolean = false,
-): PeticionFoco = when {
-    claveAnterior == null || claveAnterior == claveNueva -> PeticionFoco.NINGUNA
-    focoEnMenu || restaurandoFoco -> PeticionFoco.NINGUNA
-    claveNueva == "cargando" -> PeticionFoco.AL_INSTANTE
-    else -> PeticionFoco.TRAS_UN_FOTOGRAMA
-}
-
-internal suspend fun aplicarPeticionFoco(peticion: PeticionFoco, foco: FocusRequester) {
-    when (peticion) {
-        PeticionFoco.NINGUNA -> return
-        PeticionFoco.AL_INSTANTE -> {
-            if (runCatching { foco.requestFocus() }.getOrDefault(false)) return
-        }
-        PeticionFoco.TRAS_UN_FOTOGRAMA -> Unit
-    }
-    withFrameNanos { }
-    if (!runCatching { foco.requestFocus() }.getOrDefault(false)) {
-        withFrameNanos { }
-        runCatching { foco.requestFocus() }
-    }
-}
-
-@Composable
-internal fun IndicadorCargaExplorar(
-    descripcion: String,
-    modifier: Modifier = Modifier,
-    tamano: Dp = 48.dp,
-) {
-    val transicion = rememberInfiniteTransition(label = "carga_explorar")
-    val angulo by transicion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_000, easing = LinearEasing),
-        ),
-        label = "angulo_carga_explorar",
-    )
-    val colorPista = SuperficieOscura
-    val colorAcento = AcentoPurpura
-    Canvas(
-        modifier = modifier
-            .size(tamano)
-            .semantics { contentDescription = descripcion },
-    ) {
-        val grosor = 4.dp.toPx()
-        drawArc(
-            color = colorPista,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = Stroke(width = grosor, cap = StrokeCap.Round),
-        )
-        drawArc(
-            color = colorAcento,
-            startAngle = angulo,
-            sweepAngle = 110f,
-            useCenter = false,
-            style = Stroke(width = grosor, cap = StrokeCap.Round),
-        )
-    }
-}

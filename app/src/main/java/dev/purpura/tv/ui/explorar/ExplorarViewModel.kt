@@ -6,11 +6,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
-import dev.purpura.tv.datos.explorar.RepositorioExplorar
+import dev.purpura.tv.datos.catalogo.CategoriaCatalogo
+import dev.purpura.tv.datos.catalogo.CursorCatalogo
+import dev.purpura.tv.datos.catalogo.EtiquetaCatalogo
+import dev.purpura.tv.datos.catalogo.FiltroCategorias
+import dev.purpura.tv.datos.catalogo.FiltroDirectos
+import dev.purpura.tv.datos.catalogo.FiltrosDisponibles
+import dev.purpura.tv.datos.catalogo.GrupoCategorias
+import dev.purpura.tv.datos.catalogo.IdiomaDirecto
+import dev.purpura.tv.datos.catalogo.OrdenDirectos
+import dev.purpura.tv.datos.catalogo.PaginaCatalogo
+import dev.purpura.tv.datos.catalogo.PreferenciaIdiomaDirectos
+import dev.purpura.tv.datos.catalogo.RepositorioCatalogo
 import dev.purpura.tv.datos.explorar.ResultadoExplorar
 import dev.purpura.tv.datos.helix.Categoria
-import dev.purpura.tv.datos.helix.PaginaCategorias
-import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,455 +27,279 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** Qué pestaña, categoría y filtros hay elegidos. Las listas las lleva [CargadorLista]. */
 class ExplorarViewModel internal constructor(
     private val estadoSesion: StateFlow<EstadoSesion>,
-    private val cargarCategorias: suspend (cursor: String?) -> ResultadoExplorar<PaginaCategorias>,
-    private val cargarDirectosCategoria: suspend (idCategoria: String, cursor: String?) -> ResultadoExplorar<PaginaDirectos>,
+    private val cargarCategorias: suspend (FiltroCategorias, CursorCatalogo?) -> ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>>,
+    private val cargarDirectos: suspend (FiltroDirectos, CursorCatalogo?) -> ResultadoExplorar<PaginaCatalogo<Directo>>,
+    private val cargarEtiquetas: suspend () -> List<EtiquetaCatalogo> = { emptyList() },
     private val ahoraMs: () -> Long,
     private val reintentarConexion: () -> Unit = {},
+    idiomaInicial: IdiomaDirecto? = null,
+    private val guardarIdioma: (IdiomaDirecto?) -> Unit = {},
 ) : ViewModel() {
 
     constructor(
         gestorSesion: GestorSesion,
-        repositorio: RepositorioExplorar,
+        repositorio: RepositorioCatalogo,
+        preferenciaIdioma: PreferenciaIdiomaDirectos,
     ) : this(
         estadoSesion = gestorSesion.estado,
-        cargarCategorias = repositorio::categoriasTop,
-        cargarDirectosCategoria = repositorio::directosPorCategoria,
+        cargarCategorias = repositorio::categorias,
+        cargarDirectos = repositorio::directos,
+        cargarEtiquetas = repositorio::etiquetas,
         // Cuenta también el tiempo con la tele en reposo.
         ahoraMs = SystemClock::elapsedRealtime,
         reintentarConexion = gestorSesion::reintentarConexion,
+        idiomaInicial = preferenciaIdioma.leer(),
+        guardarIdioma = preferenciaIdioma::guardar,
     )
 
-    private val _estado = MutableStateFlow<EstadoExplorar>(EstadoExplorar.Cargando)
-    val estado: StateFlow<EstadoExplorar> = _estado.asStateFlow()
+    private val _pestana = MutableStateFlow(PestanaExplorar.CATEGORIAS)
+    val pestana: StateFlow<PestanaExplorar> = _pestana.asStateFlow()
 
-    private val _categoriaSeleccionada = MutableStateFlow<Categoria?>(null)
-    val categoriaSeleccionada: StateFlow<Categoria?> = _categoriaSeleccionada.asStateFlow()
+    private val _eleccionCategorias = MutableStateFlow(EleccionCategorias())
+    val eleccionCategorias: StateFlow<EleccionCategorias> = _eleccionCategorias.asStateFlow()
 
-    private val _estadoCategoria = MutableStateFlow<EstadoCategoriaDirectos>(EstadoCategoriaDirectos.Cargando)
-    val estadoCategoria: StateFlow<EstadoCategoriaDirectos> = _estadoCategoria.asStateFlow()
+    private val _eleccionCanales = MutableStateFlow(EleccionCanales(idioma = idiomaInicial))
+    val eleccionCanales: StateFlow<EleccionCanales> = _eleccionCanales.asStateFlow()
 
-    private val _idCategoriaParaRestaurarFoco = MutableStateFlow<String?>(null)
-    val idCategoriaParaRestaurarFoco: StateFlow<String?> = _idCategoriaParaRestaurarFoco.asStateFlow()
+    private val _webDisponible = MutableStateFlow(true)
 
-    // Los de paginación llevan «cargar más» y la actualización en silencio: nunca van a la vez.
-    private var trabajoCategorias: Job? = null
-    private var trabajoPaginacionCategorias: Job? = null
-    private var trabajoCategoriaDirectos: Job? = null
-    private var trabajoPaginacionDirectos: Job? = null
-    private var cargaCategoriasMs = 0L
-    private var cargaDirectosMs = 0L
-    private var idCategoriaEnfocada: String? = null
-    private var loginEnfocado: String? = null
-    private var userIdCargado: String? = null
-    private var cursorCategorias: String? = null
-    private var cursorDirectos: String? = null
-    private var ultimaCategoriaAbiertaId: String? = null
+    /** Según la última lista recibida, sea cual sea; decide qué accesos se ven. */
+    val webDisponible: StateFlow<Boolean> = _webDisponible.asStateFlow()
+
+    private val _etiquetas = MutableStateFlow<List<EtiquetaCatalogo>?>(null)
+
+    /** `null` mientras se piden; vacía si no están disponibles. */
+    val etiquetas: StateFlow<List<EtiquetaCatalogo>?> = _etiquetas.asStateFlow()
+
+    private val _categoriaSeleccionada = MutableStateFlow<CategoriaCatalogo?>(null)
+    val categoriaSeleccionada: StateFlow<CategoriaCatalogo?> = _categoriaSeleccionada.asStateFlow()
+
+    private val _retornoFoco = MutableStateFlow<RetornoFoco?>(null)
+    val retornoFoco: StateFlow<RetornoFoco?> = _retornoFoco.asStateFlow()
+
+    private var retornoAlCerrar: RetornoFoco? = null
+    private var idsSeguidas: List<String> = emptyList()
+    private var trabajoEtiquetas: Job? = null
+
+    internal val categorias = CargadorLista(
+        alcance = viewModelScope,
+        estadoSesion = estadoSesion,
+        filtroInicial = _eleccionCategorias.value,
+        ahoraMs = ahoraMs,
+        clave = CategoriaCatalogo::id,
+        cumpleFiltro = ::cumpleFiltroCategorias,
+        alCargarPrimera = { disponibles, cargadas ->
+            anotarDisponibles(disponibles)
+            _categoriaSeleccionada.value = _categoriaSeleccionada.value?.let { completarCategoria(it, cargadas) }
+        },
+        pedir = ::pedirCategorias,
+    )
+
+    internal val canales = crearCargadorDirectos()
+    internal val canalesCategoria = crearCargadorDirectos()
 
     init {
         viewModelScope.launch {
-            estadoSesion.collect { sesion ->
-                manejarCambioSesion(sesion)
-            }
+            estadoSesion.collect(::manejarCambioSesion)
         }
     }
 
-    fun alEnfocarCategoria(categoria: Categoria) {
-        idCategoriaEnfocada = categoria.id
-    }
-
-    fun alEnfocarDirecto(directo: Directo) {
-        loginEnfocado = directo.login
-    }
+    fun alAbrirPantalla() = mostrarPestana()
 
     /** Al volver con una categoría abierta. */
     fun alAbrirCategoria() {
-        if (estadoSesion.value is EstadoSesion.Conectado) actualizarDirectosSiToca()
+        val categoria = _categoriaSeleccionada.value ?: return
+        canalesCategoria.mostrar(_eleccionCanales.value.aFiltro(categoria.id))
     }
 
-    fun alAbrirPantalla() {
-        val sesion = estadoSesion.value
-        if (sesion is EstadoSesion.Conectado) {
-            val yaCargado = userIdCargado == sesion.userId && _estado.value is EstadoExplorar.Listo
-            if (yaCargado) {
-                actualizarCategoriasSiToca()
-            } else if (trabajoCategorias?.isActive != true) {
-                solicitarPrimeraPaginaCategorias(userId = sesion.userId)
+    fun seleccionarPestana(pestana: PestanaExplorar) {
+        if (_pestana.value == pestana) return
+        _pestana.value = pestana
+        mostrarPestana()
+    }
+
+    internal fun abrirAcceso(acceso: AccesoExplorar, nombre: String) {
+        val grupo: GrupoCategorias? = acceso.grupo
+        when {
+            grupo != null -> {
+                _pestana.value = PestanaExplorar.CATEGORIAS
+                val etiqueta = EtiquetaCatalogo(id = grupo.idEtiqueta, nombre = nombre)
+                elegirCategorias(_eleccionCategorias.value.copy(etiquetas = listOf(etiqueta)))
+                mostrarPestana()
+            }
+
+            acceso == AccesoExplorar.ESPORTS -> {
+                _pestana.value = PestanaExplorar.CANALES
+                _eleccionCanales.value = _eleccionCanales.value.copy(etiqueta = ETIQUETA_ESPORTS)
+                mostrarPestana()
+            }
+
+            else -> {
+                val musica = CategoriaCatalogo(id = ID_CATEGORIA_MUSICA, nombre = nombre, caratulaUrl = null)
+                abrir(musica, RetornoFoco.AccesoMusica)
             }
         }
     }
 
-    fun reintentarCategorias() {
-        val sesion = estadoSesion.value
-        if (sesion is EstadoSesion.Conectado) {
-            solicitarPrimeraPaginaCategorias(userId = sesion.userId)
-        } else if (sesion is EstadoSesion.SinConexion) {
-            reintentarConexion()
+    // region Filtros
+
+    fun elegirCategorias(eleccion: EleccionCategorias) {
+        if (mismaEleccion(eleccion, _eleccionCategorias.value)) return
+        _eleccionCategorias.value = eleccion
+        categorias.recargar(eleccion)
+    }
+
+    /** Vale para la lista que se esté viendo: la pestaña o la categoría abierta. */
+    fun elegirCanales(eleccion: EleccionCanales) {
+        val anterior = _eleccionCanales.value
+        if (eleccion == anterior) return
+        _eleccionCanales.value = eleccion
+        if (eleccion.idioma != anterior.idioma) guardarIdioma(eleccion.idioma)
+        val categoria = _categoriaSeleccionada.value
+        if (categoria != null) {
+            canalesCategoria.recargar(eleccion.aFiltro(categoria.id))
         } else {
-            _estado.value = EstadoExplorar.SinSesion
+            canales.recargar(eleccion.aFiltro())
         }
     }
 
-    fun cargarMasCategorias() {
-        val actual = _estado.value as? EstadoExplorar.Listo ?: return
-        val cursorActual = cursorCategorias ?: return
-        if (actual.cargandoMas || trabajoCategorias?.isActive == true) return
-        if (estadoSesion.value !is EstadoSesion.Conectado) return
+    fun elegirOrdenCategorias(orden: OrdenCategorias) =
+        elegirCategorias(_eleccionCategorias.value.copy(orden = orden))
 
-        // Lo que pide la persona va antes que una actualización en silencio.
-        trabajoPaginacionCategorias?.cancel()
-        _estado.value = actual.copy(cargandoMas = true)
-        trabajoPaginacionCategorias = viewModelScope.launch {
-            val resultado = cargarCategorias(cursorActual)
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
-            val vigente = _estado.value as? EstadoExplorar.Listo ?: return@launch
+    fun elegirOrdenCanales(orden: OrdenDirectos) = elegirCanales(_eleccionCanales.value.copy(orden = orden))
 
-            when (resultado) {
-                is ResultadoExplorar.Ok -> {
-                    val pagina = resultado.datos
-                    val idsExistentes = vigente.categorias.mapTo(HashSet()) { it.id }
-                    val nuevas = pagina.categorias.filter { idsExistentes.add(it.id) }
-                    val siguienteCursor = pagina.cursorSiguiente
-                        ?.takeIf { it != cursorActual }
-                    cursorCategorias = siguienteCursor
-                    _estado.value = EstadoExplorar.Listo(
-                        categorias = vigente.categorias + nuevas,
-                        hayMasPaginas = siguienteCursor != null,
-                        cargandoMas = false,
-                    )
-                }
+    fun quitarFiltrosCategorias() = elegirCategorias(_eleccionCategorias.value.copy(etiquetas = emptyList()))
 
-                ResultadoExplorar.SinSesion -> {
-                    cursorCategorias = null
-                    _estado.value = EstadoExplorar.SinSesion
-                }
+    fun quitarFiltrosCanales() = elegirCanales(_eleccionCanales.value.copy(idioma = null, etiqueta = null))
 
-                ResultadoExplorar.SesionCaducada -> {
-                    cursorCategorias = null
-                    _estado.value = EstadoExplorar.SesionCaducada
-                }
+    /** Las etiquetas solo hacen falta al abrir su panel: así no retrasan las carátulas. */
+    fun pedirEtiquetas() {
+        if (!_etiquetas.value.isNullOrEmpty() || trabajoEtiquetas?.isActive == true) return
+        _etiquetas.value = null
+        trabajoEtiquetas = viewModelScope.launch { _etiquetas.value = cargarEtiquetas() }
+    }
 
-                is ResultadoExplorar.Error -> {
-                    _estado.value = vigente.copy(cargandoMas = false)
-                }
-            }
+    /** Categorías de los canales que sigues, de más a menos canales. */
+    fun actualizarCategoriasSeguidas(ids: List<String>) {
+        val faltaban = idsSeguidas.isEmpty() && ids.isNotEmpty()
+        idsSeguidas = ids
+        // Si llegan tarde, la lista ya ordenada sin ellas se corrige sin quitar el foco de su sitio.
+        if (faltaban && _eleccionCategorias.value.orden == OrdenCategorias.RECOMENDADO) {
+            categorias.actualizar(soloSiEsVieja = false)
         }
     }
 
-    fun abrirCategoria(categoria: Categoria) {
-        ultimaCategoriaAbiertaId = categoria.id
-        _idCategoriaParaRestaurarFoco.value = null
-        _categoriaSeleccionada.value = categoria
-        val sesion = estadoSesion.value
-        if (sesion is EstadoSesion.Conectado) {
-            solicitarPrimeraPaginaDirectos(categoria.id)
-        } else {
-            trabajoCategoriaDirectos?.cancel()
-            trabajoPaginacionDirectos?.cancel()
-            cursorDirectos = null
-            _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
-        }
+    // endregion
+
+    // region Categoría abierta
+
+    fun abrirCategoria(categoria: CategoriaCatalogo) = abrir(categoria, RetornoFoco.Tarjeta(categoria.id))
+
+    /** Desde Buscar o Inicio, que solo conocen su nombre y su carátula. */
+    fun abrirCategoria(categoria: Categoria) = abrirCategoria(categoria.aCatalogo())
+
+    private fun abrir(categoria: CategoriaCatalogo, retorno: RetornoFoco) {
+        retornoAlCerrar = retorno
+        _retornoFoco.value = null
+        val cargadas = (categorias.estado.value as? EstadoLista.Listo)?.elementos.orEmpty()
+        _categoriaSeleccionada.value = completarCategoria(categoria, cargadas)
+        canalesCategoria.claveEnfocada = null
+        canalesCategoria.recargar(_eleccionCanales.value.aFiltro(categoria.id))
     }
 
     fun cerrarCategoria() {
-        trabajoCategoriaDirectos?.cancel()
-        trabajoPaginacionDirectos?.cancel()
-        cursorDirectos = null
-        _idCategoriaParaRestaurarFoco.value = ultimaCategoriaAbiertaId
+        canalesCategoria.cancelar()
+        _retornoFoco.value = retornoAlCerrar
         _categoriaSeleccionada.value = null
+        // Los filtros de canales son los mismos: si cambiaron dentro, la pestaña se pone al día.
+        mostrarPestana()
     }
 
-    fun consumirRestauracionFoco() {
-        _idCategoriaParaRestaurarFoco.value = null
+    fun consumirRetornoFoco() {
+        _retornoFoco.value = null
     }
 
     fun limpiarSeleccionAlCambiarDestino() {
-        trabajoCategoriaDirectos?.cancel()
-        trabajoPaginacionDirectos?.cancel()
-        cursorDirectos = null
-        ultimaCategoriaAbiertaId = null
-        _idCategoriaParaRestaurarFoco.value = null
+        canalesCategoria.cancelar()
+        retornoAlCerrar = null
+        _retornoFoco.value = null
         _categoriaSeleccionada.value = null
     }
 
-    fun reintentarCategoria() {
-        val categoria = _categoriaSeleccionada.value ?: return
-        val sesion = estadoSesion.value
-        if (sesion is EstadoSesion.Conectado) {
-            solicitarPrimeraPaginaDirectos(categoria.id)
-        } else if (sesion is EstadoSesion.SinConexion) {
+    // endregion
+
+    fun reintentar() {
+        if (estadoSesion.value is EstadoSesion.SinConexion) {
             reintentarConexion()
-        } else {
-            _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
+            return
+        }
+        when {
+            _categoriaSeleccionada.value != null -> canalesCategoria.reintentar()
+            _pestana.value == PestanaExplorar.CANALES -> canales.reintentar()
+            else -> categorias.reintentar()
         }
     }
 
-    fun cargarMasDirectosCategoria() {
-        val categoria = _categoriaSeleccionada.value ?: return
-        val actual = _estadoCategoria.value as? EstadoCategoriaDirectos.Listo ?: return
-        val cursorActual = cursorDirectos ?: return
-        if (actual.cargandoMas || trabajoCategoriaDirectos?.isActive == true) return
-        if (estadoSesion.value !is EstadoSesion.Conectado) return
-
-        trabajoPaginacionDirectos?.cancel()
-        _estadoCategoria.value = actual.copy(cargandoMas = true)
-        trabajoPaginacionDirectos = viewModelScope.launch {
-            val resultado = cargarDirectosCategoria(categoria.id, cursorActual)
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
-            if (_categoriaSeleccionada.value?.id != categoria.id) return@launch
-            val vigente = _estadoCategoria.value as? EstadoCategoriaDirectos.Listo ?: return@launch
-
-            when (resultado) {
-                is ResultadoExplorar.Ok -> {
-                    val pagina = resultado.datos
-                    val loginsExistentes = vigente.directos.mapTo(HashSet()) { it.login.lowercase() }
-                    val nuevos = pagina.directos.filter { loginsExistentes.add(it.login.lowercase()) }
-                    val siguienteCursor = pagina.cursorSiguiente
-                        ?.takeIf { it != cursorActual }
-                    cursorDirectos = siguienteCursor
-                    _estadoCategoria.value = EstadoCategoriaDirectos.Listo(
-                        directos = vigente.directos + nuevos,
-                        hayMasPaginas = siguienteCursor != null,
-                        cargandoMas = false,
-                    )
-                }
-
-                ResultadoExplorar.SinSesion -> {
-                    cursorDirectos = null
-                    _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
-                }
-
-                ResultadoExplorar.SesionCaducada -> {
-                    cursorDirectos = null
-                    _estadoCategoria.value = EstadoCategoriaDirectos.SesionCaducada
-                }
-
-                is ResultadoExplorar.Error -> {
-                    _estadoCategoria.value = vigente.copy(cargandoMas = false)
-                }
-            }
+    private fun mostrarPestana() {
+        when (_pestana.value) {
+            PestanaExplorar.CATEGORIAS -> categorias.mostrar(_eleccionCategorias.value)
+            PestanaExplorar.CANALES -> canales.mostrar(_eleccionCanales.value.aFiltro())
         }
     }
 
     private fun manejarCambioSesion(sesion: EstadoSesion) {
-        when (sesion) {
-            EstadoSesion.Restaurando -> {
-                if (_estado.value !is EstadoExplorar.Listo) {
-                    _estado.value = EstadoExplorar.Cargando
-                }
-                if (_categoriaSeleccionada.value != null &&
-                    _estadoCategoria.value !is EstadoCategoriaDirectos.Listo
-                ) {
-                    _estadoCategoria.value = EstadoCategoriaDirectos.Cargando
-                }
-            }
-
-            is EstadoSesion.Conectado -> {
-                val cambioCuenta = userIdCargado != sesion.userId
-                val necesitaCargar = cambioCuenta || _estado.value !is EstadoExplorar.Listo
-                // Si ya hay lista, puede que al volver no hubiera red todavía: se mira ahora.
-                if (necesitaCargar) {
-                    solicitarPrimeraPaginaCategorias(userId = sesion.userId)
-                } else {
-                    actualizarCategoriasSiToca()
-                }
-                val categoriaActiva = _categoriaSeleccionada.value ?: return
-                if (cambioCuenta || _estadoCategoria.value !is EstadoCategoriaDirectos.Listo) {
-                    solicitarPrimeraPaginaDirectos(categoriaActiva.id)
-                } else {
-                    actualizarDirectosSiToca()
-                }
-            }
-
-            EstadoSesion.SinConexion -> manejarSinConexion()
-
-            is EstadoSesion.SinSesion,
-            is EstadoSesion.EsperandoAprobacion,
-            EstadoSesion.PidiendoCodigo,
-            is EstadoSesion.Error,
-            -> {
-                trabajoCategorias?.cancel()
-                trabajoPaginacionCategorias?.cancel()
-                trabajoCategoriaDirectos?.cancel()
-                trabajoPaginacionDirectos?.cancel()
-                userIdCargado = null
-                cursorCategorias = null
-                cursorDirectos = null
-                _estado.value = EstadoExplorar.SinSesion
-                if (_categoriaSeleccionada.value != null) {
-                    _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
-                }
-            }
+        if (sesion !is EstadoSesion.Conectado) {
+            categorias.alPerderSesion(sesion)
+            canales.alPerderSesion(sesion)
+            canalesCategoria.alPerderSesion(sesion)
+            return
         }
+        // Si ya hay lista, puede que al volver no hubiera red todavía: se mira ahora si es vieja.
+        categorias.mostrar(_eleccionCategorias.value)
+        if (_pestana.value == PestanaExplorar.CANALES) mostrarPestana()
+        alAbrirCategoria()
     }
 
-    // Sin red no se borra lo que ya hay en pantalla; solo se cierran las cargas a medias.
-    private fun manejarSinConexion() {
-        trabajoPaginacionCategorias?.cancel()
-        trabajoPaginacionDirectos?.cancel()
-        val categorias = _estado.value
-        if (categorias is EstadoExplorar.Listo) {
-            if (categorias.cargandoMas) _estado.value = categorias.copy(cargandoMas = false)
-        } else {
-            trabajoCategorias?.cancel()
-            userIdCargado = null
-            cursorCategorias = null
-            _estado.value = EstadoExplorar.Error(GestorSesion.MENSAJE_SIN_CONEXION)
-        }
-        if (_categoriaSeleccionada.value == null) return
-        val directos = _estadoCategoria.value
-        if (directos is EstadoCategoriaDirectos.Listo) {
-            if (directos.cargandoMas) _estadoCategoria.value = directos.copy(cargandoMas = false)
-        } else {
-            trabajoCategoriaDirectos?.cancel()
-            cursorDirectos = null
-            _estadoCategoria.value = EstadoCategoriaDirectos.Error(GestorSesion.MENSAJE_SIN_CONEXION)
-        }
+    private suspend fun pedirCategorias(
+        eleccion: EleccionCategorias,
+        cursor: CursorCatalogo?,
+    ): ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>> {
+        val resultado = cargarCategorias(FiltroCategorias(eleccion.etiquetas.map { it.id }), cursor)
+        // Solo la primera página: subir lo que llega después movería las tarjetas bajo el foco.
+        val ordenar = cursor == null && eleccion.orden == OrdenCategorias.RECOMENDADO
+        if (!ordenar || resultado !is ResultadoExplorar.Ok) return resultado
+        val pagina = resultado.datos
+        return ResultadoExplorar.Ok(pagina.copy(elementos = ordenarRecomendadas(pagina.elementos, idsSeguidas)))
     }
 
-    private fun solicitarPrimeraPaginaCategorias(userId: String) {
-        trabajoCategorias?.cancel()
-        trabajoPaginacionCategorias?.cancel()
-        cursorCategorias = null
-        _estado.value = EstadoExplorar.Cargando
-        trabajoCategorias = viewModelScope.launch {
-            val resultado = cargarCategorias(null)
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
+    private fun crearCargadorDirectos() = CargadorLista(
+        alcance = viewModelScope,
+        estadoSesion = estadoSesion,
+        filtroInicial = _eleccionCanales.value.aFiltro(),
+        ahoraMs = ahoraMs,
+        clave = { directo: Directo -> directo.login.lowercase() },
+        cumpleFiltro = ::cumpleFiltroCanales,
+        alCargarPrimera = { disponibles, _ -> anotarDisponibles(disponibles) },
+        pedir = { filtro, cursor -> cargarDirectos(filtro, cursor) },
+    )
 
-            when (resultado) {
-                is ResultadoExplorar.Ok -> {
-                    userIdCargado = userId
-                    cargaCategoriasMs = ahoraMs()
-                    val pagina = resultado.datos
-                    val categoriasUnicas = pagina.categorias.distinctBy { it.id }
-                    cursorCategorias = pagina.cursorSiguiente
-                    _estado.value = EstadoExplorar.Listo(
-                        categorias = categoriasUnicas,
-                        hayMasPaginas = pagina.cursorSiguiente != null,
-                        cargandoMas = false,
-                    )
-                }
-
-                ResultadoExplorar.SinSesion -> _estado.value = EstadoExplorar.SinSesion
-                ResultadoExplorar.SesionCaducada -> _estado.value = EstadoExplorar.SesionCaducada
-                is ResultadoExplorar.Error -> _estado.value = EstadoExplorar.Error(resultado.mensaje)
-            }
-        }
-    }
-
-    private fun actualizarCategoriasSiToca() {
-        val actual = _estado.value as? EstadoExplorar.Listo ?: return
-        if (ahoraMs() - cargaCategoriasMs < ANTIGUEDAD_MAXIMA_MS) return
-        if (trabajoCategorias?.isActive == true || trabajoPaginacionCategorias?.isActive == true) return
-        trabajoPaginacionCategorias = viewModelScope.launch {
-            val recarga = recargarPaginas(actual.categorias.size, Categoria::id) { cursor ->
-                val resultado = cargarCategorias(cursor)
-                if (resultado is ResultadoExplorar.Ok) {
-                    PaginaRecargada(resultado.datos.categorias, resultado.datos.cursorSiguiente)
-                } else {
-                    null
-                }
-            } ?: return@launch
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
-            cargaCategoriasMs = ahoraMs()
-            cursorCategorias = recarga.cursorSiguiente
-            _estado.value = EstadoExplorar.Listo(
-                categorias = conservarEnfocado(
-                    anteriores = actual.categorias,
-                    nuevos = recarga.elementos,
-                    claveEnfocada = idCategoriaEnfocada,
-                    clave = Categoria::id,
-                ),
-                hayMasPaginas = recarga.cursorSiguiente != null,
-            )
-        }
-    }
-
-    private fun actualizarDirectosSiToca() {
-        val categoria = _categoriaSeleccionada.value ?: return
-        val actual = _estadoCategoria.value as? EstadoCategoriaDirectos.Listo ?: return
-        if (ahoraMs() - cargaDirectosMs < ANTIGUEDAD_MAXIMA_MS) return
-        if (trabajoCategoriaDirectos?.isActive == true || trabajoPaginacionDirectos?.isActive == true) return
-        trabajoPaginacionDirectos = viewModelScope.launch {
-            val recarga = recargarPaginas(actual.directos.size, ::claveDirecto) { cursor ->
-                val resultado = cargarDirectosCategoria(categoria.id, cursor)
-                if (resultado is ResultadoExplorar.Ok) {
-                    PaginaRecargada(resultado.datos.directos, resultado.datos.cursorSiguiente)
-                } else {
-                    null
-                }
-            } ?: return@launch
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
-            cargaDirectosMs = ahoraMs()
-            cursorDirectos = recarga.cursorSiguiente
-            _estadoCategoria.value = EstadoCategoriaDirectos.Listo(
-                directos = conservarEnfocado(
-                    anteriores = actual.directos,
-                    nuevos = recarga.elementos,
-                    claveEnfocada = loginEnfocado?.lowercase(),
-                    clave = ::claveDirecto,
-                ),
-                hayMasPaginas = recarga.cursorSiguiente != null,
-            )
-        }
-    }
-
-    private fun claveDirecto(directo: Directo): String = directo.login.lowercase()
-
-    private fun solicitarPrimeraPaginaDirectos(idCategoria: String) {
-        trabajoCategoriaDirectos?.cancel()
-        trabajoPaginacionDirectos?.cancel()
-        cursorDirectos = null
-        _estadoCategoria.value = EstadoCategoriaDirectos.Cargando
-        trabajoCategoriaDirectos = viewModelScope.launch {
-            val resultado = cargarDirectosCategoria(idCategoria, null)
-            if (estadoSesion.value !is EstadoSesion.Conectado) return@launch
-            if (_categoriaSeleccionada.value?.id != idCategoria) return@launch
-
-            when (resultado) {
-                is ResultadoExplorar.Ok -> {
-                    val pagina = resultado.datos
-                    cargaDirectosMs = ahoraMs()
-                    val directosUnicos = pagina.directos.distinctBy { it.login.lowercase() }
-                    cursorDirectos = pagina.cursorSiguiente
-                    _estadoCategoria.value = EstadoCategoriaDirectos.Listo(
-                        directos = directosUnicos,
-                        hayMasPaginas = pagina.cursorSiguiente != null,
-                        cargandoMas = false,
-                    )
-                }
-
-                ResultadoExplorar.SinSesion -> {
-                    _estadoCategoria.value = EstadoCategoriaDirectos.SinSesion
-                }
-
-                ResultadoExplorar.SesionCaducada -> {
-                    _estadoCategoria.value = EstadoCategoriaDirectos.SesionCaducada
-                }
-
-                is ResultadoExplorar.Error -> {
-                    _estadoCategoria.value = EstadoCategoriaDirectos.Error(resultado.mensaje)
-                }
-            }
-        }
+    private fun anotarDisponibles(disponibles: FiltrosDisponibles) {
+        _webDisponible.value = disponibles == FiltrosDisponibles.TODOS
     }
 
     companion object {
-        /** Al volver a Explorar con una lista más vieja que esto, se actualiza en silencio. */
-        const val ANTIGUEDAD_MAXIMA_MS: Long = 15L * 60L * 1_000L
-
         fun factory(
             gestorSesion: GestorSesion,
-            repositorio: RepositorioExplorar,
+            repositorio: RepositorioCatalogo,
+            preferenciaIdioma: PreferenciaIdiomaDirectos,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 if (modelClass.isAssignableFrom(ExplorarViewModel::class.java)) {
-                    return ExplorarViewModel(
-                        gestorSesion = gestorSesion,
-                        repositorio = repositorio,
-                    ) as T
+                    return ExplorarViewModel(gestorSesion, repositorio, preferenciaIdioma) as T
                 }
                 throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
             }

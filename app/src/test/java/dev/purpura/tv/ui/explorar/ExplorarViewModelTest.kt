@@ -2,10 +2,11 @@ package dev.purpura.tv.ui.explorar
 
 import dev.purpura.tv.datos.auth.EstadoSesion
 import dev.purpura.tv.datos.auth.GestorSesion
+import dev.purpura.tv.datos.catalogo.CategoriaCatalogo
+import dev.purpura.tv.datos.catalogo.CursorCatalogo
+import dev.purpura.tv.datos.catalogo.FiltrosDisponibles
+import dev.purpura.tv.datos.catalogo.PaginaCatalogo
 import dev.purpura.tv.datos.explorar.ResultadoExplorar
-import dev.purpura.tv.datos.helix.Categoria
-import dev.purpura.tv.datos.helix.PaginaCategorias
-import dev.purpura.tv.datos.helix.PaginaDirectos
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -50,59 +51,60 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = estadoSesion,
-            cargarCategorias = { cursor ->
+            cargarCategorias = { _, punto ->
+                val cursor = punto?.cursorHelix
                 cursoresSolicitados.add(cursor)
                 if (cursor == null) {
                     ResultadoExplorar.Ok(
-                        PaginaCategorias(
-                            categorias = listOf(
+                        paginaCategorias(
+                            listOf(
                                 categoria("1", "Just Chatting"),
                                 categoria("2", "League of Legends"),
                             ),
-                            cursorSiguiente = "cursor-pagina-2",
+                            "cursor-pagina-2",
                         ),
                     )
                 } else {
                     ResultadoExplorar.Ok(
-                        PaginaCategorias(
-                            categorias = listOf(
+                        paginaCategorias(
+                            listOf(
                                 categoria("2", "League of Legends"),
                                 categoria("3", "VALORANT"),
                                 categoria("4", "Minecraft"),
                             ),
-                            cursorSiguiente = null,
+                            null,
                         ),
                     )
                 }
             },
-            cargarDirectosCategoria = { _, _ ->
-                ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+            cargarDirectos = { _, _ ->
+                ResultadoExplorar.Ok(paginaDirectos(emptyList(), null))
             },
         )
 
         runCurrent()
-        val inicial = viewModel.estado.value as EstadoExplorar.Listo
-        assertEquals(listOf("1", "2"), inicial.categorias.map { it.id })
+        val inicial = viewModel.categorias.estado.value as EstadoLista.Listo
+        assertEquals(listOf("1", "2"), inicial.elementos.map { it.id })
         assertTrue(inicial.hayMasPaginas)
 
-        val emisiones = mutableListOf<EstadoExplorar>()
+        val emisiones = mutableListOf<EstadoLista<CategoriaCatalogo>>()
         val colector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.estado.collect { emisiones.add(it) }
+            viewModel.categorias.estado.collect { emisiones.add(it) }
         }
         emisiones.clear()
 
-        viewModel.cargarMasCategorias()
+        viewModel.categorias.cargarMas()
         runCurrent()
 
-        val finalEstado = viewModel.estado.value as EstadoExplorar.Listo
+        val finalEstado = viewModel.categorias.estado.value as EstadoLista.Listo
         assertEquals(listOf(null, "cursor-pagina-2"), cursoresSolicitados)
-        assertEquals(listOf("1", "2", "3", "4"), finalEstado.categorias.map { it.id })
+        assertEquals(listOf("1", "2", "3", "4"), finalEstado.elementos.map { it.id })
         assertFalse(finalEstado.hayMasPaginas)
         assertFalse(finalEstado.cargandoMas)
-        assertFalse(emisiones.any { it is EstadoExplorar.Cargando })
+        assertFalse(emisiones.any { it is EstadoLista.Cargando })
 
         // No vuelve a pedir si ya no hay más cursor
-        viewModel.cargarMasCategorias()
+        viewModel.categorias.cargarMas()
         runCurrent()
         assertEquals(2, cursoresSolicitados.size)
 
@@ -117,29 +119,30 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = estadoSesion,
-            cargarCategorias = { cursor ->
+            cargarCategorias = { _, punto ->
+                val cursor = punto?.cursorHelix
                 if (cursor == null) {
                     ResultadoExplorar.Ok(
-                        PaginaCategorias(
-                            categorias = listOf(categoria("1", "Just Chatting")),
-                            cursorSiguiente = "cursor-2",
+                        paginaCategorias(
+                            listOf(categoria("1", "Just Chatting")),
+                            "cursor-2",
                         ),
                     )
                 } else {
                     ResultadoExplorar.Error("Error temporal")
                 }
             },
-            cargarDirectosCategoria = { _, _ ->
-                ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+            cargarDirectos = { _, _ ->
+                ResultadoExplorar.Ok(paginaDirectos(emptyList(), null))
             },
         )
 
         runCurrent()
-        viewModel.cargarMasCategorias()
+        viewModel.categorias.cargarMas()
         runCurrent()
 
-        val estado = viewModel.estado.value as EstadoExplorar.Listo
-        assertEquals(listOf("1"), estado.categorias.map { it.id })
+        val estado = viewModel.categorias.estado.value as EstadoLista.Listo
+        assertEquals(listOf("1"), estado.elementos.map { it.id })
         assertFalse(estado.cargandoMas)
         assertTrue(estado.hayMasPaginas)
     }
@@ -153,15 +156,15 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = estadoSesion,
-            cargarCategorias = {
-                ResultadoExplorar.Ok(PaginaCategorias(listOf(categoriaElegida), null))
+            cargarCategorias = { _, _ ->
+                ResultadoExplorar.Ok(paginaCategorias(listOf(categoriaElegida), null))
             },
-            cargarDirectosCategoria = { idCategoria, _ ->
-                assertEquals("509658", idCategoria)
+            cargarDirectos = { filtro, _ ->
+                assertEquals("509658", filtro.idCategoria)
                 ResultadoExplorar.Ok(
-                    PaginaDirectos(
-                        directos = listOf(directo("ibai", 40_000)),
-                        cursorSiguiente = null,
+                    paginaDirectos(
+                        listOf(directo("ibai", 40_000)),
+                        null,
                     ),
                 )
             },
@@ -172,15 +175,15 @@ class ExplorarViewModelTest {
         runCurrent()
 
         assertEquals(categoriaElegida, viewModel.categoriaSeleccionada.value)
-        val estadoCategoria = viewModel.estadoCategoria.value as EstadoCategoriaDirectos.Listo
-        assertEquals(listOf("ibai"), estadoCategoria.directos.map { it.login })
+        val estadoCategoria = viewModel.canalesCategoria.estado.value as EstadoLista.Listo
+        assertEquals(listOf("ibai"), estadoCategoria.elementos.map { it.login })
 
         viewModel.cerrarCategoria()
         assertNull(viewModel.categoriaSeleccionada.value)
-        assertEquals("509658", viewModel.idCategoriaParaRestaurarFoco.value)
+        assertEquals(RetornoFoco.Tarjeta("509658"), viewModel.retornoFoco.value)
 
-        viewModel.consumirRestauracionFoco()
-        assertNull(viewModel.idCategoriaParaRestaurarFoco.value)
+        viewModel.consumirRetornoFoco()
+        assertNull(viewModel.retornoFoco.value)
     }
 
     @Test
@@ -193,11 +196,11 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = estadoSesion,
-            cargarCategorias = {
-                ResultadoExplorar.Ok(PaginaCategorias(listOf(primera, segunda), null))
+            cargarCategorias = { _, _ ->
+                ResultadoExplorar.Ok(paginaCategorias(listOf(primera, segunda), null))
             },
-            cargarDirectosCategoria = { _, _ ->
-                ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+            cargarDirectos = { _, _ ->
+                ResultadoExplorar.Ok(paginaDirectos(emptyList(), null))
             },
         )
 
@@ -205,11 +208,11 @@ class ExplorarViewModelTest {
         viewModel.abrirCategoria(segunda)
         runCurrent()
 
-        var idAlCerrarSeleccion: String? = null
+        var idAlCerrarSeleccion: RetornoFoco? = null
         val colector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.categoriaSeleccionada.collect { seleccionada ->
                 if (seleccionada == null) {
-                    idAlCerrarSeleccion = viewModel.idCategoriaParaRestaurarFoco.value
+                    idAlCerrarSeleccion = viewModel.retornoFoco.value
                 }
             }
         }
@@ -217,16 +220,16 @@ class ExplorarViewModelTest {
         viewModel.cerrarCategoria()
 
         assertNull(viewModel.categoriaSeleccionada.value)
-        assertEquals("2", viewModel.idCategoriaParaRestaurarFoco.value)
-        assertEquals("2", idAlCerrarSeleccion)
+        assertEquals(RetornoFoco.Tarjeta("2"), viewModel.retornoFoco.value)
+        assertEquals(RetornoFoco.Tarjeta("2"), idAlCerrarSeleccion)
 
         viewModel.limpiarSeleccionAlCambiarDestino()
-        assertNull(viewModel.idCategoriaParaRestaurarFoco.value)
+        assertNull(viewModel.retornoFoco.value)
         assertNull(viewModel.categoriaSeleccionada.value)
 
         // Tras cambiar de destino, un cierre posterior no recupera la categoría anterior
         viewModel.cerrarCategoria()
-        assertNull(viewModel.idCategoriaParaRestaurarFoco.value)
+        assertNull(viewModel.retornoFoco.value)
 
         colector.cancel()
     }
@@ -238,27 +241,36 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = estadoSesion,
-            cargarCategorias = {
+            cargarCategorias = { _, _ ->
                 llamadas++
-                ResultadoExplorar.Ok(PaginaCategorias(emptyList(), null))
+                ResultadoExplorar.Ok(paginaCategorias(emptyList(), null))
             },
-            cargarDirectosCategoria = { _, _ ->
+            cargarDirectos = { _, _ ->
                 llamadas++
-                ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+                ResultadoExplorar.Ok(paginaDirectos(emptyList(), null))
             },
         )
 
         runCurrent()
 
-        assertEquals(EstadoExplorar.SinSesion, viewModel.estado.value)
+        assertEquals(EstadoLista.SinSesion, viewModel.categorias.estado.value)
         assertEquals(0, llamadas)
     }
 
-    private fun categoria(id: String, nombre: String) = Categoria(
+    private fun categoria(id: String, nombre: String) = CategoriaCatalogo(
         id = id,
         nombre = nombre,
         caratulaUrl = "https://img.example/$id.jpg",
     )
+
+    private fun punto(cursor: String?) =
+        cursor?.let { CursorCatalogo(it, emptySet(), FiltrosDisponibles.TODOS) }
+
+    private fun paginaCategorias(categorias: List<CategoriaCatalogo>, siguiente: String?) =
+        PaginaCatalogo(categorias, punto(siguiente), FiltrosDisponibles.TODOS)
+
+    private fun paginaDirectos(directos: List<Directo>, siguiente: String?) =
+        PaginaCatalogo(directos, punto(siguiente), FiltrosDisponibles.TODOS)
 
     private fun directo(login: String, espectadores: Int) = Directo(
         login = login,
@@ -275,22 +287,22 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = sesion,
-            cargarCategorias = {
-                ResultadoExplorar.Ok(PaginaCategorias(listOf(categoria("1", "Just Chatting")), null))
+            cargarCategorias = { _, _ ->
+                ResultadoExplorar.Ok(paginaCategorias(listOf(categoria("1", "Just Chatting")), null))
             },
-            cargarDirectosCategoria = { _, _ -> ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null)) },
+            cargarDirectos = { _, _ -> ResultadoExplorar.Ok(paginaDirectos(emptyList(), null)) },
             reintentarConexion = { reintentos++ },
         )
         runCurrent()
 
-        assertEquals(EstadoExplorar.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.estado.value)
+        assertEquals(EstadoLista.Error(GestorSesion.MENSAJE_SIN_CONEXION), viewModel.categorias.estado.value)
 
-        viewModel.reintentarCategorias()
+        viewModel.reintentar()
         assertEquals(1, reintentos)
 
         sesion.value = EstadoSesion.Conectado(login = "usuario", userId = "100")
         runCurrent()
-        assertTrue(viewModel.estado.value is EstadoExplorar.Listo)
+        assertTrue(viewModel.categorias.estado.value is EstadoLista.Listo)
     }
 
     @Test
@@ -299,54 +311,55 @@ class ExplorarViewModelTest {
         val viewModel = ExplorarViewModel(
             ahoraMs = { 0L },
             estadoSesion = sesion,
-            cargarCategorias = {
-                ResultadoExplorar.Ok(PaginaCategorias(listOf(categoria("1", "Just Chatting")), null))
+            cargarCategorias = { _, _ ->
+                ResultadoExplorar.Ok(paginaCategorias(listOf(categoria("1", "Just Chatting")), null))
             },
-            cargarDirectosCategoria = { _, _ -> ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null)) },
+            cargarDirectos = { _, _ -> ResultadoExplorar.Ok(paginaDirectos(emptyList(), null)) },
         )
         runCurrent()
-        val antes = viewModel.estado.value
+        val antes = viewModel.categorias.estado.value
 
         sesion.value = EstadoSesion.SinConexion
         runCurrent()
 
-        assertEquals(antes, viewModel.estado.value)
-        assertTrue(antes is EstadoExplorar.Listo)
+        assertEquals(antes, viewModel.categorias.estado.value)
+        assertTrue(antes is EstadoLista.Listo)
     }
 
     /** Explorar con reloj y respuestas que cada prueba cambia a mano. */
-    private inner class Escenario(paginas: Map<String?, PaginaCategorias>) {
+    private inner class Escenario(paginas: Map<String?, PaginaCatalogo<CategoriaCatalogo>>) {
         val minuto = 60_000L
         var ahora = 0L
-        var respuesta: suspend (String?) -> ResultadoExplorar<PaginaCategorias> =
+        var respuesta: suspend (String?) -> ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>> =
             { ResultadoExplorar.Ok(paginas.getValue(it)) }
-        var directos: ResultadoExplorar<PaginaDirectos> = ResultadoExplorar.Ok(PaginaDirectos(emptyList(), null))
+        var directos: ResultadoExplorar<PaginaCatalogo<Directo>> = ResultadoExplorar.Ok(paginaDirectos(emptyList(), null))
         val pedidas = mutableListOf<String?>()
         val sesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100"))
         val viewModel = ExplorarViewModel(
             ahoraMs = { ahora },
             estadoSesion = sesion,
-            cargarCategorias = { cursor ->
+            cargarCategorias = { _, punto ->
+                val cursor = punto?.cursorHelix
                 pedidas.add(cursor)
                 respuesta(cursor)
             },
-            cargarDirectosCategoria = { _, _ -> directos },
+            cargarDirectos = { _, _ -> directos },
         )
 
-        fun ids() = (viewModel.estado.value as EstadoExplorar.Listo).categorias.map { it.id }
+        fun ids() = (viewModel.categorias.estado.value as EstadoLista.Listo).elementos.map { it.id }
     }
 
     private fun pagina(vararg ids: String, siguiente: String? = null) =
-        PaginaCategorias(ids.map { categoria(it, "Categoría $it") }, siguiente)
+        paginaCategorias(ids.map { categoria(it, "Categoría $it") }, siguiente)
 
     @Test
     fun alVolverSoloActualizaSiPasaron15MinutosYSinPasarPorCargando() = runTest(testDispatcher) {
         val escenario = Escenario(mapOf(null to pagina("1", "2", "3")))
         val viewModel = escenario.viewModel
         runCurrent()
-        val emisiones = mutableListOf<EstadoExplorar>()
+        val emisiones = mutableListOf<EstadoLista<CategoriaCatalogo>>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.estado.collect { emisiones.add(it) }
+            viewModel.categorias.estado.collect { emisiones.add(it) }
         }
         escenario.respuesta = { ResultadoExplorar.Ok(pagina("3", "4", "1")) }
 
@@ -359,7 +372,7 @@ class ExplorarViewModelTest {
         viewModel.alAbrirPantalla()
         runCurrent()
         assertEquals(listOf("3", "4", "1"), escenario.ids())
-        assertFalse(emisiones.any { it is EstadoExplorar.Cargando })
+        assertFalse(emisiones.any { it is EstadoLista.Cargando })
 
         // La antigüedad se cuenta desde la última actualización.
         escenario.ahora = 25 * escenario.minuto
@@ -394,9 +407,9 @@ class ExplorarViewModelTest {
         )
         val viewModel = escenario.viewModel
         runCurrent()
-        viewModel.cargarMasCategorias()
+        viewModel.categorias.cargarMas()
         runCurrent()
-        viewModel.alEnfocarCategoria(categoria("3", "Categoría 3"))
+        viewModel.categorias.claveEnfocada = "3"
         val nuevas = mapOf(null to pagina("3", "5", siguiente = "b"), "b" to pagina("1", "2", siguiente = "d"))
         escenario.respuesta = { ResultadoExplorar.Ok(nuevas.getValue(it)) }
         escenario.pedidas.clear()
@@ -408,7 +421,7 @@ class ExplorarViewModelTest {
         assertEquals(listOf(null, "b"), escenario.pedidas)
         assertEquals(listOf("5", "1", "3", "2"), escenario.ids())
         escenario.respuesta = { ResultadoExplorar.Ok(pagina("6")) }
-        viewModel.cargarMasCategorias()
+        viewModel.categorias.cargarMas()
         runCurrent()
         assertEquals("d", escenario.pedidas.last())
     }
@@ -418,14 +431,14 @@ class ExplorarViewModelTest {
         val escenario = Escenario(mapOf(null to pagina("1", "2", siguiente = "b"), "b" to pagina("3")))
         runCurrent()
         val deSiempre = escenario.respuesta
-        val nuncaLlega = CompletableDeferred<ResultadoExplorar<PaginaCategorias>>()
+        val nuncaLlega = CompletableDeferred<ResultadoExplorar<PaginaCatalogo<CategoriaCatalogo>>>()
         escenario.respuesta = { nuncaLlega.await() }
         escenario.ahora = 20 * escenario.minuto
         escenario.viewModel.alAbrirPantalla()
         runCurrent()
 
         escenario.respuesta = deSiempre
-        escenario.viewModel.cargarMasCategorias()
+        escenario.viewModel.categorias.cargarMas()
         runCurrent()
         nuncaLlega.complete(ResultadoExplorar.Ok(pagina("9")))
         runCurrent()
@@ -455,14 +468,14 @@ class ExplorarViewModelTest {
     fun laCategoriaAbiertaTambienSeActualizaYConservaElDirectoEnfocado() = runTest(testDispatcher) {
         val escenario = Escenario(mapOf(null to pagina("1")))
         val viewModel = escenario.viewModel
-        fun logins() = (viewModel.estadoCategoria.value as EstadoCategoriaDirectos.Listo).directos.map { it.login }
+        fun logins() = (viewModel.canalesCategoria.estado.value as EstadoLista.Listo).elementos.map { it.login }
         fun directos(vararg logins: String) =
-            ResultadoExplorar.Ok(PaginaDirectos(logins.map { directo(it, 10) }, null))
+            ResultadoExplorar.Ok(paginaDirectos(logins.map { directo(it, 10) }, null))
         runCurrent()
         escenario.directos = directos("a", "b", "c")
         viewModel.abrirCategoria(categoria("1", "Categoría 1"))
         runCurrent()
-        viewModel.alEnfocarDirecto(directo("b", 10))
+        viewModel.canalesCategoria.claveEnfocada = "b"
         escenario.directos = directos("c", "d", "e")
 
         escenario.ahora = 5 * escenario.minuto

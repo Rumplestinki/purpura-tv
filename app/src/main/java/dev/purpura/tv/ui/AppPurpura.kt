@@ -343,6 +343,7 @@ fun AppPurpura(
                         Destino.Ajustes -> SeccionAjustes(accesos)
                         Destino.Explorar -> SeccionExplorar(
                             accesos = accesos,
+                            siguiendoViewModel = siguiendoViewModel,
                             reiniciarExplorar = reiniciarExplorar,
                             categoriaPendiente = categoriaPendienteExplorar,
                             onCategoriaPendienteConsumida = { categoriaPendienteExplorar = null },

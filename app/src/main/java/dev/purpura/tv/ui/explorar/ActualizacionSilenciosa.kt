@@ -5,19 +5,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 
-internal class PaginaRecargada<T>(val elementos: List<T>, val cursorSiguiente: String?)
+internal class PaginaRecargada<T, C : Any>(val elementos: List<T>, val cursorSiguiente: C?)
 
 /**
  * Vuelve a pedir desde la primera página hasta tener tantos elementos como había, para que la
  * lista no se encoja bajo el foco. `null` si alguna página falla: entonces vale la lista anterior.
  */
-internal suspend fun <T> recargarPaginas(
+internal suspend fun <T, C : Any> recargarPaginas(
     minimo: Int,
     clave: (T) -> String,
-    pedirPagina: suspend (cursor: String?) -> PaginaRecargada<T>?,
-): PaginaRecargada<T>? {
+    pedirPagina: suspend (cursor: C?) -> PaginaRecargada<T, C>?,
+): PaginaRecargada<T, C>? {
     val elementos = LinkedHashMap<String, T>()
-    var cursor: String? = null
+    var cursor: C? = null
     do {
         val pagina = pedirPagina(cursor) ?: return null
         val habia = elementos.size

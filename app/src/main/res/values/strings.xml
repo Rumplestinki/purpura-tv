@@ -7,7 +7,7 @@
     <string name="nav_buscar">Buscar</string>
     <string name="nav_ajustes">Ajustes</string>
     <string name="pantalla_proximamente">Próximamente</string>
-    <string name="insignia_en_vivo">EN VIVO</string>
+    <string name="insignia_en_vivo">EN DIRECTO</string>
     <string name="siguiendo_en_vivo_ahora">En vivo ahora</string>
     <string name="siguiendo_recomendados">Recomendados</string>
     <plurals name="tarjeta_directo_descripcion">

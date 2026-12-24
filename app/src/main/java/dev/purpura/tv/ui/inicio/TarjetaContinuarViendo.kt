@@ -1,6 +1,5 @@
 package dev.purpura.tv.ui.inicio
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -32,9 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.purpura.tv.R
@@ -42,7 +38,11 @@ import dev.purpura.tv.datos.progreso.ProgresoVod
 import dev.purpura.tv.datos.progreso.TiempoRestante
 import dev.purpura.tv.datos.progreso.calcularFraccionProgreso
 import dev.purpura.tv.datos.progreso.calcularTiempoRestante
+import dev.purpura.tv.ui.comun.FormaMiniatura
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.SeparacionLineasTarjeta
+import dev.purpura.tv.ui.comun.TarjetaTwitch
+import dev.purpura.tv.ui.comun.rememberEstilosTarjeta
 import dev.purpura.tv.ui.comun.pulsacionOk
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.AcentoPurpuraClaro
@@ -51,7 +51,6 @@ import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
 import dev.purpura.tv.ui.theme.TextoSecundario
 
-private val FondoTarjetaProgreso = Color(0xFF0A0A0D)
 private val FondoInsigniaFallback = Color(0xCC000000)
 private val FondoPistaBarra = Color(0x99000000)
 
@@ -64,7 +63,7 @@ fun TarjetaContinuarViendo(
     habilitado: Boolean = true,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val formaTarjeta = RoundedCornerShape(12.dp)
+    val estilos = rememberEstilosTarjeta()
     val urlLimpia = progreso.miniaturaUrl?.takeIf { it.isNotBlank() }
     val fraccion = remember(progreso.posicionMs, progreso.duracionMs) {
         calcularFraccionProgreso(progreso.posicionMs, progreso.duracionMs)
@@ -86,11 +85,9 @@ fun TarjetaContinuarViendo(
         )
     }
 
-    Card(
+    TarjetaTwitch(
         onClick = onClick,
-        onLongClick = null,
-        modifier = modifier
-            .width(dimensiones.anchoTarjeta)
+        modifier = Modifier
             .pulsacionOk(
                 onCorta = onClick,
                 onLarga = onAbrirOpciones,
@@ -108,106 +105,85 @@ fun TarjetaContinuarViendo(
                 }
             }
             .semantics(mergeDescendants = true) { contentDescription = descripcion },
-        shape = CardDefaults.shape(shape = formaTarjeta),
-        colors = CardDefaults.colors(
-            containerColor = FondoTarjetaProgreso,
-            focusedContainerColor = SuperficieOscura,
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.05f),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(3.dp, AcentoPurpura),
-                shape = formaTarjeta,
-            ),
-        ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(AcentoTenue, SuperficieOscura),
-                        ),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(FormaMiniatura)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(AcentoTenue, SuperficieOscura),
                     ),
-            ) {
-                if (urlLimpia != null) {
-                    AsyncImage(
-                        model = urlLimpia,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .background(FondoInsigniaFallback, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = "VOD",
-                            color = AcentoPurpuraClaro,
-                            fontSize = (13f * dimensiones.escalaTitulos).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
+                ),
+        ) {
+            if (urlLimpia != null) {
+                AsyncImage(
+                    model = urlLimpia,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .background(FondoPistaBarra),
+                        .align(Alignment.Center)
+                        .background(FondoInsigniaFallback, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraccion)
-                            .background(AcentoPurpura),
+                    Text(
+                        text = "VOD",
+                        color = AcentoPurpuraClaro,
+                        fontSize = (13f * dimensiones.escalaTitulos).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                     )
                 }
             }
 
-            Column(
+            Box(
                 modifier = Modifier
+                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                    .height(5.dp)
+                    .background(FondoPistaBarra),
             ) {
-                Text(
-                    text = progreso.titulo,
-                    color = TextoClaro,
-                    fontSize = (15f * dimensiones.escalaTitulos).sp,
-                    lineHeight = (19f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    minLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = progreso.canal,
-                    color = TextoSecundario,
-                    fontSize = (13f * dimensiones.escalaTitulos).sp,
-                    lineHeight = (17f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    minLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = textoRestante,
-                    color = AcentoPurpuraClaro,
-                    fontSize = (13f * dimensiones.escalaTitulos).sp,
-                    lineHeight = (17f * dimensiones.escalaTitulos).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraccion)
+                        .background(AcentoPurpura),
                 )
             }
+        }
+
+        Column(
+            modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(SeparacionLineasTarjeta),
+        ) {
+            Text(
+                text = progreso.titulo,
+                color = TextoClaro,
+                style = estilos.titulo,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = progreso.canal,
+                color = TextoSecundario,
+                style = estilos.canal,
+                maxLines = 1,
+                minLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = textoRestante,
+                color = AcentoPurpuraClaro,
+                style = estilos.categoria,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -68,8 +67,9 @@ import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.RegistrarFilaFoco
+import dev.purpura.tv.ui.comun.RellenoTarjeta
+import dev.purpura.tv.ui.comun.TarjetaCategoria
 import dev.purpura.tv.ui.comun.escalar
-import dev.purpura.tv.ui.explorar.TarjetaCategoria
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
@@ -613,7 +613,6 @@ private fun FilaCategoriasBusqueda(
     onClickCategoria: (Categoria) -> Unit,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val anchoCategoria = dimensiones.anchoCategoriaBusqueda
     val focosActivos = remember(categorias) { mutableMapOf<String, FocusRequester>() }
     var ultimoIdEnfocado by remember(categorias) { mutableStateOf(categorias.first().id) }
     val restaurador = LocalRestauradorFoco.current
@@ -653,8 +652,9 @@ private fun FilaCategoriasBusqueda(
                 }
                 .focusGroup(),
             contentPadding = PaddingValues(
-                start = dimensiones.margenHorizontal,
-                end = dimensiones.margenHorizontal,
+                // Sin el relleno de la tarjeta, para que la carátula empiece donde el título.
+                start = dimensiones.margenHorizontal - RellenoTarjeta,
+                end = dimensiones.margenHorizontal - RellenoTarjeta,
                 top = 6.dp,
                 bottom = 8.dp,
             ),
@@ -686,9 +686,7 @@ private fun FilaCategoriasBusqueda(
                     TarjetaCategoria(
                         categoria = categoria,
                         onClick = { onClickCategoria(categoria) },
-                        modifier = Modifier
-                            .width(anchoCategoria)
-                            .focusRequester(focoTarjeta),
+                        modifier = Modifier.focusRequester(focoTarjeta),
                     )
                 }
             }

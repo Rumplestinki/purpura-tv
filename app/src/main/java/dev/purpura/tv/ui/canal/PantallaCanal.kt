@@ -37,6 +37,7 @@ import dev.purpura.tv.datos.helix.PerfilCanal
 import dev.purpura.tv.datos.helix.Vod
 import dev.purpura.tv.ui.comun.EstadoConAccion
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
+import dev.purpura.tv.ui.comun.separacionRejilla
 import dev.purpura.tv.ui.explorar.PeticionFoco
 import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
 import dev.purpura.tv.ui.theme.FondoOled
@@ -285,8 +286,8 @@ private fun ContenidoCanalCargado(
                 top = (dimensiones.margenVertical * 0.5f).coerceAtLeast(12.dp),
                 bottom = dimensiones.margenVertical,
             ),
-            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
-            verticalArrangement = Arrangement.spacedBy(dimensiones.separacionTarjetas),
+            horizontalArrangement = Arrangement.spacedBy(dimensiones.separacionRejilla),
+            verticalArrangement = Arrangement.spacedBy(dimensiones.separacionRejilla),
         ) {
             item(
                 key = "cabecera_canal_${perfil.id}",

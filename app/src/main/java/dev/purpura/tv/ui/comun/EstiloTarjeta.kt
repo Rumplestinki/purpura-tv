@@ -1,9 +1,11 @@
 package dev.purpura.tv.ui.comun
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +19,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -24,16 +27,22 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Text
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.SuperficieOscura
+import dev.purpura.tv.ui.theme.TextoClaro
 
 /** Piezas comunes de las tarjetas con aire de Twitch: sin recuadro de fondo salvo con el foco. */
 internal val FormaTarjeta = RoundedCornerShape(10.dp)
 internal val FormaMiniatura = RoundedCornerShape(6.dp)
 internal val RellenoTarjeta = 6.dp
 internal val SeparacionLineasTarjeta = 2.dp
+internal const val ESCALA_FOCO_TARJETA = 1.05f
+internal val GrosorFocoTarjeta = 3.dp
 internal val GrisCategoria = Color(0xFF9A9AA6)
 
+private val FormaRotulo = RoundedCornerShape(3.dp)
+private val FondoRotulo = Color(0xCC000000)
 private const val TEXTO_MINIMO_SP = 11f
 private const val INTERLINEADO = 1.3f
 private val PaddingVerticalEtiqueta = 2.dp
@@ -98,26 +107,29 @@ private fun crearEstilosTarjeta(escalaTitulos: Float, densidad: Density): Estilo
 /**
  * Tarjeta enfocable: transparente en reposo; con el foco, borde morado, fondo suave y un poco más
  * grande. El relleno interior deja el borde fuera del texto y de la miniatura.
+ *
+ * Mide [ancho] salvo que [modifier] ya fije otro (`width`, `fillMaxWidth`, `tarjetaEnRejilla`).
  */
 @Composable
 internal fun TarjetaTwitch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    ancho: Dp = LocalDimensionesPantalla.current.anchoTarjeta,
     contenido: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         onClick = onClick,
         onLongClick = null,
-        modifier = modifier.width(LocalDimensionesPantalla.current.anchoTarjeta),
+        modifier = modifier.width(ancho),
         shape = CardDefaults.shape(shape = FormaTarjeta),
         colors = CardDefaults.colors(
             containerColor = Color.Transparent,
             focusedContainerColor = SuperficieOscura,
         ),
-        scale = CardDefaults.scale(focusedScale = 1.05f),
+        scale = CardDefaults.scale(focusedScale = ESCALA_FOCO_TARJETA),
         border = CardDefaults.border(
             focusedBorder = Border(
-                border = BorderStroke(3.dp, AcentoPurpura),
+                border = BorderStroke(GrosorFocoTarjeta, AcentoPurpura),
                 shape = FormaTarjeta,
             ),
         ),
@@ -132,3 +144,40 @@ private const val PROPORCION_AVATAR = 0.2f
 
 /** Tamaño de la foto del canal según el ancho de la tarjeta. */
 internal fun avatarTarjeta(anchoTarjeta: Dp): Dp = (anchoTarjeta * PROPORCION_AVATAR).coerceIn(32.dp, 48.dp)
+
+/** Texto sobre una esquina de la miniatura: «EN VIVO», duración, espectadores… */
+@Composable
+internal fun RotuloMiniatura(
+    texto: String,
+    modifier: Modifier = Modifier,
+    fondo: Color = FondoRotulo,
+    colorTexto: Color = TextoClaro,
+    peso: FontWeight = FontWeight.Medium,
+) {
+    val tamanoTexto = rememberEstilosTarjeta().etiqueta.fontSize
+    Text(
+        text = texto,
+        modifier = modifier
+            .background(fondo, FormaRotulo)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        color = colorTexto,
+        fontSize = tamanoTexto,
+        lineHeight = tamanoTexto * 1.2f,
+        fontWeight = peso,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** Línea de texto de alto fijo; vacía, conserva su hueco. */
+@Composable
+internal fun LineaTarjeta(texto: String, color: Color, estilo: TextStyle, alto: Dp) {
+    Text(
+        text = texto,
+        color = color,
+        style = estilo,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.height(alto),
+    )
+}

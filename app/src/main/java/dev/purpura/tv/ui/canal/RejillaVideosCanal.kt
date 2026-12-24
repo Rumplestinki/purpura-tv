@@ -19,6 +19,9 @@ import androidx.compose.ui.res.stringResource
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.helix.Clip
 import dev.purpura.tv.datos.helix.Vod
+import dev.purpura.tv.ui.comun.TarjetaClip
+import dev.purpura.tv.ui.comun.TarjetaVod
+import dev.purpura.tv.ui.comun.tarjetaEnRejilla
 import dev.purpura.tv.ui.explorar.PeticionFoco
 import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
 import kotlin.math.floor
@@ -108,6 +111,7 @@ internal fun LazyGridScope.elementosVideosCanal(
                             onVerVod(vod)
                         },
                         modifier = Modifier
+                            .tarjetaEnRejilla()
                             .focusRequester(focoTarjeta)
                             .then(
                                 if (indice < columnas) {
@@ -231,6 +235,7 @@ internal fun LazyGridScope.elementosClipsCanal(
                             onVerClip(clip)
                         },
                         modifier = Modifier
+                            .tarjetaEnRejilla()
                             .focusRequester(focoTarjeta)
                             .then(
                                 if (indice < columnas) {

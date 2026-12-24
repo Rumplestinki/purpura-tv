@@ -1,7 +1,10 @@
 package dev.purpura.tv.datos.seguidos
 
 import dev.purpura.tv.datos.helix.CanalSeguido
+import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.ResultadoHelix
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
 internal sealed interface Preparacion {
@@ -27,9 +31,11 @@ internal sealed interface Preparacion {
 internal class ListaPorTandas<R : Any, T>(
     private val cache: CacheTemporal<String, R>,
     private val pedir: suspend (token: String, canal: CanalSeguido) -> ResultadoHelix<R>,
-    /** Suma el [lote] a lo ya [acumulado]. Con `avatares` por id de canal. */
-    private val combinar: (acumulado: List<T>, lote: List<Pair<CanalSeguido, R>>, avatares: Map<String, String?>) -> List<T>,
-    private val avatares: suspend (token: String, ids: List<String>) -> Map<String, String?>,
+    /** Suma el [lote] a lo ya [acumulado]. Con el `perfiles` de cada canal por id. */
+    private val combinar: (acumulado: List<T>, lote: List<Pair<CanalSeguido, R>>, perfiles: Map<String, PerfilBreve>) -> List<T>,
+    private val perfiles: suspend (token: String, ids: List<String>) -> Map<String, PerfilBreve>,
+    /** Donde se ordena y se mezcla, lejos del hilo de la pantalla. */
+    private val despachador: CoroutineDispatcher = Dispatchers.Default,
     private val cuentaActual: () -> String?,
     private val mensajeError: String,
     private val mensajeLimite: String,
@@ -114,7 +120,8 @@ internal class ListaPorTandas<R : Any, T>(
         preparacion: Preparacion.Lista,
         ordenar: (List<CanalSeguido>) -> List<CanalSeguido>,
     ) {
-        val nueva = Corriente<T>(preparacion.sesion.userId, ordenar(preparacion.canales))
+        val orden = withContext(despachador) { ordenar(preparacion.canales) }
+        val nueva = Corriente<T>(preparacion.sesion.userId, orden)
         val avance = avanzar(nueva, preparacion.sesion)
         if (!vigente(nueva)) return
         corriente = nueva
@@ -139,24 +146,28 @@ internal class ListaPorTandas<R : Any, T>(
         c.mostrados.size < maximoElementos && c.orden.any { it.id !in c.procesados }
 
     /**
-     * Pide tandas hasta tener algo que mostrar: una tanda de canales sin nada no es una lista vacía
-     * si quedan más canales. Se detiene en un 429, en una sesión caducada o si toda la tanda falla.
+     * Pide tandas hasta que algo cambie en la lista: una tanda de canales sin nada no es una lista
+     * vacía si quedan más canales. Se detiene en un 429, en una sesión caducada, si toda la tanda
+     * falla o tras [MAXIMO_TANDAS_POR_LLAMADA] tandas.
      */
     private suspend fun avanzar(c: Corriente<T>, sesion: SesionSeguidos): Avance {
         var parada: Parada? = null
         var fallos = 0
-        while (c.mostrados.size < maximoElementos) {
+        var tandas = 0
+        while (c.mostrados.size < maximoElementos && tandas < MAXIMO_TANDAS_POR_LLAMADA) {
             val lote = c.orden.filter { it.id !in c.procesados }.take(tamanoTanda)
             if (lote.isEmpty()) break
             val tanda = pedirTanda(sesion, lote)
             c.procesados += tanda.salidas.filter { it.procesado }.map { it.canal.id }
             val conDatos = tanda.salidas.mapNotNull { salida -> salida.datos?.let { salida.canal to it } }
-            val fotos: Map<String, String?> =
-                if (conDatos.isEmpty()) emptyMap() else avatares(sesion.token, conDatos.map { it.first.id })
-            c.mostrados = combinar(c.mostrados, conDatos, fotos)
+            val datosDeCanales: Map<String, PerfilBreve> =
+                if (conDatos.isEmpty()) emptyMap() else perfiles(sesion.token, conDatos.map { it.first.id })
+            val antes = c.mostrados
+            c.mostrados = withContext(despachador) { combinar(antes, conDatos, datosDeCanales) }
+            tandas++
             fallos += tanda.fallos
             parada = tanda.parada
-            if (parada != null || tanda.fallos == lote.size || c.mostrados.isNotEmpty()) break
+            if (parada != null || tanda.fallos == lote.size || c.mostrados != antes) break
         }
         return Avance(parada, fallos)
     }
@@ -196,5 +207,8 @@ internal class ListaPorTandas<R : Any, T>(
     companion object {
         const val TAMANO_TANDA = 20
         const val PETICIONES_A_LA_VEZ = 4
+
+        /** Tandas seguidas por llamada (100 canales): Twitch corta con 429 si se pide más de golpe. */
+        const val MAXIMO_TANDAS_POR_LLAMADA = 5
     }
 }

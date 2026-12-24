@@ -2,9 +2,13 @@ package dev.purpura.tv.datos.seguidos
 
 import dev.purpura.tv.datos.helix.CanalSeguido
 import dev.purpura.tv.datos.helix.DirectoProgramado
+import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.VideoDeCanal
 import dev.purpura.tv.datos.modelo.Directo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.Normalizer
 import java.util.Locale
 
@@ -30,6 +34,7 @@ sealed interface EstadoSeguidos<out T> {
 data class CanalSeguidoEnLista(
     val canal: CanalSeguido,
     val avatarUrl: String?,
+    val esPartner: Boolean,
     val enVivo: Boolean,
     val espectadores: Int,
 )
@@ -37,6 +42,7 @@ data class CanalSeguidoEnLista(
 data class VideoSeguido(
     val video: VideoDeCanal,
     val avatarUrl: String?,
+    val esPartner: Boolean,
 )
 
 data class ProximoSeguido(
@@ -45,6 +51,7 @@ data class ProximoSeguido(
     val loginCanal: String,
     val nombreCanal: String,
     val avatarUrl: String?,
+    val esPartner: Boolean,
 )
 
 /** Una categoría con los canales que sigues que la juegan ahora. */
@@ -68,34 +75,43 @@ internal fun claveDeNombre(texto: String): String =
 internal fun ordenarCanalesSeguidos(
     canales: List<CanalSeguido>,
     enVivo: List<Directo>,
-    avatares: Map<String, String?> = emptyMap(),
+    perfiles: Map<String, PerfilBreve> = emptyMap(),
 ): List<CanalSeguidoEnLista> {
     val directos = enVivo.groupBy { it.login.lowercase(Locale.ROOT) }
         .mapValues { (_, repetidos) -> repetidos.maxOf { it.espectadores } }
-    val lista = canales.map { canal ->
-        val espectadores = directos[canal.login.lowercase(Locale.ROOT)]
-        CanalSeguidoEnLista(
-            canal = canal,
-            avatarUrl = avatares[canal.id],
-            enVivo = espectadores != null,
-            espectadores = espectadores ?: 0,
+    // La clave de nombre se calcula una vez por canal, no en cada comparación.
+    return canales
+        .map { canal ->
+            val espectadores = directos[canal.login.lowercase(Locale.ROOT)]
+            val perfil = perfiles[canal.id]
+            val item = CanalSeguidoEnLista(
+                canal = canal,
+                avatarUrl = perfil?.avatarUrl,
+                esPartner = perfil?.esPartner ?: false,
+                enVivo = espectadores != null,
+                espectadores = espectadores ?: 0,
+            )
+            item to claveDeNombre(canal.nombreVisible)
+        }
+        .sortedWith(
+            compareByDescending<Pair<CanalSeguidoEnLista, String>> { it.first.enVivo }
+                .thenByDescending { it.first.espectadores }
+                .thenBy { it.second }
+                .thenBy { it.first.canal.login },
         )
-    }
-    return lista.sortedWith(
-        compareByDescending<CanalSeguidoEnLista> { it.enVivo }
-            .thenByDescending { it.espectadores }
-            .thenBy { claveDeNombre(it.canal.nombreVisible) }
-            .thenBy { it.canal.login },
-    )
+        .map { it.first }
 }
 
 /** Primero los que están en vivo, después los que seguiste más recientemente. */
 internal fun ordenarParaTandas(canales: List<CanalSeguido>, enVivo: List<Directo>): List<CanalSeguido> {
     val logins = enVivo.mapTo(HashSet()) { it.login.lowercase(Locale.ROOT) }
-    return canales.sortedWith(
-        compareByDescending<CanalSeguido> { it.login.lowercase(Locale.ROOT) in logins }
-            .thenByDescending { it.seguidoDesde },
-    )
+    return canales
+        .map { it to (it.login.lowercase(Locale.ROOT) in logins) }
+        .sortedWith(
+            compareByDescending<Pair<CanalSeguido, Boolean>> { it.second }
+                .thenByDescending { it.first.seguidoDesde },
+        )
+        .map { it.first }
 }
 
 /**
@@ -105,13 +121,45 @@ internal fun ordenarParaTandas(canales: List<CanalSeguido>, enVivo: List<Directo
  */
 suspend fun categoriasEnVivoSeguidas(
     directos: List<Directo>,
+    despachador: CoroutineDispatcher = Dispatchers.Default,
     caratulas: suspend (List<String>) -> Map<String, String?>,
 ): List<CategoriaSeguida> {
-    class Grupo(val id: String?, val nombre: String) {
-        val logins = HashSet<String>()
-        var espectadores = 0
-    }
+    val grupos = withContext(despachador) { agrupar(directos) }
+    if (grupos.isEmpty()) return emptyList()
 
+    val ids = grupos.mapNotNull { it.id }
+    val imagenes: Map<String, String?> = if (ids.isEmpty()) {
+        emptyMap()
+    } else {
+        try {
+            caratulas(ids)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+    return withContext(despachador) {
+        grupos
+            .map {
+                CategoriaSeguida(it.id, it.nombre, it.id?.let(imagenes::get), it.logins.size, it.espectadores) to
+                    claveDeNombre(it.nombre)
+            }
+            .sortedWith(
+                compareByDescending<Pair<CategoriaSeguida, String>> { it.first.canales }
+                    .thenByDescending { it.first.espectadores }
+                    .thenBy { it.second },
+            )
+            .map { it.first }
+    }
+}
+
+private class Grupo(val id: String?, val nombre: String) {
+    val logins = HashSet<String>()
+    var espectadores = 0
+}
+
+private fun agrupar(directos: List<Directo>): List<Grupo> {
     val grupos = LinkedHashMap<String, Grupo>()
     for (directo in directos) {
         val nombre = directo.categoria.trim()
@@ -125,25 +173,5 @@ suspend fun categoriasEnVivoSeguidas(
             grupo.espectadores += directo.espectadores.coerceAtLeast(0)
         }
     }
-    if (grupos.isEmpty()) return emptyList()
-
-    val ids = grupos.values.mapNotNull { it.id }
-    val imagenes: Map<String, String?> = if (ids.isEmpty()) {
-        emptyMap()
-    } else {
-        try {
-            caratulas(ids)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyMap()
-        }
-    }
-    return grupos.values
-        .map { CategoriaSeguida(it.id, it.nombre, it.id?.let(imagenes::get), it.logins.size, it.espectadores) }
-        .sortedWith(
-            compareByDescending<CategoriaSeguida> { it.canales }
-                .thenByDescending { it.espectadores }
-                .thenBy { claveDeNombre(it.nombre) },
-        )
+    return grupos.values.toList()
 }

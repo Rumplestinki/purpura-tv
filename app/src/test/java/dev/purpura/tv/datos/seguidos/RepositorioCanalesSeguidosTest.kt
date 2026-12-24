@@ -7,6 +7,7 @@ import dev.purpura.tv.datos.helix.DirectoProgramado
 import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.perfiles.PerfilesCanales
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -33,6 +34,7 @@ class RepositorioCanalesSeguidosTest {
         fuente = fuente,
         perfiles = perfiles,
         ahoraMs = { ahora.toEpochMilli() },
+        despachador = Dispatchers.Unconfined,
     )
 
     private fun fuenteCon(canales: List<CanalSeguido>) = FuenteFalsa(
@@ -526,6 +528,55 @@ class RepositorioCanalesSeguidosTest {
     }
 
     @Test
+    fun sinNadaQueEnsenarSePidenComoMaximoCincoTandas() = runTest {
+        val (repo, fuente) = repoConProximos(emptyMap(), canales = 300)
+
+        repo.cargarProximos(emptyList())
+
+        assertEquals(EstadoSeguidos.Vacio, repo.proximos.value)
+        assertEquals(100, fuente.canalesPedidos.size)
+    }
+
+    @Test
+    fun cargarMasSinNovedadesTambienTieneTopeYConservaLaListaConHayMas() = runTest {
+        // Solo el canal 300 (primera tanda) tiene próximos; los otros 299 no tienen nada.
+        val (repo, fuente) = repoConProximos(
+            mapOf("300" to listOf(programado("p300", AHORA.plusSeconds(3_600)))),
+            canales = 300,
+        )
+        repo.cargarProximos(emptyList())
+        assertEquals(20, fuente.canalesPedidos.size)
+
+        repo.cargarMasProximos()
+
+        assertEquals(120, fuente.canalesPedidos.size)
+        val lista = repo.proximos.value as EstadoSeguidos.Lista<ProximoSeguido>
+        assertEquals(listOf("p300"), lista.elementos.map { it.programado.id })
+        assertTrue(lista.hayMas)
+    }
+
+    @Test
+    fun laInsigniaDeSocioLlegaACanalesVideosYProximos() = runTest {
+        val perfiles = PerfilesCanales(
+            fuente = { _, ids ->
+                ResultadoHelix.Ok(ids.associateWith { PerfilBreve("canal$it", "foto-$it", esPartner = it == "1") })
+            },
+            alcance = backgroundScope,
+        )
+        val fuente = fuenteCon(canalesDel(1..2))
+        fuente.respuestaProximos = { _, id -> ResultadoHelix.Ok(listOf(programado("p$id", AHORA.plusSeconds(3_600)))) }
+        val repo = repo(fuente = fuente, perfiles = perfiles)
+
+        repo.cargarCanales(emptyList())
+        repo.cargarVideos(emptyList())
+        repo.cargarProximos(emptyList())
+
+        assertEquals(setOf("1"), repo.canales.value.elementos().filter { it.esPartner }.map { it.canal.id }.toSet())
+        assertEquals(listOf(false, true), repo.videos.value.elementos().map { it.esPartner })
+        assertEquals(listOf(false, true), repo.proximos.value.elementos().map { it.esPartner })
+    }
+
+    @Test
     fun proximosSinNingunoEsVacio() = runTest {
         val (repo, _) = repoConProximos(emptyMap(), canales = 3)
 
@@ -557,9 +608,12 @@ class RepositorioCanalesSeguidosTest {
 
     @Test
     fun proximosUsaTandasDeVeinteConCuatroALaVez() = runTest {
-        // El canal 45 es el más reciente, así que cae en la primera tanda.
+        // Los canales 45 (primera tanda) y 25 (segunda) tienen próximos.
         val (repo, fuente) = repoConProximos(
-            mapOf("45" to listOf(programado("p45", AHORA.plusSeconds(3_600)))),
+            mapOf(
+                "45" to listOf(programado("p45", AHORA.plusSeconds(3_600))),
+                "25" to listOf(programado("p25", AHORA.plusSeconds(7_200))),
+            ),
             canales = 45,
         )
         fuente.esperaMs = 50
@@ -570,7 +624,7 @@ class RepositorioCanalesSeguidosTest {
 
         repo.cargarMasProximos()
         assertEquals(40, fuente.canalesPedidos.size)
-        assertEquals(listOf("p45"), repo.proximos.value.elementos().map { it.programado.id })
+        assertEquals(listOf("p45", "p25"), repo.proximos.value.elementos().map { it.programado.id })
     }
 
     @Test

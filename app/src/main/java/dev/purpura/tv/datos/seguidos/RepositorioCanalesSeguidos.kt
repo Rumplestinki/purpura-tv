@@ -6,15 +6,19 @@ import dev.purpura.tv.datos.explorar.ProveedorSesionExplorar
 import dev.purpura.tv.datos.helix.CanalSeguido
 import dev.purpura.tv.datos.helix.ClienteHelix
 import dev.purpura.tv.datos.helix.DirectoProgramado
+import dev.purpura.tv.datos.helix.PerfilBreve
 import dev.purpura.tv.datos.helix.ResultadoHelix
 import dev.purpura.tv.datos.helix.VideoDeCanal
 import dev.purpura.tv.datos.modelo.Directo
 import dev.purpura.tv.datos.perfiles.PerfilesCanales
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -34,6 +38,8 @@ class RepositorioCanalesSeguidos internal constructor(
     /** Para los canales y para cuando no hay token. */
     private val mensajeError: String = MENSAJE_ERROR_GENERICO,
     private val mensajeLimiteExcedido: String = MENSAJE_LIMITE_EXCEDIDO,
+    /** Donde se ordena y se mezcla; las pruebas ponen uno propio. */
+    private val despachador: CoroutineDispatcher = Dispatchers.Default,
 ) {
 
     constructor(
@@ -75,7 +81,8 @@ class RepositorioCanalesSeguidos internal constructor(
         cache = cacheVideos,
         pedir = { token, canal -> fuente.videosDeCanal(token, canal.id, VIDEOS_POR_CANAL) },
         combinar = ::sumarVideos,
-        avatares = ::avataresDe,
+        perfiles = ::perfilesDe,
+        despachador = despachador,
         cuentaActual = { cuenta },
         mensajeError = MENSAJE_ERROR_VIDEOS,
         mensajeLimite = mensajeLimiteExcedido,
@@ -86,7 +93,8 @@ class RepositorioCanalesSeguidos internal constructor(
         cache = cacheProximos,
         pedir = { token, canal -> fuente.proximos(token, canal.id) },
         combinar = ::sumarProximos,
-        avatares = ::avataresDe,
+        perfiles = ::perfilesDe,
+        despachador = despachador,
         cuentaActual = { cuenta },
         mensajeError = MENSAJE_ERROR_PROXIMOS,
         mensajeLimite = mensajeLimiteExcedido,
@@ -135,12 +143,9 @@ class RepositorioCanalesSeguidos internal constructor(
         enVivo: List<Directo>,
     ): EstadoSeguidos<CanalSeguidoEnLista> {
         if (preparacion.canales.isEmpty()) return EstadoSeguidos.Vacio
-        val ids = preparacion.canales.map { it.id }
-        val avatares = avataresDe(preparacion.sesion.token, ids)
-        return EstadoSeguidos.Lista(
-            elementos = ordenarCanalesSeguidos(preparacion.canales, enVivo, avatares),
-            hayMas = false,
-        )
+        val perfiles = perfilesDe(preparacion.sesion.token, preparacion.canales.map { it.id })
+        val ordenados = withContext(despachador) { ordenarCanalesSeguidos(preparacion.canales, enVivo, perfiles) }
+        return EstadoSeguidos.Lista(elementos = ordenados, hayMas = false)
     }
 
     // --- Sesión y canales -------------------------------------------------------------------
@@ -241,8 +246,8 @@ class RepositorioCanalesSeguidos internal constructor(
         Parada.ERROR -> EstadoSeguidos.Error(mensajeError)
     }
 
-    private suspend fun avataresDe(token: String, ids: List<String>): Map<String, String?> =
-        perfiles?.obtener(token, ids)?.mapValues { it.value.avatarUrl }.orEmpty()
+    private suspend fun perfilesDe(token: String, ids: List<String>): Map<String, PerfilBreve> =
+        perfiles?.obtener(token, ids).orEmpty()
 
     // --- Cómo se suman las tandas -----------------------------------------------------------
 
@@ -250,14 +255,14 @@ class RepositorioCanalesSeguidos internal constructor(
     private fun sumarVideos(
         acumulados: List<VideoSeguido>,
         lote: List<Pair<CanalSeguido, List<VideoDeCanal>>>,
-        avatares: Map<String, String?>,
+        perfiles: Map<String, PerfilBreve>,
     ): List<VideoSeguido> {
         val vistos = acumulados.mapTo(HashSet()) { it.video.vod.id }
         val nuevos = lote
             .flatMap { (_, videos) -> videos }
             .filter { vistos.add(it.vod.id) }
             .sortedByDescending { it.creadoEn }
-            .map { VideoSeguido(it, avatares[it.idCanal]) }
+            .map { VideoSeguido(it, perfiles[it.idCanal]?.avatarUrl, perfiles[it.idCanal]?.esPartner ?: false) }
         return (acumulados + nuevos).take(MAXIMO_VIDEOS)
     }
 
@@ -265,14 +270,19 @@ class RepositorioCanalesSeguidos internal constructor(
     private fun sumarProximos(
         acumulados: List<ProximoSeguido>,
         lote: List<Pair<CanalSeguido, List<DirectoProgramado>>>,
-        avatares: Map<String, String?>,
+        perfiles: Map<String, PerfilBreve>,
     ): List<ProximoSeguido> {
         val ahora = Instant.ofEpochMilli(ahoraMs())
         val limite = ahora.plus(DIAS_PROXIMOS, ChronoUnit.DAYS)
         val nuevos = lote.flatMap { (canal, programados) ->
             programados
                 .filter { it.inicio.isAfter(ahora) && !it.inicio.isAfter(limite) }
-                .map { ProximoSeguido(it, canal.id, canal.login, canal.nombreVisible, avatares[canal.id]) }
+                .map {
+                    val perfil = perfiles[canal.id]
+                    ProximoSeguido(
+                        it, canal.id, canal.login, canal.nombreVisible, perfil?.avatarUrl, perfil?.esPartner ?: false,
+                    )
+                }
         }
         return (acumulados + nuevos)
             .distinctBy { it.idCanal to it.programado.id }

@@ -1,6 +1,7 @@
 package dev.purpura.tv.datos.helix
 
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.perfiles.PerfilesCanales
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -38,9 +39,14 @@ class ClienteHelix internal constructor(
         relojSegundos = { System.currentTimeMillis() / 1_000L },
     )
 
-    private val json = Json {
+    internal val json = Json {
         ignoreUnknownKeys = true
     }
+
+    /** Fotos y socios ya pedidos. Vive aquí para que la compartan todos los repositorios. */
+    internal val perfiles = PerfilesCanales(
+        fuente = { accessToken, ids -> perfilesDeCanales(accessToken, ids) },
+    )
 
     suspend fun directosSeguidos(
         accessToken: String,
@@ -70,21 +76,13 @@ class ClienteHelix internal constructor(
         cursor: String? = null,
         idCategoria: String? = null,
     ): ResultadoHelix<PaginaDirectos> {
-        validarCredenciales(accessToken)?.let { return it }
-
-        val url = construirUrl("streams")
-            .addQueryParameter("first", LIMITE_POPULARES.toString())
-            .apply {
-                if (!cursor.isNullOrBlank()) {
-                    addQueryParameter("after", cursor)
-                }
-                if (!idCategoria.isNullOrBlank()) {
-                    addQueryParameter("game_id", idCategoria)
-                }
-            }
-            .build()
-
-        return consultarHelix(url, accessToken, ::decodificarPaginaDirectos)
+        val categorias = listOfNotNull(idCategoria?.takeIf { it.isNotBlank() })
+        return directosFiltrados(
+            accessToken = accessToken,
+            filtros = FiltrosDirectos(idsCategoria = categorias),
+            cursor = cursor,
+            limite = LIMITE_POPULARES,
+        )
     }
 
     suspend fun categoriasTop(
@@ -476,7 +474,7 @@ class ClienteHelix internal constructor(
         return limpia.takeIf { it.length in LONGITUD_MIN_CONSULTA..LONGITUD_MAX_CONSULTA }
     }
 
-    private fun validarCredenciales(accessToken: String): ResultadoHelix.Error? {
+    internal fun validarCredenciales(accessToken: String): ResultadoHelix.Error? {
         if (clientId.isBlank()) {
             return ResultadoHelix.Error("Client ID no configurado")
         }
@@ -486,7 +484,7 @@ class ClienteHelix internal constructor(
         return null
     }
 
-    private suspend fun <T> consultarHelix(
+    internal suspend fun <T> consultarHelix(
         url: HttpUrl,
         accessToken: String,
         decodificar: (String) -> ResultadoHelix<T>,
@@ -525,7 +523,7 @@ class ClienteHelix internal constructor(
         decodificar(respuesta.cuerpo)
     }
 
-    private fun decodificarPaginaDirectos(cuerpo: String): ResultadoHelix<PaginaDirectos> {
+    internal fun decodificarPaginaDirectos(cuerpo: String): ResultadoHelix<PaginaDirectos> {
         val dto = try {
             json.decodeFromString<RespuestaStreamsHelixDto>(cuerpo)
         } catch (_: SerializationException) {
@@ -766,7 +764,7 @@ class ClienteHelix internal constructor(
         )
     }
 
-    private fun leerInstante(texto: String?): Instant? {
+    internal fun leerInstante(texto: String?): Instant? {
         val limpio = texto?.trim().orEmpty()
         if (limpio.isEmpty()) return null
         return try {
@@ -776,7 +774,7 @@ class ClienteHelix internal constructor(
         }
     }
 
-    private fun VideoHelixDto.aVod(): Vod? {
+    internal fun VideoHelixDto.aVod(): Vod? {
         val idLimpio = id?.trim().orEmpty()
         if (idLimpio.isEmpty()) return null
 
@@ -803,7 +801,7 @@ class ClienteHelix internal constructor(
         )
     }
 
-    private fun ClipHelixDto.aClip(): Clip? {
+    internal fun ClipHelixDto.aClip(): Clip? {
         val idLimpio = id?.trim().orEmpty()
         if (idLimpio.isEmpty()) return null
 
@@ -881,6 +879,9 @@ class ClienteHelix internal constructor(
             espectadores = (viewerCount ?: 0).coerceAtLeast(0),
             miniaturaUrl = miniatura,
             idCanal = idCanalLimpio,
+            etiquetas = tags.orEmpty().mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) },
+            idioma = language?.trim()?.takeIf { it.isNotEmpty() },
+            idCategoria = gameId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -889,7 +890,7 @@ class ClienteHelix internal constructor(
         return (resetEpochSeg - relojSegundos()).coerceAtLeast(0L)
     }
 
-    private fun construirUrl(vararg segmentos: String): HttpUrl.Builder {
+    internal fun construirUrl(vararg segmentos: String): HttpUrl.Builder {
         val builder = baseHelix.newBuilder()
         val segmentosExistentes = baseHelix.encodedPathSegments
         if (segmentosExistentes.size > 1 && segmentosExistentes.last().isEmpty()) {

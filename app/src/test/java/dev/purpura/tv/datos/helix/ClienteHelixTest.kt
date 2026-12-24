@@ -85,6 +85,8 @@ class ClienteHelixTest {
                     espectadores = 48210,
                     miniaturaUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_ibai-440x248.jpg",
                     idCanal = "459331509",
+                    idioma = "es",
+                    idCategoria = "509658",
                 ),
                 Directo(
                     login = "illojuan",
@@ -94,6 +96,8 @@ class ClienteHelixTest {
                     espectadores = 31500,
                     miniaturaUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_illojuan-440x248.jpg",
                     idCanal = "121059319",
+                    idioma = "es",
+                    idCategoria = "32982",
                 ),
             ),
             pagina.directos,

@@ -19,6 +19,6 @@ class AccesosSeccion(
     /** Grabaciones y clips; los directos usan [abrirDirecto]. */
     val abrirVideo: (origen: OrigenStream, titulo: String, canal: String, miniaturaUrl: String?) -> Unit,
     val abrirCanal: (idCanal: String?) -> Unit,
-    /** Va a Explorar con la categoría ya abierta. */
+    /** Abre la página de la categoría encima; al volver, el foco sigue en la tarjeta de origen. */
     val abrirCategoria: (Categoria) -> Unit,
 )

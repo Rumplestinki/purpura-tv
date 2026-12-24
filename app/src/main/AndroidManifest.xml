@@ -51,6 +51,13 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
             android:theme="@style/Theme.PurpuraTV" />
+
+        <activity
+            android:name=".ui.categoria.CategoriaActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.PurpuraTV" />
+
         <receiver
             android:name=".datos.actualizacion.ReceptorInstalacion"
             android:exported="false" />

@@ -42,9 +42,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.rememberDrawerState
 import dev.purpura.tv.PurpuraApp
-import dev.purpura.tv.datos.helix.Categoria
 import dev.purpura.tv.player.ReproductorActivity
 import dev.purpura.tv.ui.canal.CanalActivity
+import dev.purpura.tv.ui.categoria.CategoriaActivity
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
 import dev.purpura.tv.ui.comun.ProveedorDimensionesPantalla
@@ -116,11 +116,11 @@ fun AppPurpura(
     val ultimoAtrasMs = remember { longArrayOf(0L) }
     var solicitudFocoContenido by remember { mutableIntStateOf(0) }
     var reiniciarExplorar by remember { mutableIntStateOf(0) }
-    var categoriaPendienteExplorar by remember { mutableStateOf<Categoria?>(null) }
     var seleccionMosaicoAbierta by remember { mutableStateOf(false) }
     var enfocarBotonMosaicoSiguiendo by remember { mutableStateOf(false) }
 
-    val lanzadorCanal = rememberLauncherForActivityResult(
+    // Páginas de canal y de categoría: las dos pueden volver pidiendo ir a Ajustes.
+    val lanzadorPagina = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { resultado ->
         if (CanalActivity.debeIrAAjustes(resultado.resultCode, resultado.data)) {
@@ -135,12 +135,12 @@ fun AppPurpura(
     val abrirPaginaCanal: (String?) -> Unit = { idCanal ->
         val idLimpio = idCanal?.trim().orEmpty()
         if (idLimpio.isNotEmpty()) {
-            lanzadorCanal.launch(CanalActivity.intent(context, idLimpio))
+            lanzadorPagina.launch(CanalActivity.intent(context, idLimpio))
         }
     }
 
     val focoContenidoInicial = remember { FocusRequester() }
-    val accesos = remember(context, lanzadorCanal, leerFocoEnMenuPantallas) {
+    val accesos = remember(context, lanzadorPagina, leerFocoEnMenuPantallas) {
         AccesosSeccion(
             focoInicial = focoContenidoInicial,
             focoEnMenu = leerFocoEnMenuPantallas,
@@ -165,10 +165,7 @@ fun AppPurpura(
             },
             abrirCanal = abrirPaginaCanal,
             abrirCategoria = { categoria ->
-                categoriaPendienteExplorar = categoria
-                estadoNavegacion.ir(Destino.Explorar)
-                destinoActual = estadoNavegacion.destinoActual
-                solicitudFocoContenido++
+                lanzadorPagina.launch(CategoriaActivity.intent(context, categoria))
             },
         )
     }
@@ -345,8 +342,6 @@ fun AppPurpura(
                             accesos = accesos,
                             siguiendoViewModel = siguiendoViewModel,
                             reiniciarExplorar = reiniciarExplorar,
-                            categoriaPendiente = categoriaPendienteExplorar,
-                            onCategoriaPendienteConsumida = { categoriaPendienteExplorar = null },
                         )
                         Destino.Buscar -> SeccionBuscar(accesos)
                     }

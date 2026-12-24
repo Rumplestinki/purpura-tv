@@ -46,6 +46,7 @@ class FiltrosExplorarViewModelTest {
     private var vecesEtiquetas = 0
     private val filtrosCategorias = mutableListOf<List<String>>()
     private val filtrosDirectos = mutableListOf<FiltroDirectos>()
+    private var idiomaGuardado: IdiomaDirecto? = null
     private val idiomasGuardados = mutableListOf<IdiomaDirecto?>()
 
     @Before
@@ -58,7 +59,15 @@ class FiltrosExplorarViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun crear(idioma: IdiomaDirecto? = null) = ExplorarViewModel(
+    private fun crear(
+        idioma: IdiomaDirecto? = null,
+        categoriaPropia: CategoriaCatalogo? = null,
+    ): ExplorarViewModel {
+        idiomaGuardado = idioma
+        return crearViewModel(categoriaPropia)
+    }
+
+    private fun crearViewModel(categoriaPropia: CategoriaCatalogo?) = ExplorarViewModel(
         estadoSesion = MutableStateFlow<EstadoSesion>(EstadoSesion.Conectado(login = "usuario", userId = "100")),
         cargarCategorias = { filtro, _ ->
             filtrosCategorias += filtro.idsEtiquetas
@@ -74,8 +83,12 @@ class FiltrosExplorarViewModelTest {
             etiquetas
         },
         ahoraMs = { ahora },
-        idiomaInicial = idioma,
-        guardarIdioma = { idiomasGuardados += it },
+        leerIdioma = { idiomaGuardado },
+        guardarIdioma = {
+            idiomaGuardado = it
+            idiomasGuardados += it
+        },
+        categoriaPropia = categoriaPropia,
     )
 
     private fun categoria(id: String) = CategoriaCatalogo(id = id, nombre = "Categoría $id", caratulaUrl = null)
@@ -332,5 +345,54 @@ class FiltrosExplorarViewModelTest {
 
         assertEquals(listOf("1", "2", "3"), viewModel.ids())
         assertEquals(FiltrosDisponibles.TODOS, viewModel.categorias.filtrosDisponibles.value)
+    }
+
+    @Test
+    fun laPaginaDeUnaCategoriaPideSusCanalesYDespuesUnaVezLosDatosDeLaCabecera() = runTest(testDispatcher) {
+        val respuesta = CompletableDeferred<List<String>>()
+        responderCategorias = { respuesta.await() }
+        val viewModel = crear(idioma = IdiomaDirecto.ESPANOL, categoriaPropia = categoria("2").copy(nombre = "Dos"))
+        assertEquals("2", viewModel.categoriaSeleccionada.value?.id)
+        assertEquals(emptyList<List<String>>(), filtrosCategorias)
+        runCurrent()
+
+        // Los canales ya se ven aunque la lista de categorías no haya respondido.
+        assertTrue(viewModel.canalesCategoria.estado.value is EstadoLista.Listo)
+        assertEquals(listOf(FiltroDirectos("2", IdiomaDirecto.ESPANOL)), filtrosDirectos)
+        assertEquals(1, filtrosCategorias.size)
+
+        respuesta.complete(listOf("1", "2"))
+        runCurrent()
+        assertEquals("Categoría 2", viewModel.categoriaSeleccionada.value?.nombre)
+
+        viewModel.alAbrirCategoria()
+        viewModel.elegirOrdenCanales(OrdenDirectos.RECIENTES)
+        runCurrent()
+        assertEquals(1, filtrosCategorias.size)
+        assertEquals(FiltroDirectos("2", IdiomaDirecto.ESPANOL, orden = OrdenDirectos.RECIENTES), filtrosDirectos.last())
+    }
+
+    @Test
+    fun conLaWebCaidaLaPaginaDeUnaCategoriaNoPideLaListaDeCategorias() = runTest(testDispatcher) {
+        disponiblesDirectos = FiltrosDisponibles.SOLO_IDIOMA
+        val viewModel = crear(categoriaPropia = categoria("2"))
+        runCurrent()
+
+        assertTrue(viewModel.canalesCategoria.estado.value is EstadoLista.Listo)
+        assertEquals(emptyList<List<String>>(), filtrosCategorias)
+    }
+
+    @Test
+    fun alVolverAExplorarSeUsaElIdiomaElegidoEnLaPaginaDeUnaCategoria() = runTest(testDispatcher) {
+        val viewModel = crear()
+        viewModel.seleccionarPestana(PestanaExplorar.CANALES)
+        runCurrent()
+
+        idiomaGuardado = IdiomaDirecto.ESPANOL
+        viewModel.alAbrirPantalla()
+        runCurrent()
+
+        assertEquals(IdiomaDirecto.ESPANOL, viewModel.eleccionCanales.value.idioma)
+        assertEquals(IdiomaDirecto.ESPANOL, filtrosDirectos.last().idioma)
     }
 }

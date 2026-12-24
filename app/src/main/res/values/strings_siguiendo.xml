@@ -1,10 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="siguiendo_cargando">Cargando directos</string>
+    <string name="siguiendo_cargando_pestana">Cargando</string>
+    <string name="siguiendo_cargando_mas">Cargando más</string>
     <string name="siguiendo_sin_sesion_titulo">Tus canales, aquí</string>
     <string name="siguiendo_sin_sesion_descripcion">Inicia sesión con Twitch para ver quién está en vivo.</string>
     <string name="siguiendo_reintentar">Reintentar</string>
-    <string name="siguiendo_nadie_en_vivo">Nadie a quien sigues está en vivo</string>
     <string name="siguiendo_error_generico">No se pudieron cargar los directos. Inténtalo de nuevo.</string>
     <string name="siguiendo_error_limite">Twitch está limitando las peticiones. Inténtalo en unos momentos.</string>
+
+    <!-- Pestañas -->
+    <string name="siguiendo_pestana_resumen">Resumen</string>
+    <string name="siguiendo_pestana_en_vivo">En vivo</string>
+    <string name="siguiendo_pestana_videos">Videos</string>
+    <string name="siguiendo_pestana_categorias">Categorías</string>
+    <string name="siguiendo_pestana_canales">Canales</string>
+
+    <!-- Filas de Resumen -->
+    <string name="siguiendo_fila_en_vivo">En vivo</string>
+    <string name="siguiendo_fila_continuar">Continuar viendo</string>
+    <string name="siguiendo_fila_videos">Videos más recientes</string>
+    <string name="siguiendo_fila_proximos">Próximos directos</string>
+    <string name="siguiendo_fila_categorias">Categorías en vivo</string>
+
+    <!-- Tarjetas -->
+    <string name="siguiendo_categoria_canales">%1$d de tus canales</string>
+    <string name="siguiendo_proximo_sin_titulo">Directo programado</string>
+    <string name="siguiendo_proximo_descripcion">%1$s, de %2$s. %3$s</string>
+    <string name="siguiendo_canal_desconectado">Desconectado</string>
+    <string name="siguiendo_canal_en_vivo_descripcion">%1$s, en vivo, %2$s</string>
+    <string name="siguiendo_canal_desconectado_descripcion">%1$s, desconectado</string>
+    <string name="siguiendo_empieza_ahora">Empieza ahora</string>
+    <plurals name="siguiendo_empieza_en_minutos">
+        <item quantity="one">Empieza en %1$d minuto</item>
+        <item quantity="other">Empieza en %1$d minutos</item>
+    </plurals>
+    <string name="siguiendo_empieza_hoy">Hoy a las %1$s</string>
+    <string name="siguiendo_empieza_manana">Mañana a las %1$s</string>
+    <string name="siguiendo_empieza_dia">El %1$s a las %2$s</string>
+
+    <string name="siguiendo_restante_menos_minuto">Queda menos de 1 min</string>
+    <string name="siguiendo_restante_un_minuto">Queda 1 min</string>
+    <string name="siguiendo_restante_minutos">Quedan %1$d min</string>
+    <string name="siguiendo_restante_una_hora">Queda 1 h</string>
+    <string name="siguiendo_restante_horas">Quedan %1$d h</string>
+    <string name="siguiendo_restante_una_hora_minutos">Queda 1 h %1$d min</string>
+    <string name="siguiendo_restante_horas_minutos">Quedan %1$d h %2$d min</string>
+
+    <!-- Estados vacíos -->
+    <string name="siguiendo_vacio_en_vivo">Ninguno de tus canales está en vivo</string>
+    <string name="siguiendo_vacio_videos">Tus canales no tienen videos recientes</string>
+    <string name="siguiendo_vacio_categorias">Ninguno de tus canales está en vivo, así que no hay categorías</string>
+    <string name="siguiendo_vacio_resumen">Todavía no hay nada que mostrar aquí</string>
+    <string name="siguiendo_no_sigues_titulo">Aún no sigues a ningún canal</string>
+    <string name="siguiendo_no_sigues_descripcion">Sigue canales en Twitch y aquí verás quién está en vivo, sus videos y lo que viene.</string>
+    <string name="siguiendo_no_sigues_boton">Ir a Explorar</string>
 </resources>

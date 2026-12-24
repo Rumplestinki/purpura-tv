@@ -1,87 +1,103 @@
 package dev.purpura.tv.ui.siguiendo
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.purpura.tv.R
 import dev.purpura.tv.datos.modelo.Directo
+import dev.purpura.tv.datos.progreso.AlmacenProgreso
+import dev.purpura.tv.datos.progreso.ProgresoVod
+import dev.purpura.tv.datos.seguidos.CanalSeguidoEnLista
+import dev.purpura.tv.datos.seguidos.CategoriaSeguida
+import dev.purpura.tv.datos.seguidos.EstadoSeguidos
+import dev.purpura.tv.datos.seguidos.ProximoSeguido
+import dev.purpura.tv.datos.seguidos.VideoSeguido
+import dev.purpura.tv.ui.comun.BarraPestanas
+import dev.purpura.tv.ui.comun.CambioPestana
 import dev.purpura.tv.ui.comun.EstadoConAccion
-import dev.purpura.tv.ui.comun.FilaDirectos
 import dev.purpura.tv.ui.comun.LocalDimensionesPantalla
 import dev.purpura.tv.ui.comun.LocalRestauradorFoco
+import dev.purpura.tv.ui.comun.Pestana
 import dev.purpura.tv.ui.comun.RegistrarFilaFoco
-import dev.purpura.tv.ui.comun.escalar
-import dev.purpura.tv.ui.explorar.PeticionFoco
-import dev.purpura.tv.ui.explorar.aplicarPeticionFoco
-import dev.purpura.tv.ui.explorar.decidirPeticionFocoAlCambiarEstado
 import dev.purpura.tv.ui.theme.AcentoPurpura
 import dev.purpura.tv.ui.theme.FondoOled
 import dev.purpura.tv.ui.theme.SuperficieOscura
 import dev.purpura.tv.ui.theme.TextoClaro
-import dev.purpura.tv.ui.theme.TextoSecundario
 import dev.purpura.tv.ui.theme.TextoSobreAcento
+import kotlinx.coroutines.launch
 
 private const val FILA_BOTON_MOSAICO = "siguiendo_boton_mosaico"
 private const val CLAVE_BOTON_MOSAICO = "boton_mosaico"
 private val CLAVES_BOTON_MOSAICO = listOf(CLAVE_BOTON_MOSAICO)
+private const val FOTOGRAMAS_ANTES_DE_ENFOCAR_PESTANA = 4
 
+/** Todo lo que las pestañas enseñan, ya listo para pintar. */
+@Immutable
+class DatosSiguiendo(
+    /** Los directos de tus canales, ya ordenados por espectadores. */
+    val enVivo: List<Directo>,
+    val progresos: List<ProgresoVod>,
+    val canales: EstadoSeguidos<CanalSeguidoEnLista>,
+    val videos: EstadoSeguidos<VideoSeguido>,
+    val proximos: EstadoSeguidos<ProximoSeguido>,
+    val categorias: EstadoSeguidos<CategoriaSeguida>,
+)
+
+/** Siguiendo: pestañas, el botón Mosaico y el contenido de la pestaña abierta. */
 @Composable
 fun PantallaSiguiendo(
     viewModel: SiguiendoViewModel,
+    seguidos: SeguidosViewModel,
+    almacenProgreso: AlmacenProgreso,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
-    onClickDirecto: (Directo) -> Unit = {},
-    onMantenerDirecto: ((Directo) -> Unit)? = null,
+    acciones: AccionesSiguiendo = AccionesSiguiendo(),
     onAbrirMosaico: () -> Unit = {},
     enfocarBotonMosaico: Boolean = false,
     onFocoMosaicoConsumido: () -> Unit = {},
-    onIrAAjustes: () -> Unit = {},
 ) {
-    val estado by viewModel.estado.collectAsState()
+    val directos by viewModel.estado.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -106,47 +122,75 @@ fun PantallaSiguiendo(
         }
     }
 
-    PantallaSiguiendo(
-        estado = estado,
+    val enVivoBruto = (directos as? EstadoSiguiendo.Listo)?.enVivo
+    val ordenado by seguidos.enVivoOrdenado.collectAsState()
+    val progresos by almacenProgreso.progresos.collectAsState()
+    val canales by seguidos.canales.collectAsState()
+    val videos by seguidos.videos.collectAsState()
+    val proximos by seguidos.proximos.collectAsState()
+    val categorias by seguidos.categorias.collectAsState()
+    // Sobrevive a girar la pantalla; el ViewModel, a que la pantalla se monte de nuevo (volver del mosaico).
+    var pestana by rememberSaveable { mutableStateOf(seguidos.pestanaGuardada) }
+
+    // Primero los directos, luego la pestaña: la carga de videos los necesita para ordenar los canales.
+    LaunchedEffect(enVivoBruto) {
+        if (enVivoBruto != null) seguidos.alCambiarEnVivo(enVivoBruto)
+    }
+    LaunchedEffect(enVivoBruto != null, pestana) {
+        if (enVivoBruto != null) seguidos.alAbrirPestana(pestana)
+    }
+
+    // Mientras se ordenan los directos nuevos se enseñan tal como llegan: nunca una lista vieja.
+    val enVivo = ordenado?.takeIf { it.origen === enVivoBruto }?.ordenado ?: enVivoBruto.orEmpty()
+
+    val accionesCompletas = remember(acciones, seguidos) {
+        acciones.copy(
+            onMostrarTodo = { pestana = it },
+            onCargarMasVideos = seguidos::cargarMasVideos,
+            onReintentar = seguidos::reintentar,
+        )
+    }
+
+    PantallaSiguiendoContenido(
+        directos = directos,
+        datos = DatosSiguiendo(enVivo, progresos, canales, videos, proximos, categorias),
+        pestana = pestana,
+        onCambiarPestana = { pestana = it },
+        acciones = accionesCompletas,
         modifier = modifier,
         focoInicial = focoInicial,
         focoEnMenu = focoEnMenu,
-        onClickDirecto = onClickDirecto,
-        onMantenerDirecto = onMantenerDirecto,
         onAbrirMosaico = onAbrirMosaico,
         enfocarBotonMosaico = enfocarBotonMosaico,
         onFocoMosaicoConsumido = onFocoMosaicoConsumido,
-        onIrAAjustes = onIrAAjustes,
-        onReintentar = viewModel::reintentar,
+        onReintentarDirectos = viewModel::reintentar,
     )
 }
 
+/** Lo mismo sin ViewModels, para las vistas previas y para quien quiera probarla con datos a mano. */
 @Composable
-fun PantallaSiguiendo(
-    estado: EstadoSiguiendo,
+internal fun PantallaSiguiendoContenido(
+    directos: EstadoSiguiendo,
+    datos: DatosSiguiendo,
+    pestana: PestanaSiguiendo,
+    onCambiarPestana: (PestanaSiguiendo) -> Unit,
+    acciones: AccionesSiguiendo,
     modifier: Modifier = Modifier,
     focoInicial: FocusRequester = remember { FocusRequester() },
     focoEnMenu: () -> Boolean = { false },
-    onClickDirecto: (Directo) -> Unit = {},
-    onMantenerDirecto: ((Directo) -> Unit)? = null,
     onAbrirMosaico: () -> Unit = {},
     enfocarBotonMosaico: Boolean = false,
     onFocoMosaicoConsumido: () -> Unit = {},
-    onIrAAjustes: () -> Unit = {},
-    onReintentar: () -> Unit = {},
+    onReintentarDirectos: () -> Unit = {},
 ) {
-    val claveEstado = when (estado) {
+    val claveEstado = when (directos) {
         EstadoSiguiendo.Cargando -> "cargando"
         EstadoSiguiendo.SinSesion -> "sin_sesion"
         EstadoSiguiendo.SesionCaducada -> "sesion_caducada"
         is EstadoSiguiendo.Error -> "error"
-        is EstadoSiguiendo.Listo -> if (estado.enVivo.isEmpty() && estado.recomendados.isEmpty()) {
-            "listo_vacio"
-        } else {
-            "listo"
-        }
+        is EstadoSiguiendo.Listo -> "listo"
     }
-
+    val focosPestanas = remember { PestanaSiguiendo.entries.associateWith { FocusRequester() } }
     val focoEnMenuAlCambiarEstado = remember(claveEstado) {
         Snapshot.withoutReadObservation { focoEnMenu() }
     }
@@ -154,16 +198,13 @@ fun PantallaSiguiendo(
     LaunchedEffect(claveEstado) {
         val previa = claveAnterior
         claveAnterior = claveEstado
-        val peticion = decidirPeticionFocoAlCambiarEstado(
-            claveAnterior = previa,
-            claveNueva = claveEstado,
-            focoEnMenu = focoEnMenuAlCambiarEstado,
-            restaurandoFoco = enfocarBotonMosaico,
-        )
-        aplicarPeticionFoco(peticion, focoInicial)
+        if (debePedirFocoAlCambiarEstado(previa, claveEstado, focoEnMenuAlCambiarEstado, enfocarBotonMosaico)) {
+            // Sin ninguna tarjeta a la que ir (todo cargando o vacío), el foco se queda en la pestaña.
+            pedirFocoTrasFotograma(focoInicial, alternativa = focosPestanas.getValue(pestana))
+        }
     }
 
-    when (estado) {
+    when (directos) {
         EstadoSiguiendo.Cargando -> {
             val descripcion = stringResource(R.string.siguiendo_cargando)
             Box(
@@ -178,258 +219,294 @@ fun PantallaSiguiendo(
             }
         }
 
-        EstadoSiguiendo.SinSesion -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_nav_siguiendo,
-                titulo = stringResource(R.string.siguiendo_sin_sesion_titulo),
-                descripcion = stringResource(R.string.siguiendo_sin_sesion_descripcion),
-                textoBoton = stringResource(R.string.estado_iniciar_sesion),
-                focoBoton = focoInicial,
-                onClickBoton = onIrAAjustes,
-                modifier = modifier,
-            )
-        }
+        EstadoSiguiendo.SinSesion -> EstadoConAccion(
+            iconoRes = R.drawable.ic_nav_siguiendo,
+            titulo = stringResource(R.string.siguiendo_sin_sesion_titulo),
+            descripcion = stringResource(R.string.siguiendo_sin_sesion_descripcion),
+            textoBoton = stringResource(R.string.estado_iniciar_sesion),
+            focoBoton = focoInicial,
+            onClickBoton = acciones.onIrAAjustes,
+            modifier = modifier,
+        )
 
-        EstadoSiguiendo.SesionCaducada -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_estado_aviso,
-                titulo = stringResource(R.string.estado_sesion_caducada_titulo),
-                descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
-                textoBoton = stringResource(R.string.estado_iniciar_sesion),
-                focoBoton = focoInicial,
-                onClickBoton = onIrAAjustes,
-                modifier = modifier,
-            )
-        }
+        EstadoSiguiendo.SesionCaducada -> EstadoConAccion(
+            iconoRes = R.drawable.ic_estado_aviso,
+            titulo = stringResource(R.string.estado_sesion_caducada_titulo),
+            descripcion = stringResource(R.string.estado_sesion_caducada_descripcion),
+            textoBoton = stringResource(R.string.estado_iniciar_sesion),
+            focoBoton = focoInicial,
+            onClickBoton = acciones.onIrAAjustes,
+            modifier = modifier,
+        )
 
-        is EstadoSiguiendo.Error -> {
-            EstadoConAccion(
-                iconoRes = R.drawable.ic_estado_aviso,
-                titulo = estado.mensaje,
-                textoBoton = stringResource(R.string.siguiendo_reintentar),
-                focoBoton = focoInicial,
-                onClickBoton = onReintentar,
-                modifier = modifier,
-            )
-        }
+        is EstadoSiguiendo.Error -> EstadoConAccion(
+            iconoRes = R.drawable.ic_estado_aviso,
+            titulo = directos.mensaje,
+            textoBoton = stringResource(R.string.siguiendo_reintentar),
+            focoBoton = focoInicial,
+            onClickBoton = onReintentarDirectos,
+            modifier = modifier,
+        )
 
-        is EstadoSiguiendo.Listo -> {
-            ContenidoSiguiendo(
-                enVivo = estado.enVivo,
-                recomendados = estado.recomendados,
-                focoInicial = focoInicial,
-                onClickDirecto = onClickDirecto,
-                onMantenerDirecto = onMantenerDirecto,
-                onAbrirMosaico = onAbrirMosaico,
-                enfocarBotonMosaico = enfocarBotonMosaico,
-                onFocoMosaicoConsumido = onFocoMosaicoConsumido,
-                modifier = modifier,
-            )
-        }
+        is EstadoSiguiendo.Listo -> ContenidoSiguiendo(
+            datos = datos,
+            pestana = pestana,
+            onCambiarPestana = onCambiarPestana,
+            acciones = acciones,
+            focoInicial = focoInicial,
+            focosPestanas = focosPestanas,
+            focoEnMenu = focoEnMenu,
+            onAbrirMosaico = onAbrirMosaico,
+            enfocarBotonMosaico = enfocarBotonMosaico,
+            onFocoMosaicoConsumido = onFocoMosaicoConsumido,
+            modifier = modifier,
+        )
     }
 }
 
 @Composable
 private fun ContenidoSiguiendo(
-    enVivo: List<Directo>,
-    recomendados: List<Directo>,
+    datos: DatosSiguiendo,
+    pestana: PestanaSiguiendo,
+    onCambiarPestana: (PestanaSiguiendo) -> Unit,
+    acciones: AccionesSiguiendo,
     focoInicial: FocusRequester,
-    onClickDirecto: (Directo) -> Unit,
-    onMantenerDirecto: ((Directo) -> Unit)?,
+    focosPestanas: Map<PestanaSiguiendo, FocusRequester>,
+    focoEnMenu: () -> Boolean,
     onAbrirMosaico: () -> Unit,
     enfocarBotonMosaico: Boolean,
     onFocoMosaicoConsumido: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimensiones = LocalDimensionesPantalla.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val alcance = rememberCoroutineScope()
+    // Cada pestaña guarda su posición y su última tarjeta: al volver a ella está como se dejó.
+    val memorias = remember { PestanaSiguiendo.entries.associateWith { MemoriaFoco() } }
+    val focoContenido = remember { FocusRequester() }
+    val estadoResumen = rememberLazyListState()
+    val estadosFilas = FilaResumen.entries.associateWith { rememberLazyListState() }
+    val rejillaEnVivo = rememberLazyGridState()
+    val rejillaVideos = rememberLazyGridState()
+    val rejillaCategorias = rememberLazyGridState()
+    val rejillaCanales = rememberLazyGridState()
 
-    if (enVivo.isEmpty() && recomendados.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(FondoOled)
-                .focusRequester(focoInicial)
-                .focusable()
-                .padding(
-                    horizontal = dimensiones.margenHorizontal,
-                    vertical = dimensiones.margenVertical,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.siguiendo_nadie_en_vivo),
-                style = MaterialTheme.typography.headlineLarge.escalar(dimensiones.escalaTitulos),
-                color = TextoSecundario,
-                textAlign = TextAlign.Center,
-            )
-        }
-        return
-    }
-
-    val focoRecomendados = remember { FocusRequester() }
-    val focoBotonMosaico = remember { FocusRequester() }
-    var contadorReanudacion by remember { mutableIntStateOf(0) }
-    val restaurador = LocalRestauradorFoco.current
-    if (enVivo.isNotEmpty()) {
-        RegistrarFilaFoco(
-            fila = FILA_BOTON_MOSAICO,
-            orden = 0,
-            claves = CLAVES_BOTON_MOSAICO,
-            foco = { focoBotonMosaico },
-        )
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observador = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_RESUME) {
-                contadorReanudacion++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observador)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observador)
+    // Al entrar, si ni la app ni nadie ha dado el foco a algo de aquí (todo está cargando), va a la pestaña.
+    val focoDentro = remember { booleanArrayOf(false) }
+    LaunchedEffect(Unit) {
+        repeat(FOTOGRAMAS_ANTES_DE_ENFOCAR_PESTANA) { withFrameNanos { } }
+        if (!focoDentro[0] && !focoEnMenu() && !enfocarBotonMosaico) {
+            runCatching { focosPestanas.getValue(pestana).requestFocus() }
         }
     }
 
-    LaunchedEffect(enfocarBotonMosaico, enVivo.isNotEmpty(), contadorReanudacion) {
-        if (enfocarBotonMosaico && enVivo.isNotEmpty()) {
-            aplicarPeticionFoco(PeticionFoco.TRAS_UN_FOTOGRAMA, focoBotonMosaico)
-        }
+    val textos = PestanaSiguiendo.entries.map { stringResource(it.textoRes()) }
+    val pestanas = remember(textos) {
+        PestanaSiguiendo.entries.mapIndexed { i, p -> Pestana(p, textos[i], focosPestanas.getValue(p)) }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FondoOled),
-        contentPadding = PaddingValues(
-            top = dimensiones.margenVertical,
-            bottom = dimensiones.margenVertical,
-        ),
-        verticalArrangement = Arrangement.spacedBy(dimensiones.espaciadoSecciones),
-    ) {
-        if (enVivo.isEmpty()) {
-            item(key = "siguiendo_vacio") {
-                Text(
-                    text = stringResource(R.string.siguiendo_nadie_en_vivo),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextoSecundario,
-                    modifier = Modifier.padding(
-                        horizontal = dimensiones.margenHorizontal,
-                        vertical = 8.dp,
-                    ),
-                )
-            }
-        } else {
-            item(key = "boton_mosaico") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = dimensiones.margenHorizontal),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = onAbrirMosaico,
-                        modifier = Modifier
-                            .focusRequester(focoBotonMosaico)
-                            .onFocusChanged { estadoFoco ->
-                                val enResumen = lifecycleOwner.lifecycle.currentState.isAtLeast(
-                                    Lifecycle.State.RESUMED,
-                                )
-                                if (estadoFoco.isFocused) {
-                                    restaurador?.recordar(FILA_BOTON_MOSAICO, CLAVE_BOTON_MOSAICO, 0)
-                                }
-                                if (estadoFoco.isFocused && enfocarBotonMosaico && enResumen) {
-                                    onFocoMosaicoConsumido()
-                                }
-                            },
-                        colors = ButtonDefaults.colors(
-                            containerColor = SuperficieOscura,
-                            contentColor = TextoClaro,
-                            focusedContainerColor = AcentoPurpura,
-                            focusedContentColor = TextoSobreAcento,
-                        ),
-                    ) {
-                        Text(text = stringResource(R.string.mosaico_boton))
-                    }
+    if (!LocalInspectionMode.current) {
+        BackHandler(enabled = !focoEnMenu() && pestanaAlPulsarAtras(pestana) != null) {
+            onCambiarPestana(PestanaSiguiendo.RESUMEN)
+            val destino = destinoFocoAlCambiarPestana(OrigenCambioPestana.ATRAS, focoEnMenu())
+            if (destino == DestinoFocoPestana.PESTANA_ACTIVA) {
+                alcance.launch {
+                    withFrameNanos { }
+                    runCatching { focosPestanas.getValue(PestanaSiguiendo.RESUMEN).requestFocus() }
                 }
             }
-
-            item(key = "fila_en_vivo") {
-                FilaDirectos(
-                    titulo = stringResource(R.string.siguiendo_en_vivo_ahora),
-                    directos = enVivo,
-                    focoPrimeraTarjeta = focoInicial,
-                    onClickDirecto = onClickDirecto,
-                    onMantenerDirecto = onMantenerDirecto,
-                    textoAyuda = if (onMantenerDirecto != null) {
-                        stringResource(R.string.canal_ayuda_mantener_ok)
-                    } else {
-                        null
-                    },
-                    idFilaFoco = "siguiendo_en_vivo",
-                    ordenFilaFoco = 1,
-                )
-            }
         }
+    }
 
-        if (recomendados.isNotEmpty()) {
-            item(key = "fila_recomendados") {
-                FilaDirectos(
-                    titulo = stringResource(R.string.siguiendo_recomendados),
-                    directos = recomendados,
-                    focoPrimeraTarjeta = if (enVivo.isEmpty()) focoInicial else focoRecomendados,
-                    onClickDirecto = onClickDirecto,
-                    onMantenerDirecto = onMantenerDirecto,
-                    textoAyuda = if (enVivo.isEmpty() && onMantenerDirecto != null) {
-                        stringResource(R.string.canal_ayuda_mantener_ok)
-                    } else {
-                        null
-                    },
-                    idFilaFoco = "siguiendo_recomendados",
-                    ordenFilaFoco = 2,
-                )
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FondoOled)
+            .onFocusChanged { focoDentro[0] = it.hasFocus },
+    ) {
+        CabeceraSiguiendo(
+            pestanas = pestanas,
+            activa = pestana,
+            onSeleccionar = onCambiarPestana,
+            focoContenido = focoContenido,
+            focoPestanaActiva = focosPestanas.getValue(pestana),
+            hayEnVivo = datos.enVivo.isNotEmpty(),
+            onAbrirMosaico = onAbrirMosaico,
+            enfocarBotonMosaico = enfocarBotonMosaico,
+            onFocoMosaicoConsumido = onFocoMosaicoConsumido,
+            modifier = Modifier.padding(
+                start = dimensiones.margenHorizontal,
+                end = dimensiones.margenHorizontal,
+                top = dimensiones.margenVertical,
+                bottom = 4.dp,
+            ),
+        )
+        val memoria = memorias.getValue(pestana)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .focusRequester(focoContenido)
+                // «Abajo» desde las pestañas o el botón Mosaico lleva a la última tarjeta usada.
+                .focusProperties {
+                    onEnter = { memoria.enfocarAlBajar() }
+                    // «Derecha» en la última tarjeta no salta al botón Mosaico: se queda donde está.
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                    }
+                }
+                .focusGroup(),
+        ) {
+            if (noSigueANadie(datos.canales, hayDirectos = datos.enVivo.isNotEmpty())) {
+                EstadoNoSiguesANadie(foco = focoInicial, onIrAExplorar = acciones.onIrAExplorar)
+            } else {
+                when (pestana) {
+                    PestanaSiguiendo.RESUMEN -> TabResumen(
+                        enVivo = datos.enVivo,
+                        progresos = datos.progresos,
+                        videos = datos.videos,
+                        proximos = datos.proximos,
+                        categorias = datos.categorias,
+                        canales = datos.canales,
+                        memoria = memoria,
+                        estadoLista = estadoResumen,
+                        estadosFilas = estadosFilas,
+                        focoInicial = focoInicial,
+                        acciones = acciones,
+                    )
+
+                    PestanaSiguiendo.EN_VIVO -> TabEnVivo(datos.enVivo, memoria, rejillaEnVivo, focoInicial, acciones)
+                    PestanaSiguiendo.VIDEOS -> TabVideos(datos.videos, memoria, rejillaVideos, focoInicial, acciones, datos.enVivo)
+                    PestanaSiguiendo.CATEGORIAS ->
+                        TabCategorias(datos.categorias, memoria, rejillaCategorias, focoInicial, acciones)
+
+                    PestanaSiguiendo.CANALES -> TabCanales(datos.canales, memoria, rejillaCanales, focoInicial, acciones)
+                }
             }
         }
     }
 }
 
+private fun PestanaSiguiendo.textoRes(): Int = when (this) {
+    PestanaSiguiendo.RESUMEN -> R.string.siguiendo_pestana_resumen
+    PestanaSiguiendo.EN_VIVO -> R.string.siguiendo_pestana_en_vivo
+    PestanaSiguiendo.VIDEOS -> R.string.siguiendo_pestana_videos
+    PestanaSiguiendo.CATEGORIAS -> R.string.siguiendo_pestana_categorias
+    PestanaSiguiendo.CANALES -> R.string.siguiendo_pestana_canales
+}
+
+/** Las pestañas a la izquierda y, en la misma línea a la derecha, el botón Mosaico si hay alguien en vivo. */
 @Composable
-private fun IndicadorCarga(
-    descripcion: String,
+private fun CabeceraSiguiendo(
+    pestanas: List<Pestana<PestanaSiguiendo>>,
+    activa: PestanaSiguiendo,
+    onSeleccionar: (PestanaSiguiendo) -> Unit,
+    focoContenido: FocusRequester,
+    focoPestanaActiva: FocusRequester,
+    hayEnVivo: Boolean,
+    onAbrirMosaico: () -> Unit,
+    enfocarBotonMosaico: Boolean,
+    onFocoMosaicoConsumido: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val transicion = rememberInfiniteTransition(label = "carga_siguiendo")
-    val angulo by transicion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_000, easing = LinearEasing),
-        ),
-        label = "angulo_carga",
-    )
-    val colorPista = SuperficieOscura
-    val colorAcento = AcentoPurpura
-    Canvas(
+    Row(
         modifier = modifier
-            .size(48.dp)
-            .semantics { contentDescription = descripcion },
+            .fillMaxWidth()
+            // «Arriba» desde el contenido entra aquí: siempre a la pestaña abierta, nunca a Mosaico.
+            // Solo con Arriba: pedir el foco del botón Mosaico por código o entrar desde el menú no se desvía.
+            .focusProperties {
+                onEnter = {
+                    if (requestedFocusDirection == FocusDirection.Up) {
+                        runCatching { focoPestanaActiva.requestFocus() }
+                    }
+                }
+            }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val grosor = 4.dp.toPx()
-        drawArc(
-            color = colorPista,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = Stroke(width = grosor, cap = StrokeCap.Round),
+        BarraPestanas(
+            pestanas = pestanas,
+            activa = activa,
+            onSeleccionar = onSeleccionar,
+            modifier = Modifier.weight(1f),
+            // Cada pestaña carga de la red: no se abre al pasar por encima.
+            cambio = CambioPestana.AL_PULSAR,
+            abajo = focoContenido,
         )
-        drawArc(
-            color = colorAcento,
-            startAngle = angulo,
-            sweepAngle = 110f,
-            useCenter = false,
-            style = Stroke(width = grosor, cap = StrokeCap.Round),
-        )
+        if (hayEnVivo) {
+            BotonMosaico(
+                focoContenido = focoContenido,
+                onAbrirMosaico = onAbrirMosaico,
+                enfocarBotonMosaico = enfocarBotonMosaico,
+                onFocoMosaicoConsumido = onFocoMosaicoConsumido,
+            )
+        }
     }
+}
+
+@Composable
+private fun BotonMosaico(
+    focoContenido: FocusRequester,
+    onAbrirMosaico: () -> Unit,
+    enfocarBotonMosaico: Boolean,
+    onFocoMosaicoConsumido: () -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val restaurador = LocalRestauradorFoco.current
+    val focoBotonMosaico = remember { FocusRequester() }
+    var contadorReanudacion by remember { mutableIntStateOf(0) }
+    RegistrarFilaFoco(
+        fila = FILA_BOTON_MOSAICO,
+        orden = 0,
+        claves = CLAVES_BOTON_MOSAICO,
+        foco = { focoBotonMosaico },
+    )
+
+    DisposableEffect(lifecycleOwner) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) contadorReanudacion++
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observador) }
+    }
+
+    LaunchedEffect(enfocarBotonMosaico, contadorReanudacion) {
+        if (enfocarBotonMosaico) pedirFocoTrasFotograma(focoBotonMosaico)
+    }
+
+    Button(
+        onClick = onAbrirMosaico,
+        modifier = Modifier
+            .focusRequester(focoBotonMosaico)
+            .focusProperties { down = focoContenido }
+            .onFocusChanged { estadoFoco ->
+                val enResumen = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (estadoFoco.isFocused) {
+                    restaurador?.recordar(FILA_BOTON_MOSAICO, CLAVE_BOTON_MOSAICO, 0)
+                }
+                if (estadoFoco.isFocused && enfocarBotonMosaico && enResumen) {
+                    onFocoMosaicoConsumido()
+                }
+            },
+        colors = ButtonDefaults.colors(
+            containerColor = SuperficieOscura,
+            contentColor = TextoClaro,
+            focusedContainerColor = AcentoPurpura,
+            focusedContentColor = TextoSobreAcento,
+        ),
+    ) {
+        Text(text = stringResource(R.string.mosaico_boton))
+    }
+}
+
+/**
+ * Pide el foco dejando pasar un fotograma: el elemento puede estar apareciendo ahora mismo. Si no
+ * hay a dónde ir, lo prueba otra vez un fotograma después y, si sigue sin haberlo, usa [alternativa].
+ */
+internal suspend fun pedirFocoTrasFotograma(foco: FocusRequester, alternativa: FocusRequester? = null) {
+    withFrameNanos { }
+    if (runCatching { foco.requestFocus() }.getOrDefault(false)) return
+    withFrameNanos { }
+    if (runCatching { foco.requestFocus() }.getOrDefault(false)) return
+    alternativa?.let { runCatching { it.requestFocus() } }
 }

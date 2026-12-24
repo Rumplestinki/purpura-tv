@@ -26,10 +26,11 @@ class FocoRejillaTest {
     @Test
     fun `abajo con la ultima fila incompleta cae en la ultima tarjeta`() {
         // 10 tarjetas, 4 columnas: la última fila tiene las columnas 0 y 1.
-        assertEquals(9, indiceAbajo(3, 4, 10))
-        assertEquals(9, indiceAbajo(2, 4, 10))
-        assertEquals(9, indiceAbajo(1, 4, 10))
+        assertEquals(9, indiceAbajo(7, 4, 10))
+        assertEquals(9, indiceAbajo(6, 4, 10))
+        assertEquals(9, indiceAbajo(5, 4, 10))
         assertEquals(8, indiceAbajo(4, 4, 10))
+        assertEquals(5, indiceAbajo(1, 4, 10))
     }
 
     @Test

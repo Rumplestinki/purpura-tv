@@ -84,6 +84,26 @@ class FormatoHaceTest {
     }
 
     @Test
+    fun `la forma corta tambien tiene singular y plural`() {
+        val textos = leerPlurales()
+
+        assertEquals("%1\$d mes", textos["hace_meses_corto" to "one"])
+        assertEquals("%1\$d meses", textos["hace_meses_corto" to "other"])
+        assertEquals("%1\$d año", textos["hace_anos_corto" to "one"])
+        assertEquals("%1\$d años", textos["hace_anos_corto" to "other"])
+    }
+
+    @Test
+    fun `las vistas se acortan desde diez mil`() {
+        assertEquals("0", formatearVistasCortas(-3))
+        assertEquals("9257", formatearVistasCortas(9_257))
+        assertEquals("9999", formatearVistasCortas(9_999))
+        assertEquals("10 mil", formatearVistasCortas(10_000))
+        assertEquals("12,3 mil", formatearVistasCortas(12_345))
+        assertEquals("1,2 M", formatearVistasCortas(1_189_087))
+    }
+
+    @Test
     fun `una fecha que no se entiende no da instante`() {
         assertEquals(ahora, leerInstante(" 2026-12-23T18:00:00Z "))
         assertNull(leerInstante(""))

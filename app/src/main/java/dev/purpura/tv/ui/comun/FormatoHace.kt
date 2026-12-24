@@ -49,3 +49,18 @@ fun formatearHace(instante: Instant, ahora: Instant): String {
     }
     return pluralStringResource(textos, hace.cantidad, hace.cantidad)
 }
+
+/** Para la pastilla de la miniatura: «hace 3 h», «hace 13 d», «ayer», «2 meses». */
+@Composable
+internal fun formatearHaceCorto(instante: Instant, ahora: Instant): String {
+    val hace = calcularHace(instante, ahora)
+    return when (hace.unidad) {
+        UnidadHace.AHORA_MISMO -> stringResource(R.string.hace_ahora_mismo)
+        UnidadHace.AYER -> stringResource(R.string.hace_ayer)
+        UnidadHace.MINUTOS -> stringResource(R.string.hace_minutos_corto, hace.cantidad)
+        UnidadHace.HORAS -> stringResource(R.string.hace_horas_corto, hace.cantidad)
+        UnidadHace.DIAS -> stringResource(R.string.hace_dias_corto, hace.cantidad)
+        UnidadHace.MESES -> pluralStringResource(R.plurals.hace_meses_corto, hace.cantidad, hace.cantidad)
+        UnidadHace.ANOS -> pluralStringResource(R.plurals.hace_anos_corto, hace.cantidad, hace.cantidad)
+    }
+}
